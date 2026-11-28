@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/FieldNetworkAssistant.App/FieldNetworkAssistant.App.csproj" />
+    <Project Path="src/FieldNetworkAssistant.Core/FieldNetworkAssistant.Core.csproj" />
+    <Project Path="src/FieldNetworkAssistant.Windows/FieldNetworkAssistant.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FieldNetworkAssistant.App.Tests/FieldNetworkAssistant.App.Tests.csproj" />
+    <Project Path="tests/FieldNetworkAssistant.Core.Tests/FieldNetworkAssistant.Core.Tests.csproj" />
+    <Project Path="tests/FieldNetworkAssistant.Windows.Tests/FieldNetworkAssistant.Windows.Tests.csproj" />
+  </Folder>
+</Solution>

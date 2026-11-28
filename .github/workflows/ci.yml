@@ -1,0 +1,177 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  x64:
+    name: Windows Server 2025 x64 (build, test, package, verify)
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build (Release, warnings are errors)
+        run: dotnet build FieldNetworkAssistant.slnx -c Release
+      - name: Core tests
+        run: dotnet test tests/FieldNetworkAssistant.Core.Tests -c Release --no-build
+      - name: UI tests (headless)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/FieldNetworkAssistant.App.Tests -c Release --no-build
+      - name: Prepare an isolated adapter without DHCP
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          New-VMSwitch -Name FnaIsolated -SwitchType Internal | Out-Null
+          Get-NetAdapter | Format-Table Name, InterfaceDescription, Status, HardwareInterface
+          "FNA_IT_ISOLATED_ADAPTER=vEthernet (FnaIsolated)" >> $env:GITHUB_ENV
+      - name: Prepare a neighbour host (Windows container)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          docker run -d --name fnapeer mcr.microsoft.com/windows/nanoserver:ltsc2025 ping -t 127.0.0.1
+          if ($LASTEXITCODE -ne 0) { throw "container did not start" }
+          Start-Sleep -Seconds 10
+          $ip = docker inspect -f "{{.NetworkSettings.Networks.nat.IPAddress}}" fnapeer
+          $adapter = Get-NetAdapter | Where-Object Name -like "vEthernet (nat*" | Select-Object -First 1
+          Write-Host "peer $ip behind $($adapter.Name)"
+          if (-not $ip -or -not $adapter) { throw "no peer network" }
+          "FNA_IT_PEER_ADDRESS=$ip" >> $env:GITHUB_ENV
+          "FNA_IT_PEER_ADAPTER=$($adapter.Name)" >> $env:GITHUB_ENV
+      - name: Windows integration tests (real network stack)
+        if: ${{ !cancelled() }}
+        env:
+          FNA_IT: "1"
+        run: dotnet test tests/FieldNetworkAssistant.Windows.Tests -c Release --no-build --logger "console;verbosity=detailed"
+      - name: Publish the portable executable
+        if: ${{ !cancelled() }}
+        run: ./scripts/publish.ps1 -Output "$pwd/out"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: FieldNetworkAssistant-win-x64
+          path: out/
+          retention-days: 14
+      - name: Self-test of the executable (administrator, direct)
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--verify", "$pwd\reports\direct"
+          $code = $LASTEXITCODE
+          Get-Content reports/direct/verify.txt
+          exit $code
+      - name: Self-test through the helper process, from a path with spaces
+        if: ${{ !cancelled() }}
+        run: |
+          $folder = "C:\Field Tools Test"
+          New-Item -ItemType Directory -Force $folder | Out-Null
+          Copy-Item out/FieldNetworkAssistant.exe $folder
+          ./scripts/run-app.ps1 -Exe "$folder\FieldNetworkAssistant.exe" -Arguments "--verify", "$pwd\reports\helper", "--force-helper"
+          $code = $LASTEXITCODE
+          Get-Content reports/helper/verify.txt
+          Write-Host "--- helper log"
+          Get-Content "$env:ProgramData\FieldNetworkAssistant\helper.log" -ErrorAction SilentlyContinue
+          icacls "$env:ProgramData\FieldNetworkAssistant"
+          exit $code
+      - name: Command line clean-up
+        if: ${{ !cancelled() }}
+        run: ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--cleanup", "--quiet" -TimeoutSeconds 60
+      - name: UI check of the executable
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--ui-check", "$pwd\reports\ui"
+          $code = $LASTEXITCODE
+          Get-Content reports/ui/ui-check.txt
+          exit $code
+      - name: UI check without administrator rights
+        if: ${{ !cancelled() }}
+        run: ./scripts/ui-check-unelevated.ps1 -Exe "$pwd\out\FieldNetworkAssistant.exe" -Folder "$pwd\reports\ui-user"
+      - name: Logs
+        if: ${{ !cancelled() }}
+        run: Get-ChildItem reports -Recurse -Filter app.log | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName }
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: reports-x64
+          path: |
+            reports/**/*.txt
+            reports/**/*.png
+            reports/**/*.log
+          retention-days: 14
+
+  arm64:
+    name: Windows 11 (ARM64 runner, x64 executable under emulation)
+    needs: x64
+    if: ${{ !cancelled() }}
+    runs-on: windows-11-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Windows version
+        run: Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, BuildNumber, OSArchitecture
+      - name: Build
+        run: dotnet build FieldNetworkAssistant.slnx -c Release
+      - name: Core tests
+        run: dotnet test tests/FieldNetworkAssistant.Core.Tests -c Release --no-build
+      - name: UI tests (headless)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/FieldNetworkAssistant.App.Tests -c Release --no-build
+      - name: Windows integration tests (real network stack)
+        if: ${{ !cancelled() }}
+        env:
+          FNA_IT: "1"
+        run: dotnet test tests/FieldNetworkAssistant.Windows.Tests -c Release --no-build --logger "console;verbosity=detailed"
+      - uses: actions/download-artifact@v8
+        with:
+          name: FieldNetworkAssistant-win-x64
+          path: out
+      - name: Self-test of the executable (administrator, direct)
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--verify", "$pwd\reports\direct"
+          $code = $LASTEXITCODE
+          Get-Content reports/direct/verify.txt
+          exit $code
+      - name: Self-test through the helper process
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--verify", "$pwd\reports\helper", "--force-helper"
+          $code = $LASTEXITCODE
+          Get-Content reports/helper/verify.txt
+          Get-Content "$env:ProgramData\FieldNetworkAssistant\helper.log" -ErrorAction SilentlyContinue
+          exit $code
+      - name: UI check of the executable
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--ui-check", "$pwd\reports\ui"
+          $code = $LASTEXITCODE
+          Get-Content reports/ui/ui-check.txt
+          exit $code
+      - name: UI check without administrator rights
+        if: ${{ !cancelled() }}
+        run: ./scripts/ui-check-unelevated.ps1 -Exe "$pwd\out\FieldNetworkAssistant.exe" -Folder "$pwd\reports\ui-user"
+      - name: Logs
+        if: ${{ !cancelled() }}
+        run: Get-ChildItem reports -Recurse -Filter app.log | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName }
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: reports-arm64
+          path: |
+            reports/**/*.txt
+            reports/**/*.png
+            reports/**/*.log
+          retention-days: 14

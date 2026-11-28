@@ -1,0 +1,151 @@
+using System.Diagnostics;
+using Avalonia;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using FieldNetworkAssistant.App.ViewModels;
+using FieldNetworkAssistant.App.Views;
+using FieldNetworkAssistant.Core.Net;
+
+namespace FieldNetworkAssistant.App.Diagnostics;
+
+/// <summary>
+/// <c>--ui-check &lt;folder&gt;</c>: starts the real window, walks through every page, scans the local subnet while
+/// measuring how long the interface thread is ever blocked, saves screenshots and closes the application.
+/// It changes no network settings.
+/// </summary>
+public sealed class UiCheck(string directory)
+{
+    private const int MaximumStallMs = 1000;
+
+    private readonly VerificationReport _report = new(Path.Combine(directory, "ui-check.txt"));
+
+    public int ExitCode { get; private set; } = 1;
+
+    public void Abort(Exception ex) => _report.Check("The application ran without crashing", false, ex.ToString());
+
+    public async Task RunAsync(MainWindow window)
+    {
+        var vm = window.ViewModel!;
+        try
+        {
+            _report.Line($"UI check, {DateTimeOffset.Now:O}, {Environment.OSVersion}");
+            _report.Check("The main window opens", window.IsVisible, $"{window.Bounds.Width:0}x{window.Bounds.Height:0}, scaling {window.RenderScaling}");
+            await Task.Delay(1500);
+            _report.Check("The adapter list is populated", vm.Network.Adapters.Count > 0, string.Join(" | ", vm.Network.Adapters.Select(a => a.Display)));
+            _report.Line($"Status: {vm.Network.ConnectionStatus}; DHCP {vm.Network.DhcpStatus}; gateway {vm.Network.Gateway}");
+            Capture(window, "1-network");
+
+            await ScanAsync(window, vm);
+
+            vm.CurrentPage = vm.Devices;
+            await Task.Delay(700);
+            if (vm.Devices.Rows.Count > 0)
+            {
+                vm.Devices.SelectedRow = vm.Devices.Rows[0];
+                vm.Devices.Details!.ToggleFavoriteCommand.Execute(null);
+                await Task.Delay(500);
+            }
+
+            _report.Check("Discovered devices appear in the device list", vm.Devices.Rows.Count > 0, vm.Devices.CountText);
+            Capture(window, "3-devices");
+
+            var target = vm.Network.Snapshot.FindAdapter(vm.Network.SelectedAdapter?.Id)?.Gateways.FirstOrDefault()
+                         ?? Ipv4Address.Parse("127.0.0.1");
+            vm.AddToMonitor(target, "gateway");
+            vm.Monitor.NewAddress = "192.0.2.1";
+            vm.Monitor.AddNewCommand.Execute(null);
+            vm.Monitor.IntervalSeconds = 1;
+            vm.Monitor.StartCommand.Execute(null);
+            await Task.Delay(4500);
+            _report.Check("Monitoring updates the table", vm.Monitor.Rows.All(r => r.Stats.Sent >= 2), string.Join("; ", vm.Monitor.Rows.Select(r => $"{r.Address} {r.State} {r.Loss}")));
+            Capture(window, "4-monitor");
+
+            vm.CurrentPage = vm.Settings;
+            await Task.Delay(700);
+            Capture(window, "5-settings");
+            _report.Check("Vendor database is available", vm.Settings.VendorInfo.Contains("assignments"), vm.Settings.VendorInfo);
+
+            // Closing with monitoring active verifies that background work is stopped.
+            var closed = new TaskCompletionSource();
+            window.Closed += (_, _) => closed.TrySetResult();
+            var timer = Stopwatch.StartNew();
+            window.Closed += (_, _) =>
+            {
+                _report.Check("The window closes and monitoring stops", !window.Services!.Monitor.IsRunning, $"{timer.ElapsedMilliseconds} ms {window.ShutdownProblems}");
+                var saved = Path.Combine(window.Services.DataDirectory, "devices.json");
+                _report.Check("Devices and favorites are saved", File.Exists(saved) && File.ReadAllText(saved).Contains("\"IsFavorite\": true"), saved);
+                ExitCode = _report.Finish();
+            };
+            window.Close();
+            await closed.Task.WaitAsync(TimeSpan.FromSeconds(40));
+        }
+        catch (Exception ex)
+        {
+            _report.Check("UI check ran to completion", false, ex.ToString());
+            ExitCode = _report.Finish();
+            window.Close();
+        }
+    }
+
+    private async Task ScanAsync(MainWindow window, MainViewModel vm)
+    {
+        var adapter = vm.Network.Snapshot.FindAdapter(vm.Network.SelectedAdapter?.Id);
+        var primary = adapter?.Addresses.FirstOrDefault(a => !a.IsLinkLocal);
+        if (primary is null)
+        {
+            _report.Check("There is a local subnet to scan", false);
+            return;
+        }
+
+        vm.OpenScanner(new Ipv4Subnet(primary.Address, Math.Max(24, primary.PrefixLength)));
+        vm.Scanner.SelectedPortProfile = vm.Scanner.PortProfiles.First(p => p.Id == Core.Scanning.PortProfile.NetworkId);
+        await Task.Delay(500);
+
+        // A timer on the interface thread: the longest gap between ticks is the longest freeze.
+        var clock = Stopwatch.StartNew();
+        long last = 0, worst = 0;
+        var heartbeat = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Input, (_, _) =>
+        {
+            var now = clock.ElapsedMilliseconds;
+            worst = Math.Max(worst, now - last);
+            last = now;
+        });
+        heartbeat.Start();
+        var scan = vm.Scanner.StartCommand.ExecuteAsync(null);
+        await Task.Delay(1200);
+        Capture(window, "2-scanner-running");
+        await scan.WaitAsync(TimeSpan.FromMinutes(3));
+        heartbeat.Stop();
+
+        _report.Check("The scan finishes and fills the grid", vm.Scanner.Tiles.Count > 0 && vm.Scanner.Tiles.All(t => !t.IsPending && !t.IsScanning), vm.Scanner.ProgressText + " " + vm.Scanner.Message);
+        _report.Check("The interface stays responsive during the scan", worst < MaximumStallMs, $"longest pause {worst} ms");
+        _report.Line($"Green {vm.Scanner.RespondedCount}, yellow {vm.Scanner.ArpOnlyCount}, gray {vm.Scanner.NoResponseCount}");
+        var tile = vm.Scanner.Tiles.FirstOrDefault(t => (t.IsResponded || t.IsArpOnly) && !t.IsLocal)
+                   ?? vm.Scanner.Tiles.FirstOrDefault(t => t.IsResponded);
+        if (tile is not null)
+        {
+            vm.Scanner.SelectCommand.Execute(tile);
+            await Task.Delay(500);
+        }
+
+        _report.Check("Selecting a tile shows device details", vm.Scanner.Details is not null, vm.Scanner.Details?.IpText ?? "no device detected");
+        Capture(window, "2-scanner");
+
+        // Cancellation.
+        var second = vm.Scanner.StartCommand.ExecuteAsync(null);
+        await Task.Delay(400);
+        var cancel = Stopwatch.StartNew();
+        vm.Scanner.CancelCommand.Execute(null);
+        await second.WaitAsync(TimeSpan.FromSeconds(20));
+        _report.Check("A scan can be cancelled promptly", !vm.Scanner.IsScanning && cancel.ElapsedMilliseconds < 3000, $"{cancel.ElapsedMilliseconds} ms");
+    }
+
+    private void Capture(MainWindow window, string name)
+    {
+        var scale = window.RenderScaling;
+        var size = new PixelSize((int)(window.Bounds.Width * scale), (int)(window.Bounds.Height * scale));
+        using var bitmap = new RenderTargetBitmap(size, new Vector(96 * scale, 96 * scale));
+        bitmap.Render(window);
+        bitmap.Save(Path.Combine(directory, name + ".png"), new PngBitmapEncoderOptions());
+    }
+}

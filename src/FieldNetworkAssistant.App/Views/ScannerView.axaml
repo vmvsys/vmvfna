@@ -1,0 +1,126 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.ScannerView"
+             x:DataType="vm:ScannerViewModel"
+             x:Name="Root">
+  <Grid Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*" ColumnDefinitions="*,12,340">
+    <TextBlock Classes="title" Text="Subnet scanner" Margin="0,0,0,10" />
+
+    <WrapPanel Grid.Row="1" Grid.ColumnSpan="3">
+      <WrapPanel.Styles>
+        <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+      </WrapPanel.Styles>
+      <StackPanel>
+        <TextBlock Classes="label" Text="Subnet" />
+        <StackPanel Orientation="Horizontal" Spacing="4">
+          <TextBox Width="170" Text="{Binding SubnetText}" PlaceholderText="192.168.1.0/24" />
+          <ComboBox Width="44" ItemsSource="{Binding Suggestions}" SelectedItem="{Binding PickedSuggestion}" ToolTip.Tip="Pick a subnet" />
+        </StackPanel>
+      </StackPanel>
+      <StackPanel>
+        <TextBlock Classes="label" Text="Scan mode" />
+        <ComboBox Width="270" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" />
+      </StackPanel>
+      <StackPanel>
+        <TextBlock Classes="label" Text="Port profile" />
+        <ComboBox Width="260" ItemsSource="{Binding PortProfiles}" SelectedItem="{Binding SelectedPortProfile}"
+                  DisplayMemberBinding="{ReflectionBinding Name}" />
+      </StackPanel>
+      <StackPanel IsVisible="{Binding IsCustomProfile}">
+        <TextBlock Classes="label" Text="Custom ports" />
+        <TextBox Width="210" Text="{Binding CustomPorts}" PlaceholderText="22, 80, 8000-8010" />
+      </StackPanel>
+      <StackPanel>
+        <TextBlock Classes="label" Text=" " />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Classes="accent" Content="Scan / rescan" Command="{Binding StartCommand}" />
+          <Button Content="Cancel" Command="{Binding CancelCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </WrapPanel>
+
+    <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Spacing="6">
+      <Border Classes="banner" Classes.error="{Binding IsError}"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Content="Add address for this subnet" Command="{Binding AddSubnetCommand}"
+                  IsVisible="{Binding CanAddSubnet}" Margin="10,0,0,0" />
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        </DockPanel>
+      </Border>
+      <ProgressBar Value="{Binding Progress}" Maximum="100" />
+      <TextBlock Text="{Binding ProgressText}" />
+    </StackPanel>
+
+    <DockPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+        <ComboBox Width="150" IsVisible="{Binding HasBlocks}" ItemsSource="{Binding Blocks}" SelectedItem="{Binding SelectedBlock}" />
+        <ComboBox Width="210" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" />
+      </StackPanel>
+      <WrapPanel VerticalAlignment="Center">
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Orientation" Value="Horizontal" /><Setter Property="Spacing" Value="6" /><Setter Property="Margin" Value="0,0,18,0" /></Style>
+          <Style Selector="Border.swatch"><Setter Property="Width" Value="14" /><Setter Property="Height" Value="14" /><Setter Property="CornerRadius" Value="3" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel ToolTip.Tip="The address answered an ICMP ping.">
+          <Border Classes="swatch" Background="{DynamicResource GreenTileBrush}" />
+          <TextBlock Text="{Binding RespondedCount, StringFormat='Ping reply: {0}'}" />
+        </StackPanel>
+        <StackPanel ToolTip.Tip="No ping reply, but ARP or the neighbor cache shows a device. 'cache' marks entries not confirmed during this scan.">
+          <Border Classes="swatch" Background="{DynamicResource YellowTileBrush}" />
+          <TextBlock Text="{Binding ArpOnlyCount, StringFormat='ARP only: {0}'}" />
+        </StackPanel>
+        <StackPanel ToolTip.Tip="Nothing was detected by these methods. The address is not proven to be free: the device may be off or filtering.">
+          <Border Classes="swatch" Background="{DynamicResource GrayTileBrush}" />
+          <TextBlock Text="{Binding NoResponseCount, StringFormat='No response detected: {0}'}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="Cut corner = open TCP port.  Gray does not mean the address is free." />
+        </StackPanel>
+      </WrapPanel>
+    </DockPanel>
+
+    <Border Grid.Row="4" Classes="card" Padding="8">
+      <ScrollViewer>
+        <ItemsControl ItemsSource="{Binding Tiles}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:TileViewModel">
+              <Panel IsVisible="{Binding IsVisible}">
+                <Button Classes="tile"
+                        Classes.scanning="{Binding IsScanning}"
+                        Classes.silent="{Binding IsNoResponse}"
+                        Classes.responded="{Binding IsResponded}"
+                        Classes.arponly="{Binding IsArpOnly}"
+                        Classes.local="{Binding IsLocal}"
+                        Classes.ports="{Binding HasOpenPorts}"
+                        Classes.selected="{Binding IsSelected}"
+                        ToolTip.Tip="{Binding Tooltip}"
+                        Command="{Binding #Root.((vm:ScannerViewModel)DataContext).SelectCommand}"
+                        CommandParameter="{Binding}">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Marker}" HorizontalAlignment="Center" FontSize="9" Height="12" />
+                  </StackPanel>
+                </Button>
+              </Panel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Border>
+
+    <Border Grid.Row="4" Grid.Column="2" Classes="card" Padding="0">
+      <Panel>
+        <TextBlock Classes="label" Text="Click an address to see device details." TextWrapping="Wrap" Margin="16"
+                   IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNull}}" />
+        <ContentControl Content="{Binding Details}" />
+      </Panel>
+    </Border>
+  </Grid>
+</UserControl>

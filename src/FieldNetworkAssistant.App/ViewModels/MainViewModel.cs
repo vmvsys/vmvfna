@@ -1,0 +1,89 @@
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core.Net;
+
+namespace FieldNetworkAssistant.App.ViewModels;
+
+public sealed partial class MainViewModel : ObservableObject
+{
+    private readonly AppServices _services;
+
+    [ObservableProperty]
+    private PageViewModel _currentPage;
+
+    [ObservableProperty]
+    private string _configurationSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _deviceSummary = string.Empty;
+
+    [ObservableProperty]
+    private bool _isClosing;
+
+    public MainViewModel(AppServices services, IUserInterface ui)
+    {
+        _services = services;
+        var actions = new DeviceActions(services, ui, this);
+        Network = new NetworkViewModel(services, this);
+        Scanner = new ScannerViewModel(services, actions, Network);
+        Devices = new DevicesViewModel(services, ui, actions);
+        Monitor = new MonitorViewModel(services);
+        Settings = new SettingsViewModel(services, ui, Network);
+        Pages = [Network, Scanner, Devices, Monitor, Settings];
+        _currentPage = Network;
+
+        services.Configuration.StatusChanged += (_, status) =>
+            Dispatcher.UIThread.Post(() => ConfigurationSummary = status.Message);
+        services.Inventory.Changed += (_, _) => Dispatcher.UIThread.Post(UpdateDeviceSummary);
+        ConfigurationSummary = services.Configuration.Status.Message;
+        UpdateDeviceSummary();
+
+        var warnings = new[] { services.Settings.LoadWarning, services.Inventory.LoadWarning }.Where(w => w is not null).ToList();
+        if (warnings.Count > 0)
+        {
+            Network.Warn(string.Join(" ", warnings));
+        }
+    }
+
+    public NetworkViewModel Network { get; }
+
+    public ScannerViewModel Scanner { get; }
+
+    public DevicesViewModel Devices { get; }
+
+    public MonitorViewModel Monitor { get; }
+
+    public SettingsViewModel Settings { get; }
+
+    public IReadOnlyList<PageViewModel> Pages { get; }
+
+    /// <summary>Runs once the window is visible.</summary>
+    public async Task InitializeAsync()
+    {
+        await Network.RefreshAsync();
+        if (_services.Settings.Current.Startup.StartConfigurationOnLaunch && Network.StartCommand.CanExecute(null))
+        {
+            await Network.StartCommand.ExecuteAsync(null);
+        }
+    }
+
+    public void OpenScanner(Ipv4Subnet subnet)
+    {
+        Scanner.Open(subnet);
+        CurrentPage = Scanner;
+    }
+
+    public void AddToMonitor(Ipv4Address address, string name)
+    {
+        Monitor.AddTarget(address, name);
+        CurrentPage = Monitor;
+    }
+
+    private void UpdateDeviceSummary()
+    {
+        var records = _services.Inventory.Records;
+        DeviceSummary = $"Devices: {records.Count}    Favorites: {records.Count(r => r.IsFavorite)}";
+        Network.DeviceCount = records.Count;
+    }
+}

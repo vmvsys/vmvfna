@@ -1,0 +1,240 @@
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO.Pipes;
+using FieldNetworkAssistant.Core.Broker;
+using FieldNetworkAssistant.Core.Logging;
+using FieldNetworkAssistant.Core.Net;
+
+namespace FieldNetworkAssistant.Windows.Elevation;
+
+/// <summary>
+/// The broker used by the application. When the program itself runs elevated it works directly; otherwise it starts
+/// the elevated helper, and only when the user asks for something that needs it.
+/// </summary>
+public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IAsyncDisposable
+{
+    private const int ErrorCancelled = 1223;
+    private const string HelperGone = "The elevated helper is no longer running. Press Start to run it again.";
+
+    private readonly IAppLog _log;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly AddressBroker? _local;
+    private RemoteAddressBroker? _remote;
+    private bool _cleanupOnExit;
+
+    public ElevatingAddressBroker(INetworkEnvironment environment, IAppLog? log = null, bool cleanupOnExit = true, bool? runDirectly = null)
+    {
+        _log = log ?? NullLog.Instance;
+        _cleanupOnExit = cleanupOnExit;
+        if (runDirectly ?? Elevation.IsElevated)
+        {
+            _local = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, _log), _log);
+        }
+    }
+
+    /// <summary>True once changes can be made without another elevation prompt.</summary>
+    public bool IsReady => _local is not null || _remote is { IsConnected: true };
+
+    public bool UsesHelper => _local is null;
+
+    public async Task SetCleanupOnExitAsync(bool value)
+    {
+        _cleanupOnExit = value;
+        if (_remote is { IsConnected: true } remote)
+        {
+            await remote.SetOptionsAsync(value).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<BrokerResult> PrepareAsync(CancellationToken cancellationToken = default)
+    {
+        if (_local is not null)
+        {
+            return PrepareLocal();
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (_remote is { IsConnected: true })
+            {
+                return BrokerResult.Ok;
+            }
+
+            if (_remote is not null)
+            {
+                await _remote.DisposeAsync().ConfigureAwait(false);
+                _remote = null;
+            }
+
+            return await StartHelperAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<BrokerResult> AddAsync(string adapterId, Ipv4Address address, int prefixLength, TimeSpan dadTimeout, CancellationToken cancellationToken = default)
+    {
+        if (_local is not null)
+        {
+            var ready = PrepareLocal();
+            return ready.IsSuccess
+                ? await _local.AddAsync(adapterId, address, prefixLength, dadTimeout, cancellationToken).ConfigureAwait(false)
+                : ready;
+        }
+
+        // Never show an elevation prompt from the background: only PrepareAsync and explicit clean-up do that.
+        return _remote is { IsConnected: true } remote
+            ? await remote.AddAsync(adapterId, address, prefixLength, dadTimeout, cancellationToken).ConfigureAwait(false)
+            : new(BrokerStatus.AccessDenied, HelperGone);
+    }
+
+    public async Task<BrokerResult> RemoveAsync(string adapterId, Ipv4Address address, CancellationToken cancellationToken = default)
+    {
+        if (_local is not null)
+        {
+            var ready = PrepareLocal();
+            return ready.IsSuccess ? await _local.RemoveAsync(adapterId, address, cancellationToken).ConfigureAwait(false) : ready;
+        }
+
+        return _remote is { IsConnected: true } remote
+            ? await remote.RemoveAsync(adapterId, address, cancellationToken).ConfigureAwait(false)
+            : new(BrokerStatus.AccessDenied, HelperGone);
+    }
+
+    public async Task<BrokerResult> RemoveAllAsync(CancellationToken cancellationToken = default)
+    {
+        if (_local is null && (await GetOwnedAsync(cancellationToken).ConfigureAwait(false)).Count == 0)
+        {
+            return BrokerResult.Ok;
+        }
+
+        var ready = await PrepareAsync(cancellationToken).ConfigureAwait(false);
+        if (!ready.IsSuccess)
+        {
+            return ready;
+        }
+
+        return await ((IAddressBroker?)_local ?? _remote!).RemoveAllAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default) =>
+        // Reading needs no rights, and so works before the helper exists (recovery after a restart).
+        _local is not null && File.Exists(SecureStorage.RegistryPath)
+            ? await _local.GetOwnedAsync(cancellationToken).ConfigureAwait(false)
+            : OwnedRegistryReader.Read(SecureStorage.RegistryPath, _log);
+
+    /// <summary>Ends the helper, removing addresses first if requested.</summary>
+    public async Task<BrokerResult> ShutdownAsync(bool removeAddresses)
+    {
+        if (_local is not null)
+        {
+            return removeAddresses && (await GetOwnedAsync().ConfigureAwait(false)).Count > 0
+                ? await RemoveAllAsync().ConfigureAwait(false)
+                : BrokerResult.Ok;
+        }
+
+        if (_remote is not { IsConnected: true } remote)
+        {
+            return BrokerResult.Ok;
+        }
+
+        var result = await remote.ShutdownAsync(removeAddresses).ConfigureAwait(false);
+        await remote.DisposeAsync().ConfigureAwait(false);
+        _remote = null;
+        return result;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_remote is not null)
+        {
+            // The helper sees the disconnect and applies the clean-up option it was given.
+            await _remote.DisposeAsync().ConfigureAwait(false);
+            _remote = null;
+        }
+    }
+
+    private BrokerResult PrepareLocal()
+    {
+        try
+        {
+            SecureStorage.EnsureProtected();
+            return BrokerResult.Ok;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _log.Error("The protected data folder could not be prepared", ex);
+            return new(BrokerStatus.AccessDenied, $"The protected data folder could not be prepared: {ex.Message}");
+        }
+    }
+
+    private async Task<BrokerResult> StartHelperAsync(CancellationToken cancellationToken)
+    {
+        var arguments = new HelperArguments($"FieldNetworkAssistant-{Guid.NewGuid():N}", Environment.ProcessId, Elevation.CurrentUserSid);
+        var start = new ProcessStartInfo(Environment.ProcessPath!)
+        {
+            UseShellExecute = true,
+            Verb = "runas",
+            WindowStyle = ProcessWindowStyle.Hidden,
+        };
+        foreach (var argument in arguments.ToCommandLine())
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        Process process;
+        try
+        {
+            // ShellExecute waits for the user to answer the prompt.
+            process = await Task.Run(() => Process.Start(start)!, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorCancelled)
+        {
+            return new(BrokerStatus.ElevationDeclined, "Administrator permission was not granted, so IP addresses cannot be changed.");
+        }
+        catch (Win32Exception ex)
+        {
+            _log.Error("The elevated helper could not be started", ex);
+            return new(BrokerStatus.AccessDenied, $"The elevated helper could not be started: {ex.Message}");
+        }
+
+        using (process)
+        {
+            var pipe = new NamedPipeClientStream(".", arguments.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+            try
+            {
+                var elapsed = Stopwatch.StartNew();
+                while (!pipe.IsConnected)
+                {
+                    try
+                    {
+                        await pipe.ConnectAsync(500, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (TimeoutException) when (elapsed.Elapsed < TimeSpan.FromSeconds(30) && !process.HasExited)
+                    {
+                        // The helper is still starting.
+                    }
+                }
+
+                if (!Native.GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server) || server != process.Id)
+                {
+                    await pipe.DisposeAsync().ConfigureAwait(false);
+                    return new(BrokerStatus.AccessDenied, "The helper connection failed a security check.");
+                }
+
+                _remote = new RemoteAddressBroker(pipe);
+                var options = await _remote.SetOptionsAsync(_cleanupOnExit, cancellationToken).ConfigureAwait(false);
+                return options.IsSuccess ? BrokerResult.Ok : new(BrokerStatus.AccessDenied, options.Message);
+            }
+            catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
+            {
+                await pipe.DisposeAsync().ConfigureAwait(false);
+                _log.Error("No connection to the elevated helper", ex);
+                return new(BrokerStatus.AccessDenied, "The elevated helper did not respond. See helper.log in ProgramData\\FieldNetworkAssistant.");
+            }
+        }
+    }
+}

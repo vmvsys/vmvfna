@@ -1,0 +1,46 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+        x:Class="FieldNetworkAssistant.App.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Field Network Assistant"
+        Icon="/Assets/app.ico"
+        Width="1240" Height="800" MinWidth="960" MinHeight="620"
+        Background="{DynamicResource PageBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI, $Default"
+        WindowStartupLocation="CenterScreen">
+  <Grid>
+    <Grid ColumnDefinitions="180,*" RowDefinitions="*,Auto">
+      <Border Background="{DynamicResource PaneBrush}" Padding="6,10">
+        <ListBox x:Name="Navigation" Background="Transparent"
+                 ItemsSource="{Binding Pages}" SelectedItem="{Binding CurrentPage}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PageViewModel">
+              <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4">
+                <PathIcon Width="18" Height="18" Data="{Binding Icon}" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="14" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" />
+
+      <Border Grid.Row="1" Grid.ColumnSpan="2" Background="{DynamicResource PaneBrush}"
+              BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="14,6">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding DeviceSummary}" />
+          <TextBlock Text="{Binding ConfigurationSummary}" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" />
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <Border IsVisible="{Binding IsClosing}" Background="#B0000000">
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
+        <ProgressBar IsIndeterminate="True" Width="260" />
+        <TextBlock Text="Stopping network operations and cleaning up..." Foreground="White" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>

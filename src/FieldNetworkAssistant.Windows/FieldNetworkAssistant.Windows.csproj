@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../FieldNetworkAssistant.Core/FieldNetworkAssistant.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FieldNetworkAssistant.Windows.Tests" />
+  </ItemGroup>
+</Project>

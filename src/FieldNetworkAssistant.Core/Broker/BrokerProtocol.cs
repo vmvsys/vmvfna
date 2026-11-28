@@ -1,0 +1,447 @@
+using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using FieldNetworkAssistant.Core.Logging;
+using FieldNetworkAssistant.Core.Net;
+
+namespace FieldNetworkAssistant.Core.Broker;
+
+/// <summary>
+/// Line-delimited JSON protocol between the unprivileged user interface and the elevated helper. The vocabulary is
+/// deliberately tiny: there is no way to ask the helper to do anything but manage this application's addresses.
+/// </summary>
+public static class BrokerProtocol
+{
+    public const int Version = 1;
+    public const int MaxLineBytes = 256 * 1024;
+
+    public const string Add = "add";
+    public const string Remove = "remove";
+    public const string RemoveAll = "removeAll";
+    public const string Owned = "owned";
+    public const string Ping = "ping";
+    public const string Cancel = "cancel";
+    public const string Options = "options";
+    public const string Shutdown = "shutdown";
+
+    internal static readonly JsonSerializerOptions Json = new()
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    public sealed record Request
+    {
+        public long Id { get; init; }
+
+        public string Op { get; init; } = string.Empty;
+
+        public string? AdapterId { get; init; }
+
+        public string? Address { get; init; }
+
+        public int PrefixLength { get; init; }
+
+        public int DadTimeoutMs { get; init; }
+
+        public long TargetId { get; init; }
+
+        /// <summary>Whether the helper removes owned addresses when the user interface process ends.</summary>
+        public bool CleanupOnExit { get; init; }
+    }
+
+    public sealed record Response
+    {
+        public long Id { get; init; }
+
+        public BrokerStatus Status { get; init; }
+
+        public string Message { get; init; } = string.Empty;
+
+        public int ProtocolVersion { get; init; } = Version;
+
+        public List<OwnedAddress>? Owned { get; init; }
+    }
+
+    /// <summary>Reads one line with an upper bound; returns null at end of stream.</summary>
+    internal sealed class LineReader(Stream stream)
+    {
+        private readonly byte[] _buffer = new byte[4096];
+        private int _offset;
+        private int _count;
+
+        public async Task<string?> ReadAsync(CancellationToken cancellationToken)
+        {
+            var line = new MemoryStream();
+            while (true)
+            {
+                if (_offset == _count)
+                {
+                    _count = await stream.ReadAsync(_buffer, cancellationToken).ConfigureAwait(false);
+                    _offset = 0;
+                    if (_count == 0)
+                    {
+                        return null;
+                    }
+                }
+
+                var newline = Array.IndexOf(_buffer, (byte)'\n', _offset, _count - _offset);
+                var length = (newline < 0 ? _count : newline) - _offset;
+                if (line.Length + length > MaxLineBytes)
+                {
+                    throw new InvalidDataException("Protocol message is too long.");
+                }
+
+                line.Write(_buffer, _offset, length);
+                if (newline >= 0)
+                {
+                    _offset = newline + 1;
+                    return Encoding.UTF8.GetString(line.ToArray());
+                }
+
+                _offset = _count;
+            }
+        }
+    }
+
+    internal static async Task WriteAsync<T>(Stream stream, SemaphoreSlim gate, T message, CancellationToken cancellationToken)
+    {
+        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(message, Json) + "\n");
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+            await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+}
+
+/// <summary>Serves broker requests on an already authenticated stream.</summary>
+public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null)
+{
+    private const int MaxConcurrentRequests = 32;
+    private readonly IAppLog _log = log ?? NullLog.Instance;
+
+    /// <summary>Last value sent by the client; applies when the connection or the parent process goes away.</summary>
+    public bool CleanupOnExit { get; private set; } = true;
+
+    /// <summary>Runs until the client disconnects or asks for shutdown.</summary>
+    public async Task RunAsync(Stream stream, CancellationToken cancellationToken = default)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        using var writeGate = new SemaphoreSlim(1, 1);
+        using var slots = new SemaphoreSlim(MaxConcurrentRequests);
+        var running = new ConcurrentDictionary<long, (CancellationTokenSource Cancel, Task Task)>();
+        var reader = new BrokerProtocol.LineReader(stream);
+        try
+        {
+            while (true)
+            {
+                var line = await reader.ReadAsync(stop.Token).ConfigureAwait(false);
+                if (line is null)
+                {
+                    break;
+                }
+
+                BrokerProtocol.Request? request;
+                try
+                {
+                    request = JsonSerializer.Deserialize<BrokerProtocol.Request>(line, BrokerProtocol.Json);
+                }
+                catch (JsonException ex)
+                {
+                    _log.Error("Malformed request from the user interface", ex);
+                    break;
+                }
+
+                if (request is null)
+                {
+                    break;
+                }
+
+                if (request.Op == BrokerProtocol.Cancel)
+                {
+                    if (running.TryGetValue(request.TargetId, out var target))
+                    {
+                        TryCancel(target.Cancel);
+                    }
+
+                    continue;
+                }
+
+                if (request.Op == BrokerProtocol.Shutdown)
+                {
+                    CleanupOnExit = request.CleanupOnExit;
+                    await CancelAndWaitAsync(running).ConfigureAwait(false);
+                    var result = request.CleanupOnExit
+                        ? await broker.RemoveAllAsync(CancellationToken.None).ConfigureAwait(false)
+                        : BrokerResult.Ok;
+                    await BrokerProtocol.WriteAsync(stream, writeGate, new BrokerProtocol.Response { Id = request.Id, Status = result.Status, Message = result.Message }, stop.Token).ConfigureAwait(false);
+                    break;
+                }
+
+                await slots.WaitAsync(stop.Token).ConfigureAwait(false);
+                var cancel = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                var started = new TaskCompletionSource();
+                var task = Task.Run(
+                    async () =>
+                    {
+                        await started.Task.ConfigureAwait(false);
+                        try
+                        {
+                            var response = await HandleAsync(request, cancel.Token).ConfigureAwait(false);
+                            await BrokerProtocol.WriteAsync(stream, writeGate, response, stop.Token).ConfigureAwait(false);
+                        }
+                        catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+                        {
+                            _log.Warn("Response could not be delivered", ("op", request.Op), ("reason", ex.Message));
+                        }
+                        finally
+                        {
+                            running.TryRemove(request.Id, out _);
+                            cancel.Dispose();
+                            slots.Release();
+                        }
+                    },
+                    CancellationToken.None);
+                running[request.Id] = (cancel, task);
+                started.SetResult();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or OperationCanceledException)
+        {
+            _log.Warn("Helper connection closed", ("reason", ex.Message));
+        }
+        finally
+        {
+            // In-flight additions roll themselves back when cancelled.
+            await CancelAndWaitAsync(running).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<BrokerProtocol.Response> HandleAsync(BrokerProtocol.Request request, CancellationToken cancellationToken)
+    {
+        BrokerResult result;
+        List<OwnedAddress>? owned = null;
+        try
+        {
+            switch (request.Op)
+            {
+                case BrokerProtocol.Ping:
+                    result = BrokerResult.Ok;
+                    break;
+                case BrokerProtocol.Options:
+                    CleanupOnExit = request.CleanupOnExit;
+                    result = BrokerResult.Ok;
+                    break;
+                case BrokerProtocol.Owned:
+                    owned = [.. await broker.GetOwnedAsync(cancellationToken).ConfigureAwait(false)];
+                    result = BrokerResult.Ok;
+                    break;
+                case BrokerProtocol.RemoveAll:
+                    result = await broker.RemoveAllAsync(cancellationToken).ConfigureAwait(false);
+                    break;
+                case BrokerProtocol.Add or BrokerProtocol.Remove:
+                    if (string.IsNullOrWhiteSpace(request.AdapterId) || !Ipv4Address.TryParse(request.Address, out var address))
+                    {
+                        result = new(BrokerStatus.Rejected, "Invalid adapter or address.");
+                    }
+                    else if (request.Op == BrokerProtocol.Add)
+                    {
+                        result = await broker.AddAsync(request.AdapterId, address, request.PrefixLength, TimeSpan.FromMilliseconds(request.DadTimeoutMs), cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        result = await broker.RemoveAsync(request.AdapterId, address, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    break;
+                default:
+                    result = new(BrokerStatus.Rejected, "Unknown operation.");
+                    break;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            result = new(BrokerStatus.Failed, "Cancelled.");
+        }
+        catch (Exception ex)
+        {
+            // Process boundary: every failure must reach the user as a message rather than end the helper.
+            _log.Error("Helper operation failed", ex, ("op", request.Op));
+            result = new(BrokerStatus.Failed, ex.Message);
+        }
+
+        return new BrokerProtocol.Response { Id = request.Id, Status = result.Status, Message = result.Message, Owned = owned };
+    }
+
+    private static async Task CancelAndWaitAsync(ConcurrentDictionary<long, (CancellationTokenSource Cancel, Task Task)> running)
+    {
+        var pending = running.Values.ToList();
+        foreach (var item in pending)
+        {
+            TryCancel(item.Cancel);
+        }
+
+        await Task.WhenAll(pending.Select(p => p.Task)).ConfigureAwait(false);
+    }
+
+    private static void TryCancel(CancellationTokenSource source)
+    {
+        try
+        {
+            source.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The request completed in the meantime.
+        }
+    }
+}
+
+/// <summary>Client side of the helper protocol.</summary>
+public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
+{
+    private readonly Stream _stream;
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly ConcurrentDictionary<long, TaskCompletionSource<BrokerProtocol.Response>> _pending = new();
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _readLoop;
+    private long _nextId;
+    private volatile bool _connected = true;
+
+    public RemoteAddressBroker(Stream stream)
+    {
+        _stream = stream;
+        _readLoop = Task.Run(ReadLoopAsync);
+    }
+
+    public bool IsConnected => _connected;
+
+    public async Task<BrokerResult> PrepareAsync(CancellationToken cancellationToken = default) =>
+        ToResult(await SendAsync(new() { Op = BrokerProtocol.Ping }, cancellationToken).ConfigureAwait(false));
+
+    public async Task<BrokerResult> AddAsync(string adapterId, Ipv4Address address, int prefixLength, TimeSpan dadTimeout, CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(
+            new()
+            {
+                Op = BrokerProtocol.Add,
+                AdapterId = adapterId,
+                Address = address.ToString(),
+                PrefixLength = prefixLength,
+                DadTimeoutMs = (int)dadTimeout.TotalMilliseconds,
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        // The helper has answered, so any rollback is complete before cancellation is reported.
+        cancellationToken.ThrowIfCancellationRequested();
+        return ToResult(response);
+    }
+
+    public async Task<BrokerResult> RemoveAsync(string adapterId, Ipv4Address address, CancellationToken cancellationToken = default) =>
+        ToResult(await SendAsync(new() { Op = BrokerProtocol.Remove, AdapterId = adapterId, Address = address.ToString() }, cancellationToken).ConfigureAwait(false));
+
+    public async Task<BrokerResult> RemoveAllAsync(CancellationToken cancellationToken = default) =>
+        ToResult(await SendAsync(new() { Op = BrokerProtocol.RemoveAll }, cancellationToken).ConfigureAwait(false));
+
+    public async Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new() { Op = BrokerProtocol.Owned }, cancellationToken).ConfigureAwait(false);
+        return response.Status == BrokerStatus.Success
+            ? response.Owned ?? []
+            : throw new IOException(response.Message);
+    }
+
+    public async Task<BrokerResult> SetOptionsAsync(bool cleanupOnExit, CancellationToken cancellationToken = default) =>
+        ToResult(await SendAsync(new() { Op = BrokerProtocol.Options, CleanupOnExit = cleanupOnExit }, cancellationToken).ConfigureAwait(false));
+
+    public async Task<BrokerResult> ShutdownAsync(bool cleanup, CancellationToken cancellationToken = default) =>
+        ToResult(await SendAsync(new() { Op = BrokerProtocol.Shutdown, CleanupOnExit = cleanup }, cancellationToken).ConfigureAwait(false));
+
+    public async ValueTask DisposeAsync()
+    {
+        _connected = false;
+        await _stop.CancelAsync().ConfigureAwait(false);
+        await _stream.DisposeAsync().ConfigureAwait(false);
+        await _readLoop.ConfigureAwait(false);
+        _stop.Dispose();
+    }
+
+    private static BrokerResult ToResult(BrokerProtocol.Response response) => new(response.Status, response.Message);
+
+    private static BrokerProtocol.Response Lost(long id) =>
+        new() { Id = id, Status = BrokerStatus.Failed, Message = "The connection to the elevated helper was lost." };
+
+    private async Task<BrokerProtocol.Response> SendAsync(BrokerProtocol.Request request, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var id = Interlocked.Increment(ref _nextId);
+        var completion = new TaskCompletionSource<BrokerProtocol.Response>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = completion;
+        try
+        {
+            if (!_connected)
+            {
+                return Lost(id);
+            }
+
+            await BrokerProtocol.WriteAsync(_stream, _writeGate, request with { Id = id }, CancellationToken.None).ConfigureAwait(false);
+            await using var registration = cancellationToken.Register(() => _ = SendCancelAsync(id)).ConfigureAwait(false);
+            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(60), CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or TimeoutException or InvalidOperationException)
+        {
+            _connected = false;
+            return Lost(id);
+        }
+        finally
+        {
+            _pending.TryRemove(id, out _);
+        }
+    }
+
+    private async Task SendCancelAsync(long target)
+    {
+        try
+        {
+            await BrokerProtocol.WriteAsync(_stream, _writeGate, new BrokerProtocol.Request { Op = BrokerProtocol.Cancel, TargetId = target }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            _connected = false;
+        }
+    }
+
+    private async Task ReadLoopAsync()
+    {
+        var reader = new BrokerProtocol.LineReader(_stream);
+        try
+        {
+            while (await reader.ReadAsync(_stop.Token).ConfigureAwait(false) is { } line)
+            {
+                var response = JsonSerializer.Deserialize<BrokerProtocol.Response>(line, BrokerProtocol.Json);
+                if (response is not null && _pending.TryGetValue(response.Id, out var completion))
+                {
+                    completion.TrySetResult(response);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or OperationCanceledException or ObjectDisposedException)
+        {
+            // Reported to callers below.
+        }
+        finally
+        {
+            _connected = false;
+            foreach (var (id, completion) in _pending)
+            {
+                completion.TrySetResult(Lost(id));
+            }
+        }
+    }
+}

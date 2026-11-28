@@ -1,0 +1,329 @@
+using System.Diagnostics;
+using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Logging;
+using FieldNetworkAssistant.Core.Net;
+
+namespace FieldNetworkAssistant.Core.Broker;
+
+public sealed record AddressBrokerOptions
+{
+    public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>Decides which adapters may be changed. The shipped application never overrides this.</summary>
+    public Func<AdapterSnapshot, bool> IsAdapterAllowed { get; init; } = a => a.IsEligibleForConfiguration;
+}
+
+/// <summary>
+/// Performs the privileged changes and keeps the ownership registry. All safety rules are enforced here, because this
+/// code runs in the elevated process and must not trust its caller.
+/// </summary>
+public sealed class AddressBroker : IAddressBroker
+{
+    private readonly INetworkEnvironment _environment;
+    private readonly IUnicastAddressApi _api;
+    private readonly IOwnedAddressStore _store;
+    private readonly IAppLog _log;
+    private readonly AddressBrokerOptions _options;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public AddressBroker(INetworkEnvironment environment, IUnicastAddressApi api, IOwnedAddressStore store, IAppLog? log = null, AddressBrokerOptions? options = null)
+    {
+        _environment = environment;
+        _api = api;
+        _store = store;
+        _log = log ?? NullLog.Instance;
+        _options = options ?? new AddressBrokerOptions();
+    }
+
+    public Task<BrokerResult> PrepareAsync(CancellationToken cancellationToken = default) => Task.FromResult(BrokerResult.Ok);
+
+    public async Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return _store.Load();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<BrokerResult> AddAsync(string adapterId, Ipv4Address address, int prefixLength, TimeSpan dadTimeout, CancellationToken cancellationToken = default)
+    {
+        if (prefixLength is < SubnetProfile.MinPrefixLength or > SubnetProfile.MaxPrefixLength)
+        {
+            return new(BrokerStatus.Rejected, $"Prefix length /{prefixLength} is not allowed.");
+        }
+
+        if (!address.IsAssignableUnicast || !new Ipv4Subnet(address, prefixLength).ContainsHost(address))
+        {
+            return new(BrokerStatus.Rejected, $"{address}/{prefixLength} is not a usable host address.");
+        }
+
+        dadTimeout = TimeSpan.FromSeconds(Math.Clamp(dadTimeout.TotalSeconds, 0.5, 30));
+        AdapterSnapshot adapter;
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var snapshot = _environment.Capture();
+            var found = snapshot.FindAdapter(adapterId);
+            if (found is null)
+            {
+                return new(BrokerStatus.AdapterUnavailable, "The network adapter is not present.");
+            }
+
+            adapter = found;
+            if (!_options.IsAdapterAllowed(adapter))
+            {
+                return new(BrokerStatus.Rejected, $"'{adapter.Name}' is not a physical Ethernet adapter; it will not be modified.");
+            }
+
+            if (!adapter.IsLinkUp)
+            {
+                return new(BrokerStatus.AdapterUnavailable, $"'{adapter.Name}' has no link.");
+            }
+
+            var holder = snapshot.Adapters.FirstOrDefault(a => a.Addresses.Any(x => x.Address == address));
+            if (holder is not null)
+            {
+                return new(BrokerStatus.AlreadyExists, $"{address} is already configured on '{holder.Name}'.");
+            }
+
+            // Record the intent first: if the process dies right after the API call the address can still be recovered.
+            var pending = new OwnedAddress(adapter.Id, address, prefixLength, 0, DateTimeOffset.UtcNow);
+            try
+            {
+                var entries = Prune(_store.Load(), snapshot);
+                entries.Add(pending);
+                _store.Save(entries);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                _log.Error("Ownership registry is not writable", ex);
+                return new(BrokerStatus.Failed, $"The address was not added because it could not be recorded: {ex.Message}");
+            }
+
+            var code = _api.Create(adapter.Luid, address, prefixLength);
+            if (code != Win32Error.Success)
+            {
+                Forget(adapter.Id, address);
+                _log.Warn("CreateUnicastIpAddressEntry failed", ("adapter", adapter.Name), ("address", address), ("error", code));
+                return code switch
+                {
+                    Win32Error.AccessDenied => new(BrokerStatus.AccessDenied, "Windows denied the change. Administrator rights are required."),
+                    Win32Error.ObjectAlreadyExists => new(BrokerStatus.AlreadyExists, $"{address} already exists on '{adapter.Name}'."),
+                    _ => new(BrokerStatus.Failed, $"Windows could not add {address}/{prefixLength}: error {code}."),
+                };
+            }
+
+            var live = _api.Get(adapter.Luid, address);
+            if (live is not null)
+            {
+                var entries = _store.Load().Where(e => !SameAddress(e, adapter.Id, address)).ToList();
+                entries.Add(pending with { CreationTimestamp = live.CreationTimestamp });
+                _store.Save(entries);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        BrokerResult result;
+        try
+        {
+            result = await WaitForDadAsync(adapter, address, dadTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            await RemoveAsync(adapter.Id, address, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+
+        if (result.IsSuccess)
+        {
+            result = await VerifyDhcpPreservedAsync(adapter, address).ConfigureAwait(false);
+        }
+
+        if (result.IsSuccess)
+        {
+            _log.Info("Secondary address added", ("adapter", adapter.Name), ("address", $"{address}/{prefixLength}"));
+        }
+        else
+        {
+            await RemoveAsync(adapter.Id, address, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    public async Task<BrokerResult> RemoveAsync(string adapterId, Ipv4Address address, CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var snapshot = _environment.Capture();
+            var entry = _store.Load().LastOrDefault(e => SameAddress(e, adapterId, address));
+            return entry is null
+                ? new(BrokerStatus.NotOwned, $"{address} was not added by this application; it was left untouched.")
+                : RemoveEntry(entry, snapshot);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.Error("Ownership registry is not accessible", ex);
+            return new(BrokerStatus.Failed, $"The ownership registry is not accessible: {ex.Message}");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<BrokerResult> RemoveAllAsync(CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var snapshot = _environment.Capture();
+            var failures = new List<BrokerResult>();
+            foreach (var entry in _store.Load().ToList())
+            {
+                var result = RemoveEntry(entry, snapshot);
+
+                // "NotOwned" means someone else re-created the address, which is a correct reason to leave it.
+                if (!result.IsSuccess && result.Status != BrokerStatus.NotOwned)
+                {
+                    failures.Add(result);
+                }
+            }
+
+            return failures.Count == 0
+                ? BrokerResult.Ok
+                : new(failures[0].Status, string.Join(" ", failures.Select(f => f.Message)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.Error("Ownership registry is not accessible", ex);
+            return new(BrokerStatus.Failed, $"The ownership registry is not accessible: {ex.Message}");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private BrokerResult RemoveEntry(OwnedAddress entry, NetworkSnapshot snapshot)
+    {
+        var adapter = snapshot.FindAdapter(entry.AdapterId);
+        if (adapter is null)
+        {
+            // Addresses created this way live only as long as the adapter object does.
+            Forget(entry.AdapterId, entry.Address);
+            return new(BrokerStatus.Success, $"Adapter is gone; {entry.Address} no longer exists.");
+        }
+
+        var live = _api.Get(adapter.Luid, entry.Address);
+        if (live is null)
+        {
+            Forget(entry.AdapterId, entry.Address);
+            return BrokerResult.Ok;
+        }
+
+        if (!OwnershipRules.Matches(entry, adapter.Id, live))
+        {
+            Forget(entry.AdapterId, entry.Address);
+            _log.Warn("Address no longer matches the ownership record; left in place", ("adapter", adapter.Name), ("address", entry.Address));
+            return new(BrokerStatus.NotOwned, $"{entry.Address} was re-configured outside the application; it was left in place.");
+        }
+
+        var code = _api.Delete(adapter.Luid, entry.Address);
+        if (code is Win32Error.Success or Win32Error.NotFound)
+        {
+            Forget(entry.AdapterId, entry.Address);
+            _log.Info("Secondary address removed", ("adapter", adapter.Name), ("address", entry.Address));
+            return BrokerResult.Ok;
+        }
+
+        _log.Warn("DeleteUnicastIpAddressEntry failed", ("adapter", adapter.Name), ("address", entry.Address), ("error", code));
+        return code == Win32Error.AccessDenied
+            ? new(BrokerStatus.AccessDenied, "Windows denied the change. Administrator rights are required.")
+            : new(BrokerStatus.Failed, $"Windows could not remove {entry.Address}: error {code}.");
+    }
+
+    private async Task<BrokerResult> WaitForDadAsync(AdapterSnapshot adapter, Ipv4Address address, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            var live = _api.Get(adapter.Luid, address);
+            if (live is null)
+            {
+                return new(BrokerStatus.Failed, $"{address} disappeared while it was being configured.");
+            }
+
+            if (live.State is DadState.Preferred or DadState.Deprecated)
+            {
+                return BrokerResult.Ok;
+            }
+
+            if (live.State == DadState.Duplicate)
+            {
+                _log.Warn("Address conflict detected", ("adapter", adapter.Name), ("address", address));
+                return new(BrokerStatus.Conflict, $"{address} is already used by another device.");
+            }
+
+            if (elapsed.Elapsed > timeout)
+            {
+                return new(BrokerStatus.Failed, $"Windows did not finish checking {address} in {timeout.TotalSeconds:0} s (is the link down?).");
+            }
+
+            await Task.Delay(_options.PollInterval, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Safety net: if adding the address turned DHCP off, undo the change.</summary>
+    private Task<BrokerResult> VerifyDhcpPreservedAsync(AdapterSnapshot before, Ipv4Address added)
+    {
+        var after = _environment.Capture().FindAdapter(before.Id);
+        if (after is null)
+        {
+            return Task.FromResult(new BrokerResult(BrokerStatus.AdapterUnavailable, "The adapter disappeared."));
+        }
+
+        if (before.DhcpEnabled && !after.DhcpEnabled)
+        {
+            _log.Error("DHCP was disabled after adding an address; rolling back", null, ("adapter", before.Name), ("address", added));
+            return Task.FromResult(new BrokerResult(BrokerStatus.Failed, $"Windows reports DHCP as disabled after adding {added}. The address was removed."));
+        }
+
+        if (!before.Gateways.SequenceEqual(after.Gateways) || !before.DnsServers.SequenceEqual(after.DnsServers))
+        {
+            _log.Warn(
+                "Gateway or DNS changed while an address was being added (usually a DHCP renewal)",
+                ("adapter", before.Name),
+                ("gatewayBefore", string.Join(' ', before.Gateways)),
+                ("gatewayAfter", string.Join(' ', after.Gateways)),
+                ("dnsBefore", string.Join(' ', before.DnsServers)),
+                ("dnsAfter", string.Join(' ', after.DnsServers)));
+        }
+
+        return Task.FromResult(BrokerResult.Ok);
+    }
+
+    /// <summary>Drops records for addresses that no longer exist on adapters that are present.</summary>
+    private static List<OwnedAddress> Prune(IReadOnlyList<OwnedAddress> entries, NetworkSnapshot snapshot) =>
+        entries.Where(e =>
+        {
+            var adapter = snapshot.FindAdapter(e.AdapterId);
+            return adapter is null || adapter.Addresses.Any(a => OwnershipRules.Matches(e, adapter.Id, a));
+        }).ToList();
+
+    private void Forget(string adapterId, Ipv4Address address) =>
+        _store.Save(_store.Load().Where(e => !SameAddress(e, adapterId, address)).ToList());
+
+    private static bool SameAddress(OwnedAddress entry, string adapterId, Ipv4Address address) =>
+        entry.Address == address && string.Equals(entry.AdapterId, adapterId, StringComparison.OrdinalIgnoreCase);
+}

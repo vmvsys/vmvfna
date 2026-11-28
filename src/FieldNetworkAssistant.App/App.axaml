@@ -1,0 +1,167 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:views="using:FieldNetworkAssistant.App.Views"
+             x:Class="FieldNetworkAssistant.App.App"
+             Name="Field Network Assistant"
+             RequestedThemeVariant="Default">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="PageBrush" Color="#F3F3F3" />
+          <SolidColorBrush x:Key="PaneBrush" Color="#EAEAEA" />
+          <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#E0E0E0" />
+          <SolidColorBrush x:Key="SubtleTextBrush" Color="#5C5C5C" />
+          <SolidColorBrush x:Key="GrayTileBrush" Color="#D6D6D6" />
+          <SolidColorBrush x:Key="PendingTileBrush" Color="#F7F7F7" />
+          <SolidColorBrush x:Key="ErrorBackgroundBrush" Color="#FDE7E9" />
+          <SolidColorBrush x:Key="InfoBackgroundBrush" Color="#E7F2FD" />
+          <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#FFF4CE" />
+          <SolidColorBrush x:Key="GoodTextBrush" Color="#0F7B0F" />
+          <SolidColorBrush x:Key="BadTextBrush" Color="#C42B1C" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="PageBrush" Color="#202020" />
+          <SolidColorBrush x:Key="PaneBrush" Color="#191919" />
+          <SolidColorBrush x:Key="CardBrush" Color="#2B2B2B" />
+          <SolidColorBrush x:Key="CardBorderBrush" Color="#3A3A3A" />
+          <SolidColorBrush x:Key="SubtleTextBrush" Color="#B0B0B0" />
+          <SolidColorBrush x:Key="GrayTileBrush" Color="#4A4A4A" />
+          <SolidColorBrush x:Key="PendingTileBrush" Color="#262626" />
+          <SolidColorBrush x:Key="ErrorBackgroundBrush" Color="#442726" />
+          <SolidColorBrush x:Key="InfoBackgroundBrush" Color="#1E3448" />
+          <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#433519" />
+          <SolidColorBrush x:Key="GoodTextBrush" Color="#6CCB5F" />
+          <SolidColorBrush x:Key="BadTextBrush" Color="#FF99A4" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <SolidColorBrush x:Key="GreenTileBrush" Color="#2E7D32" />
+      <SolidColorBrush x:Key="YellowTileBrush" Color="#F9C22B" />
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.DataTemplates>
+    <DataTemplate DataType="vm:NetworkViewModel">
+      <views:NetworkView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ScannerViewModel">
+      <views:ScannerView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:DevicesViewModel">
+      <views:DevicesView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:MonitorViewModel">
+      <views:MonitorView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel">
+      <views:SettingsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:DeviceDetailsViewModel">
+      <views:DeviceDetailsView />
+    </DataTemplate>
+  </Application.DataTemplates>
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
+    <Style Selector="Window">
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{DynamicResource CardBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="16" />
+    </Style>
+    <Style Selector="Border.banner">
+      <Setter Property="CornerRadius" Value="6" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="Background" Value="{DynamicResource InfoBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.banner.error">
+      <Setter Property="Background" Value="{DynamicResource ErrorBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.banner.warning">
+      <Setter Property="Background" Value="{DynamicResource WarningBackgroundBrush}" />
+    </Style>
+    <Style Selector="TextBlock.title">
+      <Setter Property="FontSize" Value="24" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+    <Style Selector="TextBlock.label">
+      <Setter Property="Foreground" Value="{DynamicResource SubtleTextBrush}" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="TextBlock.good">
+      <Setter Property="Foreground" Value="{DynamicResource GoodTextBrush}" />
+    </Style>
+    <Style Selector="TextBlock.bad">
+      <Setter Property="Foreground" Value="{DynamicResource BadTextBrush}" />
+    </Style>
+    <Style Selector="SelectableTextBlock.value">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="DataGridCell">
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="NumericUpDown">
+      <Setter Property="FormatString" Value="0" />
+      <Setter Property="MinWidth" Value="130" />
+    </Style>
+
+    <!-- Address tiles. State is shown by colour and by a text marker. -->
+    <Style Selector="Button.tile">
+      <Setter Property="Width" Value="46" />
+      <Setter Property="Height" Value="40" />
+      <Setter Property="Margin" Value="2" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+      <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="Button.tile /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource PendingTileBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}" />
+    </Style>
+    <Style Selector="Button.tile.scanning /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+    </Style>
+    <Style Selector="Button.tile.silent /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GrayTileBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GrayTileBrush}" />
+    </Style>
+    <Style Selector="Button.tile.responded /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource GreenTileBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GreenTileBrush}" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.tile.arponly /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource YellowTileBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource YellowTileBrush}" />
+      <Setter Property="Foreground" Value="Black" />
+    </Style>
+    <Style Selector="Button.tile.local /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#3A96DD" />
+    </Style>
+    <Style Selector="Button.tile.ports /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="CornerRadius" Value="5,14,5,5" />
+    </Style>
+    <Style Selector="Button.tile.selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
+    </Style>
+    <Style Selector="Button.tile:pointerover">
+      <Setter Property="Opacity" Value="0.85" />
+    </Style>
+  </Application.Styles>
+</Application>

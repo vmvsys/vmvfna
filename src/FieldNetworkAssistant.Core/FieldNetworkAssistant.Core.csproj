@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>FieldNetworkAssistant.Core</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../data/oui.tsv.gz" LogicalName="oui.tsv.gz" />
+  </ItemGroup>
+</Project>
