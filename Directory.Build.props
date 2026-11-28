@@ -9,5 +9,9 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <Version>1.0.0</Version>
     <Product>Field Network Assistant</Product>
+    <!-- Build number in DDMMYYHHmm form; the publish scripts supply it. -->
+    <BuildNumber Condition="'$(BuildNumber)' == ''">dev</BuildNumber>
+    <InformationalVersion>$(Version)+$(BuildNumber)</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>

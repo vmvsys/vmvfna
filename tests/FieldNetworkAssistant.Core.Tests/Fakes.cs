@@ -31,6 +31,9 @@ public sealed class FakeNetwork : INetworkEnvironment, IUnicastAddressApi, IArpS
 
     public bool CreateDisablesDhcp { get; set; }
 
+    /// <summary>Windows drops the 169.254 address once a manual address is configured.</summary>
+    public bool ManualAddressReplacesApipa { get; set; } = true;
+
     /// <summary>When true, added addresses stay tentative forever.</summary>
     public bool DadNeverCompletes { get; set; }
 
@@ -138,7 +141,7 @@ public sealed class FakeNetwork : INetworkEnvironment, IUnicastAddressApi, IArpS
             var row = new AdapterAddress(address, prefixLength, AddressOrigin.Manual, DadState.Tentative, Interlocked.Add(ref _timestamp, 1));
             return adapter with
             {
-                Addresses = [.. adapter.Addresses, row],
+                Addresses = [.. adapter.Addresses.Where(a => !(ManualAddressReplacesApipa && a.IsLinkLocal)), row],
                 DhcpEnabled = adapter.DhcpEnabled && !CreateDisablesDhcp,
             };
         });

@@ -197,6 +197,21 @@ public class InventoryTests
     }
 
     [Fact]
+    public void A_whole_scan_is_recorded_with_one_notification()
+    {
+        using var dir = new TempDirectory();
+        var inventory = new DeviceInventory(dir.File("devices.json"));
+        var notifications = 0;
+        inventory.Changed += (_, _) => notifications++;
+
+        var recorded = inventory.ObserveAll([Host("10.0.0.1", Mac1), Host("10.0.0.2", Mac2), Host("10.0.0.3", null, HostState.NoResponse)], Guid.NewGuid());
+
+        Assert.Equal((2, 1, 2), (recorded, notifications, inventory.Records.Count));
+        Assert.Equal(0, inventory.ObserveAll([Host("10.0.0.3", null, HostState.NoResponse)], Guid.NewGuid()));
+        Assert.Equal(1, notifications);
+    }
+
+    [Fact]
     public void Ignores_silent_addresses_and_this_computer()
     {
         using var dir = new TempDirectory();
@@ -409,5 +424,16 @@ public class TcpProbeTests
         using var cancel = new CancellationTokenSource();
         await cancel.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new TcpPortProbe().ProbeAsync(A("127.0.0.1"), 9, null, 1000, false, cancel.Token));
+    }
+}
+
+public class BuildInfoTests
+{
+    [Fact]
+    public void Version_and_build_number_are_stamped_into_the_assembly()
+    {
+        Assert.Equal("1.0.0", BuildInfo.Version);
+        Assert.Matches(@"^(dev|\d{10})$", BuildInfo.Number);
+        Assert.Equal($"1.0.0 (build {BuildInfo.Number})", BuildInfo.Display);
     }
 }

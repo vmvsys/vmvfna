@@ -303,6 +303,17 @@ public class ScannerPageTests
 
         // Five hosts other than this computer were recorded.
         Assert.Equal(5, h.Services.Inventory.Records.Count);
+
+        // A rescan reuses the tiles and starts from a clean state.
+        var first = scanner.Tiles[0];
+        h.Network.ArpResponders.Remove(A("192.168.1.65"));
+        h.Ping.Responders.TryRemove(A("192.168.1.65"), out _);
+        scanner.SelectedFilter = scanner.Filters[0];
+        await scanner.StartCommand.ExecuteAsync(null);
+        Assert.Same(first, scanner.Tiles[0]);
+        Assert.True(Tile(65).IsNoResponse);
+        Assert.All(scanner.Tiles, t => Assert.False(t.IsSelected));
+        Assert.Equal(3, scanner.RespondedCount);
     }
 
     [AvaloniaFact]

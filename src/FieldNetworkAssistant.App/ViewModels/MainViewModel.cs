@@ -1,6 +1,7 @@
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.App.ViewModels;
@@ -45,6 +46,8 @@ public sealed partial class MainViewModel : ObservableObject
             Network.Warn(string.Join(" ", warnings));
         }
     }
+
+    public string WindowTitle { get; } = $"Field Network Assistant {BuildInfo.Display}";
 
     public NetworkViewModel Network { get; }
 

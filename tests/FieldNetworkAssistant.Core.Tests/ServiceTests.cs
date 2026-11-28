@@ -137,6 +137,28 @@ public sealed class AutoConfigurationTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Does_not_fall_back_to_waiting_when_Windows_drops_the_APIPA_address()
+    {
+        _settings.Update(s => s.DhcpWaitSeconds = 60);
+        _network.Update(EthId, a => a with { Addresses = [Address("169.254.1.2/16", AddressOrigin.LinkLocal)], Gateways = [], DnsServers = [], DhcpServers = [] });
+        await _service.StartAsync(EthId, Ct);
+        await Until(() => Addresses.Contains("172.16.10.249") && !_service.Status.Busy);
+        await Until(() => _service.Status.Link == LinkState.NoDhcpLease);
+        Assert.DoesNotContain(_network.Eth.Addresses, a => a.IsLinkLocal);
+
+        // A subnet selected now must be applied at once, not after another DHCP wait.
+        _settings.Update(s => s.Profiles.Add(Profile("10.0.0.0/24")));
+        await Until(() => Addresses.Contains("10.0.0.249"));
+
+        // A new link starts a new wait.
+        _network.Update(EthId, a => a with { MediaConnected = false });
+        await Until(() => _service.Status.Link == LinkState.Disconnected && Addresses.Count == 0);
+        _network.Update(EthId, a => a with { MediaConnected = true });
+        await Until(() => _service.Status.Link == LinkState.WaitingForDhcp);
+        Assert.Empty(Addresses);
+    }
+
+    [Fact]
     public async Task Disabling_a_profile_removes_its_address()
     {
         await _service.StartAsync(EthId, Ct);
@@ -326,6 +348,23 @@ public class ScanStateTests
         var mac = MacAddress.Parse("00:11:22:33:44:55");
         NeighborEntry? Entry(NeighborState? s) => s is { } state ? new NeighborEntry(A("10.0.0.1"), mac, state) : null;
         Assert.Equal(expected, HostStateRules.ClassifyArp(Entry(before), resolved ? mac : null, Entry(after)).Evidence);
+    }
+
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    public void Warns_about_many_addresses_behind_one_MAC(int count, bool warns)
+    {
+        var mac = MacAddress.Parse("12:34:56:78:9A:BC");
+        var hosts = Enumerable.Range(1, count)
+            .Select(i => new HostResult { Address = A($"10.0.0.{i}"), Mac = mac, State = HostState.ArpOnly })
+            .Append(new HostResult { Address = A("10.0.0.100"), Mac = MacAddress.Parse("00:11:22:33:44:55"), State = HostState.Responded });
+        var warning = ScanAnalysis.DescribeSharedMac(hosts);
+        Assert.Equal(warns, warning is not null);
+        if (warns)
+        {
+            Assert.Contains("proxy ARP", warning);
+        }
     }
 
     [Fact]

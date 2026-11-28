@@ -28,7 +28,7 @@ public sealed class UiCheck(string directory)
         var vm = window.ViewModel!;
         try
         {
-            _report.Line($"UI check, {DateTimeOffset.Now:O}, {Environment.OSVersion}");
+            _report.Line($"UI check of {window.Title}, {DateTimeOffset.Now:O}, {Environment.OSVersion}");
             _report.Check("The main window opens", window.IsVisible, $"{window.Bounds.Width:0}x{window.Bounds.Height:0}, scaling {window.RenderScaling}");
             await Task.Delay(1500);
             _report.Check("The adapter list is populated", vm.Network.Adapters.Count > 0, string.Join(" | ", vm.Network.Adapters.Select(a => a.Display)));
@@ -103,22 +103,30 @@ public sealed class UiCheck(string directory)
 
         // A timer on the interface thread: the longest gap between ticks is the longest freeze.
         var clock = Stopwatch.StartNew();
-        long last = 0, worst = 0;
+        long last = 0, worst = 0, worstAt = 0;
         var heartbeat = new DispatcherTimer(TimeSpan.FromMilliseconds(50), DispatcherPriority.Input, (_, _) =>
         {
             var now = clock.ElapsedMilliseconds;
-            worst = Math.Max(worst, now - last);
+            if (now - last > worst)
+            {
+                (worst, worstAt) = (now - last, last);
+            }
+
             last = now;
         });
         heartbeat.Start();
         var scan = vm.Scanner.StartCommand.ExecuteAsync(null);
         await Task.Delay(1200);
         Capture(window, "2-scanner-running");
+
+        // Saving the screenshot blocks the thread; that pause is caused by this check, not by the application.
+        last = clock.ElapsedMilliseconds;
         await scan.WaitAsync(TimeSpan.FromMinutes(3));
+        await Task.Delay(300);
         heartbeat.Stop();
 
         _report.Check("The scan finishes and fills the grid", vm.Scanner.Tiles.Count > 0 && vm.Scanner.Tiles.All(t => !t.IsPending && !t.IsScanning), vm.Scanner.ProgressText + " " + vm.Scanner.Message);
-        _report.Check("The interface stays responsive during the scan", worst < MaximumStallMs, $"longest pause {worst} ms");
+        _report.Check("The interface stays responsive during the scan", worst < MaximumStallMs, $"longest pause {worst} ms, starting {worstAt} ms after the scan began");
         _report.Line($"Green {vm.Scanner.RespondedCount}, yellow {vm.Scanner.ArpOnlyCount}, gray {vm.Scanner.NoResponseCount}");
         var tile = vm.Scanner.Tiles.FirstOrDefault(t => (t.IsResponded || t.IsArpOnly) && !t.IsLocal)
                    ?? vm.Scanner.Tiles.FirstOrDefault(t => t.IsResponded);

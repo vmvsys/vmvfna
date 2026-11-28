@@ -323,6 +323,7 @@ public sealed partial class ScannerViewModel : PageViewModel
             Flush();
             Progress = 100;
             ProgressText = $"Finished in {summary.Duration.TotalSeconds:0.0} s: {summary.Present} device(s) detected out of {summary.Total} addresses.";
+            Info(ScanAnalysis.DescribeSharedMac(_results.Values));
         }
         catch (OperationCanceledException)
         {
@@ -451,9 +452,9 @@ public sealed partial class ScannerViewModel : PageViewModel
 
     private void ShowBlock()
     {
-        Tiles.Clear();
         if (_scanned is not { } subnet || subnet.PrefixLength < SubnetScanner.MinPrefixLength)
         {
+            Tiles.Clear();
             return;
         }
 
@@ -461,12 +462,23 @@ public sealed partial class ScannerViewModel : PageViewModel
         var addresses = visible.PrefixLength >= 24 && subnet.PrefixLength >= 24
             ? visible.Hosts()
             : Enumerable.Range(0, 256).Select(i => new Ipv4Address(visible.Network.Value + (uint)i)).Where(subnet.ContainsHost);
-        foreach (var address in addresses)
+        var wanted = addresses.ToList();
+
+        // Rebuilding hundreds of controls freezes the window briefly, so a rescan reuses them.
+        if (!Tiles.Select(t => t.Address).SequenceEqual(wanted))
         {
-            var tile = new TileViewModel(address);
-            tile.Apply(_results.GetValueOrDefault(address));
+            Tiles.Clear();
+            foreach (var address in wanted)
+            {
+                Tiles.Add(new TileViewModel(address));
+            }
+        }
+
+        foreach (var tile in Tiles)
+        {
+            tile.IsSelected = false;
+            tile.Apply(_results.GetValueOrDefault(tile.Address));
             tile.IsVisible = Matches(tile);
-            Tiles.Add(tile);
         }
     }
 
@@ -515,13 +527,8 @@ public sealed partial class ScannerViewModel : PageViewModel
 
     private void Observe()
     {
-        var changed = false;
-        foreach (var host in _results.Values.Where(r => r.IsPresent).OrderBy(r => r.Address))
-        {
-            changed |= _services.Inventory.Observe(host, _scanId) is not null;
-        }
-
-        if (changed && _services.Inventory.Save() is { } error)
+        var recorded = _services.Inventory.ObserveAll(_results.Values.OrderBy(r => r.Address), _scanId);
+        if (recorded > 0 && _services.Inventory.Save() is { } error)
         {
             Fail(error);
         }

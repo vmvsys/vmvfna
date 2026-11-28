@@ -133,6 +133,7 @@
         <Border Classes="card">
           <StackPanel Spacing="8">
             <TextBlock Classes="heading" Text="Maintenance" Margin="0" />
+            <SelectableTextBlock Classes="value" Text="{Binding VersionText}" />
             <SelectableTextBlock Classes="value" Text="{Binding DataDirectory}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
               <Button Content="Open data folder" Command="{Binding OpenDataFolderCommand}" />

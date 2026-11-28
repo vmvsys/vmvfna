@@ -120,41 +120,68 @@ public sealed class DeviceInventory
     /// <summary>Merges a detected host into the inventory without overwriting anything the user typed.</summary>
     public DeviceRecord? Observe(HostResult host, Guid scanId)
     {
+        DeviceRecord? merged;
+        lock (_gate)
+        {
+            merged = Merge(host, scanId);
+        }
+
+        if (merged is not null)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        return merged;
+    }
+
+    /// <summary>Merges the results of a whole scan with a single change notification. Returns how many were recorded.</summary>
+    public int ObserveAll(IEnumerable<HostResult> hosts, Guid scanId)
+    {
+        int recorded;
+        lock (_gate)
+        {
+            recorded = hosts.Count(host => Merge(host, scanId) is not null);
+        }
+
+        if (recorded > 0)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        return recorded;
+    }
+
+    private DeviceRecord? Merge(HostResult host, Guid scanId)
+    {
         if (!host.IsPresent || host.IsLocal)
         {
             return null;
         }
 
-        DeviceRecord merged;
-        lock (_gate)
+        var existing = Find(host.Address, host.Mac);
+        if (existing is null && host.Mac is { } mac)
         {
-            var existing = Find(host.Address, host.Mac);
-            if (existing is null && host.Mac is { } mac)
+            // The same station at a new address: follow it, unless that MAC was already seen elsewhere in this
+            // scan (a router answering for several addresses, or a device with several addresses).
+            var sameMac = _records.Where(r => r.Mac == mac).ToList();
+            if (sameMac.Count == 1 && _seenInScan.GetValueOrDefault(sameMac[0].Id) != scanId)
             {
-                // The same station at a new address: follow it, unless that MAC was already seen elsewhere in this
-                // scan (a router answering for several addresses, or a device with several addresses).
-                var sameMac = _records.Where(r => r.Mac == mac).ToList();
-                if (sameMac.Count == 1 && _seenInScan.GetValueOrDefault(sameMac[0].Id) != scanId)
-                {
-                    existing = sameMac[0];
-                }
+                existing = sameMac[0];
             }
-
-            var source = existing ?? new DeviceRecord();
-            merged = source with
-            {
-                IpAddress = host.Address,
-                Mac = host.Mac ?? source.Mac,
-                Vendor = host.Vendor ?? source.Vendor,
-                HostName = host.HostName ?? source.HostName,
-                LastSeen = host.LastSeen ?? source.LastSeen,
-                OpenPorts = host.PortsScanned ? host.OpenPorts.Select(p => p.Port).ToList() : source.OpenPorts,
-            };
-            Put(merged);
-            _seenInScan[merged.Id] = scanId;
         }
 
-        Changed?.Invoke(this, EventArgs.Empty);
+        var source = existing ?? new DeviceRecord();
+        var merged = source with
+        {
+            IpAddress = host.Address,
+            Mac = host.Mac ?? source.Mac,
+            Vendor = host.Vendor ?? source.Vendor,
+            HostName = host.HostName ?? source.HostName,
+            LastSeen = host.LastSeen ?? source.LastSeen,
+            OpenPorts = host.PortsScanned ? host.OpenPorts.Select(p => p.Port).ToList() : source.OpenPorts,
+        };
+        Put(merged);
+        _seenInScan[merged.Id] = scanId;
         return merged;
     }
 

@@ -3,7 +3,7 @@
         xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
         x:Class="FieldNetworkAssistant.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
-        Title="Field Network Assistant"
+        Title="{Binding WindowTitle, FallbackValue=Field Network Assistant}"
         Icon="/Assets/app.ico"
         Width="1240" Height="800" MinWidth="960" MinHeight="620"
         Background="{DynamicResource PageBrush}"

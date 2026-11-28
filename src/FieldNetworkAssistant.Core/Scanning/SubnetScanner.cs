@@ -41,6 +41,25 @@ public sealed record ScanSummary(int Total, int Responded, int ArpOnly, int NoRe
     public int Present => Responded + ArpOnly;
 }
 
+public static class ScanAnalysis
+{
+    public const int SharedMacThreshold = 4;
+
+    /// <summary>Warns when many addresses resolve to one station, which usually is a device answering on their behalf.</summary>
+    public static string? DescribeSharedMac(IEnumerable<HostResult> results)
+    {
+        var largest = results
+            .Where(r => r is { IsPresent: true, IsLocal: false, Mac: not null })
+            .GroupBy(r => r.Mac!.Value)
+            .OrderByDescending(g => g.Count())
+            .FirstOrDefault();
+        return largest is null || largest.Count() < SharedMacThreshold
+            ? null
+            : $"{largest.Count()} addresses answer ARP with the same MAC {largest.Key}. A router or switch is probably "
+              + "replying on their behalf (proxy ARP), so these may not be separate devices.";
+    }
+}
+
 public static class HostStateRules
 {
     public static HostState Classify(bool icmpReply, ArpEvidence arp, bool isLocal) =>

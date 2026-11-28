@@ -56,6 +56,9 @@ public sealed class AutoConfigurationService : IAsyncDisposable
     private Task? _loop;
     private string? _adapterId;
     private DateTimeOffset? _linkUpSince;
+
+    // Windows removes the APIPA address as soon as a manual one exists, so "DHCP gave up" has to be remembered.
+    private bool _dhcpGaveUp;
     private string _networkKey = string.Empty;
 
     public AutoConfigurationService(INetworkEnvironment environment, IAddressBroker broker, IArpService arp, SettingsService settings, IAppLog? log = null, AutoConfigurationOptions? options = null)
@@ -85,6 +88,7 @@ public sealed class AutoConfigurationService : IAsyncDisposable
             await StopLoopAsync().ConfigureAwait(false);
             _failures.Clear();
             _linkUpSince = null;
+            _dhcpGaveUp = false;
             _networkKey = string.Empty;
 
             Publish(new ConfigurationStatus { AdapterId = adapterId, Busy = true, Message = "Requesting permission to change IP addresses..." });
@@ -322,6 +326,7 @@ public sealed class AutoConfigurationService : IAsyncDisposable
         else
         {
             _linkUpSince = null;
+            _dhcpGaveUp = false;
         }
 
         // A different network (new link, lease or gateway) invalidates earlier failures.
@@ -337,16 +342,29 @@ public sealed class AutoConfigurationService : IAsyncDisposable
             _failures.Clear();
         }
 
-        return ConfigurationPlanner.Create(new PlanInput
+        var dhcpWait = TimeSpan.FromSeconds(settings.DhcpWaitSeconds);
+        var linkUpFor = _linkUpSince is { } since ? now - since : TimeSpan.Zero;
+        var plan = ConfigurationPlanner.Create(new PlanInput
         {
             Snapshot = snapshot,
             AdapterId = adapterId,
             Profiles = settings.Profiles,
             Owned = owned,
             Failures = _failures,
-            LinkUpFor = _linkUpSince is { } since ? now - since : TimeSpan.Zero,
-            DhcpWait = TimeSpan.FromSeconds(settings.DhcpWaitSeconds),
+            LinkUpFor = _dhcpGaveUp && linkUpFor < dhcpWait ? dhcpWait : linkUpFor,
+            DhcpWait = dhcpWait,
         });
+
+        if (plan.Link == LinkState.Apipa)
+        {
+            _dhcpGaveUp = true;
+        }
+        else if (plan.Link == LinkState.DhcpReady)
+        {
+            _dhcpGaveUp = false;
+        }
+
+        return plan;
     }
 
     /// <summary>Tries candidate addresses until one passes conflict detection. Returns a message only for fatal errors.</summary>

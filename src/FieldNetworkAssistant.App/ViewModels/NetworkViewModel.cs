@@ -444,10 +444,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         ConnectionStatus = adapter.IsLinkUp ? "Connected" : adapter.MediaConnected ? "Down" : "Cable disconnected";
         var baseAddresses = adapter.Addresses.Where(a => !OwnershipRules.IsOwned(owned, adapter.Id, a)).ToList();
 
-        // The service owns the timing of the DHCP wait; this is only the description of what is visible now.
-        var state = DhcpStateEvaluator.Evaluate(adapter, baseAddresses, TimeSpan.Zero, TimeSpan.FromSeconds(1));
-        DhcpStatus = (adapter.DhcpEnabled ? "Enabled" : "Disabled (static)")
-                     + (state is LinkState.DhcpReady or LinkState.Apipa or LinkState.WaitingForDhcp ? $" - {DhcpStateEvaluator.Describe(state)}" : string.Empty);
+        DhcpStatus = DescribeDhcp(adapter, baseAddresses);
         Ipv4Addresses = adapter.Addresses.Count == 0
             ? "None"
             : string.Join(Environment.NewLine, adapter.Addresses.Select(a => Describe(a, OwnershipRules.IsOwned(owned, adapter.Id, a))));
@@ -463,6 +460,28 @@ public sealed partial class NetworkViewModel : PageViewModel
             : adapter.DadTransmits == 0
                 ? "Windows address conflict detection is disabled on this adapter (DadTransmits = 0)."
                 : null;
+    }
+
+    private string DescribeDhcp(AdapterSnapshot adapter, List<AdapterAddress> baseAddresses)
+    {
+        if (!adapter.DhcpEnabled)
+        {
+            return "Disabled (static)";
+        }
+
+        // While running, the service knows how long DHCP has been trying; otherwise only the present state is known.
+        var status = _services.Configuration.Status;
+        var running = status.Running && status.AdapterId == adapter.Id;
+        var state = running
+            ? status.Link
+            : DhcpStateEvaluator.Evaluate(adapter, baseAddresses, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+        return state switch
+        {
+            LinkState.WaitingForDhcp when !running => "Enabled - No DHCP address",
+            LinkState.DhcpReady or LinkState.Apipa or LinkState.WaitingForDhcp or LinkState.NoDhcpLease =>
+                $"Enabled - {DhcpStateEvaluator.Describe(state)}",
+            _ => "Enabled",
+        };
     }
 
     private static string Describe(AdapterAddress address, bool owned)

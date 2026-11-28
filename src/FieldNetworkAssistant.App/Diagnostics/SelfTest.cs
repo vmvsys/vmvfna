@@ -25,7 +25,7 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
 
     public async Task<int> RunAsync()
     {
-        _report.Line($"Field Network Assistant self-test, {DateTimeOffset.Now:O}");
+        _report.Line($"Field Network Assistant {Core.BuildInfo.Display} self-test, {DateTimeOffset.Now:O}");
         _report.Line($"OS {Environment.OSVersion}, process {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}, elevated {Elevation.IsElevated}, helper forced {forceHelper}");
         var data = Path.Combine(directory, "selftest-data");
         if (Directory.Exists(data))
@@ -250,9 +250,13 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
         }
 
         using var child = Process.Start(start)!;
-        bool Present() => services.Platform.Environment.Capture().FindAdapter(adapter.Id)!.Addresses.Any(a => a.Address == address);
-        var appeared = await WaitAsync(Present, 30);
-        _report.Check("A second process adds an address through its helper", appeared, child.HasExited ? $"exit {child.ExitCode}" : "running");
+        AdapterAddress? Find() => services.Platform.Environment.Capture().FindAdapter(adapter.Id)!.Addresses.FirstOrDefault(a => a.Address == address);
+        bool Present() => Find() is not null;
+        var appeared = await WaitAsync(() => Find() is { State: DadState.Preferred }, 30);
+
+        // Let the helper finish the request, so that what is tested is the removal of an established address.
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        _report.Check("A second process adds an address through its helper", appeared && Present() && !child.HasExited, child.HasExited ? $"exit {child.ExitCode}" : $"{Find()?.State}, process running");
         child.Kill();
         await child.WaitForExitAsync();
         var removed = await WaitAsync(() => !Present(), 20);

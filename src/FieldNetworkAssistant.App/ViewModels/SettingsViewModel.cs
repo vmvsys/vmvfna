@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Configuration;
 using FieldNetworkAssistant.Core.Logging;
@@ -110,6 +111,8 @@ public sealed partial class SettingsViewModel : PageViewModel
     public ObservableCollection<PortProfile> PortProfiles { get; } = [];
 
     public string DataDirectory => _services.DataDirectory;
+
+    public string VersionText => $"Field Network Assistant {BuildInfo.Display}";
 
     [RelayCommand]
     private void NewProfile()
