@@ -109,6 +109,10 @@
               <StackPanel><TextBlock Classes="label" Text="Timeout, ms" /><NumericUpDown Value="{Binding MonitorTimeoutMs}" Minimum="100" Maximum="10000" Increment="100" /></StackPanel>
             </WrapPanel>
 
+            <TextBlock Classes="heading" Text="Network interfaces" Margin="0" />
+            <CheckBox Content="Allow adding addresses to virtual adapters (Hyper-V, VMware, VirtualBox). VPN adapters are never changed." IsChecked="{Binding AllowVirtualAdapters}" />
+            <CheckBox Content="Read the Wi-Fi network name and access point (Windows may ask for Location access)" IsChecked="{Binding ReadWirelessNetworkName}" />
+
             <TextBlock Classes="heading" Text="Application behavior" Margin="0" />
             <CheckBox Content="Start automatic configuration when the application opens (shows the permission prompt)" IsChecked="{Binding StartConfigurationOnLaunch}" />
             <CheckBox Content="Remove added addresses when the application closes" IsChecked="{Binding RemoveAddressesOnExit}" />

@@ -3,6 +3,7 @@ using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Scanning;
+using FieldNetworkAssistant.Core.Wireless;
 
 namespace FieldNetworkAssistant.Core.Configuration;
 
@@ -59,10 +60,19 @@ public sealed class AutoConfigurationService : IAsyncDisposable
 
     // Windows removes the APIPA address as soon as a manual one exists, so "DHCP gave up" has to be remembered.
     private bool _dhcpGaveUp;
+
+    // Identity of the network the added addresses were checked on; each part is null until it is known.
+    private string? _gateways;
+    private string? _leasedSubnets;
+    private string? _ssid;
+    private long? _connectionCount;
     private string _networkKey = string.Empty;
 
-    public AutoConfigurationService(INetworkEnvironment environment, IAddressBroker broker, IArpService arp, SettingsService settings, IAppLog? log = null, AutoConfigurationOptions? options = null)
+    private readonly IWirelessInfoProvider _wireless;
+
+    public AutoConfigurationService(INetworkEnvironment environment, IAddressBroker broker, IArpService arp, SettingsService settings, IAppLog? log = null, AutoConfigurationOptions? options = null, IWirelessInfoProvider? wireless = null)
     {
+        _wireless = wireless ?? NoWirelessInfo.Instance;
         _environment = environment;
         _broker = broker;
         _arp = arp;
@@ -71,6 +81,7 @@ public sealed class AutoConfigurationService : IAsyncDisposable
         _options = options ?? new AutoConfigurationOptions();
         _environment.Changed += OnChanged;
         _settings.Changed += OnChanged;
+        _wireless.Changed += OnChanged;
     }
 
     /// <summary>Raised on a background thread.</summary>
@@ -90,6 +101,7 @@ public sealed class AutoConfigurationService : IAsyncDisposable
             _linkUpSince = null;
             _dhcpGaveUp = false;
             _networkKey = string.Empty;
+            ForgetNetwork();
 
             Publish(new ConfigurationStatus { AdapterId = adapterId, Busy = true, Message = "Requesting permission to change IP addresses..." });
             var prepared = await _broker.PrepareAsync(cancellationToken).ConfigureAwait(false);
@@ -161,6 +173,7 @@ public sealed class AutoConfigurationService : IAsyncDisposable
     {
         _environment.Changed -= OnChanged;
         _settings.Changed -= OnChanged;
+        _wireless.Changed -= OnChanged;
         await StopLoopAsync().ConfigureAwait(false);
     }
 
@@ -327,6 +340,7 @@ public sealed class AutoConfigurationService : IAsyncDisposable
         {
             _linkUpSince = null;
             _dhcpGaveUp = false;
+            ForgetNetwork();
         }
 
         // A different network (new link, lease or gateway) invalidates earlier failures.
@@ -353,6 +367,8 @@ public sealed class AutoConfigurationService : IAsyncDisposable
             Failures = _failures,
             LinkUpFor = _dhcpGaveUp && linkUpFor < dhcpWait ? dhcpWait : linkUpFor,
             DhcpWait = dhcpWait,
+            Policy = new AdapterPolicy(settings.AllowVirtualAdapters),
+            NetworkChanged = DetectNetworkChange(adapter, settings),
         });
 
         if (plan.Link == LinkState.Apipa)
@@ -365,6 +381,88 @@ public sealed class AutoConfigurationService : IAsyncDisposable
         }
 
         return plan;
+    }
+
+    private void ForgetNetwork()
+    {
+        _gateways = null;
+        _leasedSubnets = null;
+        _ssid = null;
+        _connectionCount = null;
+    }
+
+    /// <summary>
+    /// True once when the link stayed up but the network behind it is a different one: another gateway or DHCP subnet,
+    /// or, on Wi-Fi, another network name or a new connection.
+    /// </summary>
+    private bool DetectNetworkChange(AdapterSnapshot? adapter, AppSettings settings)
+    {
+        if (adapter is not { IsLinkUp: true })
+        {
+            return false;
+        }
+
+        // The gateway and the lease are compared separately: one may become known a moment after the other.
+        var changed = Differs(ref _gateways, adapter.Gateways.Select(g => g.ToString()));
+        changed |= Differs(ref _leasedSubnets, adapter.Addresses.Where(x => x.Origin == AddressOrigin.Dhcp && !x.IsLinkLocal).Select(x => x.Subnet.ToString()));
+
+        if (adapter.Category == InterfaceCategory.WiFi)
+        {
+            var (count, ssid) = ReadWireless(adapter.Id, settings.ReadWirelessNetworkName);
+            if (count is { } current)
+            {
+                changed |= _connectionCount is { } previous && previous != current;
+                _connectionCount = current;
+            }
+
+            if (ssid is not null)
+            {
+                changed |= _ssid is not null && _ssid != ssid;
+                _ssid = ssid;
+            }
+        }
+
+        if (changed)
+        {
+            _log.Info("The adapter is on a different network", ("adapter", adapter.Name));
+            _failures.Clear();
+        }
+
+        return changed;
+    }
+
+    /// <summary>
+    /// Remembers a part of the network identity. An empty value means "not known now" (for example while a lease is
+    /// renewed), not a different network.
+    /// </summary>
+    private static bool Differs(ref string? remembered, IEnumerable<string> values)
+    {
+        var current = string.Join(' ', values.Order(StringComparer.Ordinal));
+        if (current.Length == 0)
+        {
+            return false;
+        }
+
+        var differs = remembered is not null && remembered != current;
+        remembered = current;
+        return differs;
+    }
+
+    /// <summary>Wi-Fi details only refine change detection; address configuration must work without them.</summary>
+    private (long? Connections, string? Ssid) ReadWireless(string adapterId, bool includeName)
+    {
+        try
+        {
+            var count = _wireless.ConnectionCount(adapterId);
+            var ssid = includeName ? _wireless.Query(adapterId, includeNetworkName: true).Ssid : null;
+            return (count, ssid);
+        }
+        catch (Exception ex)
+        {
+            // Wireless drivers differ; any failure here is reported and otherwise ignored.
+            _log.Error("Wi-Fi information could not be read", ex);
+            return (null, null);
+        }
     }
 
     /// <summary>Tries candidate addresses until one passes conflict detection. Returns a message only for fatal errors.</summary>

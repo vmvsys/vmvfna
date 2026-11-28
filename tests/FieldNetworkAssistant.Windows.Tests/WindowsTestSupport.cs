@@ -61,7 +61,7 @@ internal static class PowerShell
 }
 
 /// <summary>Everything about an interface that adding a secondary address must not change.</summary>
-internal sealed record WitnessState(string Dhcp, string Addresses, string Gateways, string Dns, string RegistryDhcp, string RegistryStaticAddress)
+internal sealed record WitnessState(string Dhcp, string Addresses, string Gateways, string Dns, string RegistryDhcp, string RegistryStaticAddress, string Metric, string OtherInterfaces)
 {
     public static WitnessState Read(AdapterSnapshot adapter, params Ipv4Address[] ignore)
     {
@@ -74,7 +74,9 @@ internal sealed record WitnessState(string Dhcp, string Addresses, string Gatewa
             PowerShell.Run($"(Get-NetRoute -InterfaceIndex {i} -AddressFamily IPv4 | Where-Object DestinationPrefix -eq '0.0.0.0/0' | Sort-Object NextHop | ForEach-Object NextHop) -join ','"),
             PowerShell.Run($"(Get-DnsClientServerAddress -InterfaceIndex {i} -AddressFamily IPv4).ServerAddresses -join ','"),
             PowerShell.Run($"[string](Get-ItemProperty -Path '{key}').EnableDHCP"),
-            PowerShell.Run($"[string]((Get-ItemProperty -Path '{key}').IPAddress -join ',')"));
+            PowerShell.Run($"[string]((Get-ItemProperty -Path '{key}').IPAddress -join ',')"),
+            PowerShell.Run($"$x = Get-NetIPInterface -InterfaceIndex {i} -AddressFamily IPv4; \"$($x.InterfaceMetric) $($x.AutomaticMetric)\""),
+            PowerShell.Run($"(Get-NetIPAddress -AddressFamily IPv4 | Where-Object InterfaceIndex -ne {i} | Sort-Object InterfaceIndex, IPAddress | ForEach-Object {{ \"$($_.InterfaceIndex):$($_.IPAddress)/$($_.PrefixLength)\" }}) -join '; '"));
     }
 }
 

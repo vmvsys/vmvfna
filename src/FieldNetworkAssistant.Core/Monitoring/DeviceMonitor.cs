@@ -16,11 +16,22 @@ public enum MonitorState
     Unknown,
     Online,
     Offline,
+
+    /// <summary>The chosen interface cannot be used right now, so nothing was measured.</summary>
+    Unavailable,
 }
 
-public sealed record MonitorTarget(Ipv4Address Address, string Name = "", MonitorMethod Method = MonitorMethod.Icmp, int Port = 0)
+/// <param name="AdapterId">Interface the checks are sent from; null leaves the choice to Windows routing.</param>
+public sealed record MonitorTarget(
+    Ipv4Address Address,
+    string Name = "",
+    MonitorMethod Method = MonitorMethod.Icmp,
+    int Port = 0,
+    string? AdapterId = null,
+    string InterfaceName = "")
 {
-    public string Key => Method == MonitorMethod.Tcp ? $"{Address}:{Port}" : Address.ToString();
+    public string Key => (AdapterId is null ? string.Empty : AdapterId + "|")
+                         + (Method == MonitorMethod.Tcp ? $"{Address}:{Port}" : Address.ToString());
 }
 
 public sealed record MonitorStats
@@ -52,6 +63,13 @@ public sealed record MonitorStats
 
     public DateTimeOffset? LastFailure { get; init; }
 
+    /// <summary>Why nothing could be measured.</summary>
+    public string Detail { get; init; } = string.Empty;
+
+    /// <summary>The interface is unusable: no sample is counted against the device.</summary>
+    public MonitorStats Suspend(string reason) =>
+        this with { State = MonitorState.Unavailable, CurrentMs = null, ConsecutiveFailures = 0, Detail = reason };
+
     public double? AverageMs => Received == 0 ? null : (double)TotalMs / Received;
 
     public double? LossPercent => Sent == 0 ? null : 100.0 * (Sent - Received) / Sent;
@@ -65,9 +83,11 @@ public sealed record MonitorStats
         var failures = reply.Success ? 0 : ConsecutiveFailures + 1;
         var state = reply.Success ? MonitorState.Online
             : failures >= FailuresBeforeOffline ? MonitorState.Offline
+            : State == MonitorState.Unavailable ? MonitorState.Unknown
             : State;
         return this with
         {
+            Detail = string.Empty,
             Sent = Sent + 1,
             Received = Received + (reply.Success ? 1 : 0),
             TotalMs = TotalMs + (reply.Success ? reply.RoundTripMs : 0),
@@ -96,8 +116,11 @@ public sealed class DeviceMonitor : IAsyncDisposable
     private CancellationTokenSource? _stop;
     private Task? _loop;
 
-    public DeviceMonitor(IPingService ping, ITcpPortProbe tcp, IAppLog? log = null)
+    private readonly Func<MonitorTarget, SourceChoice>? _selectSource;
+
+    public DeviceMonitor(IPingService ping, ITcpPortProbe tcp, IAppLog? log = null, Func<MonitorTarget, SourceChoice>? selectSource = null)
     {
+        _selectSource = selectSource;
         _ping = ping;
         _tcp = tcp;
         _log = log ?? NullLog.Instance;
@@ -215,17 +238,26 @@ public sealed class DeviceMonitor : IAsyncDisposable
 
     private async Task SampleAsync(MonitorTarget target, MonitorOptions options, CancellationToken cancellationToken)
     {
-        PingReply reply;
+        PingReply reply = new(false, 0);
+        string? unavailable = null;
         try
         {
-            if (target.Method == MonitorMethod.Tcp)
+            Ipv4Address? source = null;
+            if (target.AdapterId is not null && _selectSource is not null)
             {
-                var port = await _tcp.ProbeAsync(target.Address, target.Port, null, options.TimeoutMs, identify: false, cancellationToken).ConfigureAwait(false);
+                var choice = _selectSource(target);
+                source = choice.Source;
+                unavailable = choice.Problem == SourceProblem.None ? null : choice.Message;
+            }
+
+            if (unavailable is null && target.Method == MonitorMethod.Tcp)
+            {
+                var port = await _tcp.ProbeAsync(target.Address, target.Port, source, options.TimeoutMs, identify: false, cancellationToken).ConfigureAwait(false);
                 reply = new PingReply(port.Status == PortStatus.Open, port.ElapsedMs, port.Error);
             }
-            else
+            else if (unavailable is null)
             {
-                reply = await _ping.PingAsync(target.Address, null, options.TimeoutMs, cancellationToken).ConfigureAwait(false);
+                reply = await _ping.PingAsync(target.Address, source, options.TimeoutMs, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -243,7 +275,7 @@ public sealed class DeviceMonitor : IAsyncDisposable
                 return;
             }
 
-            updated = current.Apply(reply, DateTimeOffset.Now);
+            updated = unavailable is null ? current.Apply(reply, DateTimeOffset.Now) : current.Suspend(unavailable);
             _stats[target.Key] = updated;
         }
 

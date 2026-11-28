@@ -21,7 +21,16 @@ public sealed class MonitorRow(MonitorStats stats) : ObservableObject
 
     public string Check => Stats.Target.Method == MonitorMethod.Tcp ? $"TCP {Stats.Target.Port}" : "ICMP";
 
-    public string State => Stats.State == MonitorState.Unknown ? "-" : Stats.State.ToString();
+    public string State => Stats.State switch
+    {
+        MonitorState.Unknown => "-",
+        MonitorState.Unavailable => "No interface",
+        _ => Stats.State.ToString(),
+    };
+
+    public string Interface => Stats.Target.InterfaceName;
+
+    public string Note => Stats.Detail;
 
     public bool IsOnline => Stats.State == MonitorState.Online;
 
@@ -78,9 +87,12 @@ public sealed partial class MonitorViewModel : PageViewModel
     [ObservableProperty]
     private string _statusText = "Monitoring is off.";
 
-    public MonitorViewModel(AppServices services)
+    private readonly NetworkViewModel _network;
+
+    public MonitorViewModel(AppServices services, NetworkViewModel network)
     {
         _services = services;
+        _network = network;
         Methods = [new(MonitorMethod.Icmp, "ICMP ping"), new(MonitorMethod.Tcp, "TCP port")];
         _selectedMethod = Methods[0];
         _intervalSeconds = services.Settings.Current.Monitoring.IntervalSeconds;
@@ -98,9 +110,12 @@ public sealed partial class MonitorViewModel : PageViewModel
 
     public ObservableCollection<MonitorRow> Rows { get; } = [];
 
+    /// <summary>The interface selection is shared by all pages.</summary>
+    public NetworkViewModel Network => _network;
+
     private bool CanStart => !IsRunning;
 
-    public void AddTarget(Ipv4Address address, string name) => Add(new MonitorTarget(address, name));
+    public void AddTarget(Ipv4Address address, string name) => Add(Bind(new MonitorTarget(address, name)));
 
     [RelayCommand]
     private void AddNew()
@@ -123,7 +138,7 @@ public sealed partial class MonitorViewModel : PageViewModel
             port = (int)value;
         }
 
-        Add(new MonitorTarget(address, NewName.Trim(), SelectedMethod.Value, port));
+        Add(Bind(new MonitorTarget(address, NewName.Trim(), SelectedMethod.Value, port)));
         NewAddress = NewName = string.Empty;
     }
 
@@ -133,7 +148,7 @@ public sealed partial class MonitorViewModel : PageViewModel
         var favorites = _services.Inventory.Records.Where(r => r.IsFavorite).OrderBy(r => r.IpAddress).ToList();
         foreach (var record in favorites)
         {
-            Add(new MonitorTarget(record.IpAddress, record.Description));
+            Add(Bind(new MonitorTarget(record.IpAddress, record.Description)));
         }
 
         Info(favorites.Count == 0 ? "There are no favorites yet." : $"{favorites.Count} favorite(s) are in the list.");
@@ -183,6 +198,11 @@ public sealed partial class MonitorViewModel : PageViewModel
         }
     }
 
+    /// <summary>A monitored device stays tied to the interface that was selected when it was added.</summary>
+    private MonitorTarget Bind(MonitorTarget target) => _network.SelectedAdapter is { } adapter
+        ? target with { AdapterId = adapter.Id, InterfaceName = adapter.Name }
+        : target;
+
     private void Add(MonitorTarget target)
     {
         if (_services.Monitor.Add(target))
@@ -192,7 +212,7 @@ public sealed partial class MonitorViewModel : PageViewModel
         }
         else
         {
-            Info($"{target.Key} is already monitored.");
+            Info($"{target.Address} is already monitored on this interface.");
         }
     }
 }

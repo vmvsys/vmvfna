@@ -118,6 +118,7 @@ public sealed partial class ScannerViewModel : PageViewModel
     private ScanProgress? _latestProgress;
     private Ipv4Subnet? _scanned;
     private Ipv4Subnet? _missingSubnet;
+    private string? _scanAdapterId;
     private string? _abortReason;
     private Guid _scanId;
     private bool _loadingProfiles;
@@ -202,12 +203,22 @@ public sealed partial class ScannerViewModel : PageViewModel
         _flushTimer.Tick += (_, _) => Flush();
         services.Settings.Changed += (_, _) => OnUi(LoadProfiles);
         services.Platform.Environment.Changed += OnNetworkChanged;
+        network.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(NetworkViewModel.SelectedAdapter))
+            {
+                OnAdapterSelected();
+            }
+        };
         LoadProfiles();
     }
 
     public override string Title => "Scanner";
 
     public override string Icon => "M3,3H9V9H3Z M11,3H17V9H11Z M3,11H9V17H3Z M14,11A4,4 0 1 0 14.01,11Z M16.5,17.5L21,22L22,21L17.5,16.5Z";
+
+    /// <summary>The interface selection is shared by all pages.</summary>
+    public NetworkViewModel Network => _network;
 
     public IReadOnlyList<Choice<ScanMode>> Modes { get; }
 
@@ -269,13 +280,14 @@ public sealed partial class ScannerViewModel : PageViewModel
             return;
         }
 
-        var snapshot = await Task.Run(_services.Platform.Environment.Capture);
         var adapterId = _network.SelectedAdapter?.Id;
+        var snapshot = await Task.Run(_services.Platform.Environment.Capture);
         if (!SubnetScanner.TryCreateRequest(snapshot, adapterId, subnet, out var request, out var error))
         {
             Fail(error);
             var adapter = snapshot.FindAdapter(adapterId);
-            if (adapter is { IsLinkUp: true, IsEligibleForConfiguration: true }
+            if (adapter is { IsLinkUp: true }
+                && _network.SelectedAdapter is { Eligible: true }
                 && subnet.PrefixLength is >= SubnetScanner.MinPrefixLength and <= 30
                 && adapter.Addresses.All(a => !a.Subnet.Overlaps(subnet)))
             {
@@ -300,6 +312,14 @@ public sealed partial class ScannerViewModel : PageViewModel
 
         Fail(null);
         Prepare(subnet);
+        var scanned = snapshot.FindAdapter(adapterId)!;
+        _scanAdapterId = scanned.Id;
+        var owned = await _services.Platform.Broker.GetOwnedAsync();
+        var context = new ScanContext(
+            subnet,
+            scanned.Category == InterfaceCategory.WiFi,
+            scanned.Gateways,
+            PrimarySubnet: !owned.Any(o => o.Address == request!.Source));
         _scanId = Guid.NewGuid();
         _abortReason = null;
         IsScanning = true;
@@ -322,8 +342,10 @@ public sealed partial class ScannerViewModel : PageViewModel
                 cancel.Token);
             Flush();
             Progress = 100;
-            ProgressText = $"Finished in {summary.Duration.TotalSeconds:0.0} s: {summary.Present} device(s) detected out of {summary.Total} addresses.";
-            Info(ScanAnalysis.DescribeSharedMac(_results.Values));
+            ProgressText = $"Finished in {summary.Duration.TotalSeconds:0.0} s on '{scanned.Name}' from {scan.Source}: "
+                           + $"{summary.Present} device(s) detected out of {summary.Total} addresses.";
+            var notes = ScanLimitations.Describe(_results.Values, context);
+            Info(notes.Count == 0 ? null : string.Join(Environment.NewLine, notes));
         }
         catch (OperationCanceledException)
         {
@@ -350,7 +372,7 @@ public sealed partial class ScannerViewModel : PageViewModel
             _flushTimer.Stop();
             _scan = null;
             IsScanning = false;
-            Observe();
+            Observe(scanned.Name);
         }
     }
 
@@ -525,9 +547,19 @@ public sealed partial class ScannerViewModel : PageViewModel
         UpdateCounts();
     }
 
-    private void Observe()
+    private void OnAdapterSelected()
     {
-        var recorded = _services.Inventory.ObserveAll(_results.Values.OrderBy(r => r.Address), _scanId);
+        RefreshSuggestions();
+        if (IsScanning && _scan is { } running && _network.SelectedAdapter?.Id != _scanAdapterId)
+        {
+            _abortReason = "Scan stopped: another interface was selected.";
+            running.Cancel();
+        }
+    }
+
+    private void Observe(string interfaceName)
+    {
+        var recorded = _services.Inventory.ObserveAll(_results.Values.OrderBy(r => r.Address), _scanId, interfaceName);
         if (recorded > 0 && _services.Inventory.Save() is { } error)
         {
             Fail(error);
@@ -560,7 +592,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         }
 
         var snapshot = await Task.Run(_services.Platform.Environment.Capture);
-        if (_scan == running && !SubnetScanner.TryCreateRequest(snapshot, _network.SelectedAdapter?.Id, subnet, out _, out var error))
+        if (_scan == running && !SubnetScanner.TryCreateRequest(snapshot, _scanAdapterId, subnet, out _, out var error))
         {
             _abortReason = $"Scan stopped: {error}";
             await running.CancelAsync();

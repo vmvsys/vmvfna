@@ -47,11 +47,14 @@ public class DhcpStateTests
     public void Missing() => Assert.Equal(LinkState.AdapterMissing, Evaluate(null));
 
     [Theory]
-    [InlineData(AdapterKind.Wireless, true)]
     [InlineData(AdapterKind.Tunnel, false)]
     [InlineData(AdapterKind.Ethernet, false)]
-    public void Only_physical_ethernet_is_eligible(AdapterKind kind, bool physical) =>
+    [InlineData(AdapterKind.Wireless, false)]
+    public void Software_interfaces_are_not_eligible_by_default(AdapterKind kind, bool physical) =>
         Assert.Equal(LinkState.NotEligible, Evaluate(Ethernet() with { Kind = kind, IsPhysical = physical }));
+
+    [Fact]
+    public void Wifi_DHCP_is_evaluated_like_any_other() => Assert.Equal(LinkState.DhcpReady, Evaluate(Wifi(Dhcp("192.168.1.60/24"))));
 }
 
 public class PlannerTests
@@ -245,11 +248,18 @@ public class PlannerTests
     }
 
     [Fact]
-    public void Wifi_is_never_configured()
+    public void A_VPN_adapter_is_never_configured()
     {
         var network = FakeNetwork.WithDhcpLan();
-        network.Update(EthId, a => a with { Kind = AdapterKind.Wireless });
-        var plan = Run(network, [Profile("172.16.10.0/24")]);
+        network.Update(EthId, a => a with { IsPhysical = false, Description = "TAP-Windows Adapter V9" });
+        var plan = ConfigurationPlanner.Create(new PlanInput
+        {
+            Snapshot = network.Capture(),
+            AdapterId = EthId,
+            Profiles = [Profile("172.16.10.0/24")],
+            Policy = new AdapterPolicy(AllowVirtual: true),
+            LinkUpFor = TimeSpan.FromMinutes(1),
+        });
         Assert.Equal(LinkState.NotEligible, plan.Link);
         Assert.Empty(plan.Additions);
     }

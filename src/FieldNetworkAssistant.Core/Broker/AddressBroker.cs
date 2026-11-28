@@ -9,8 +9,7 @@ public sealed record AddressBrokerOptions
 {
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(200);
 
-    /// <summary>Decides which adapters may be changed. The shipped application never overrides this.</summary>
-    public Func<AdapterSnapshot, bool> IsAdapterAllowed { get; init; } = a => a.IsEligibleForConfiguration;
+    public AdapterPolicy Policy { get; init; } = AdapterPolicy.Default;
 }
 
 /// <summary>
@@ -25,6 +24,7 @@ public sealed class AddressBroker : IAddressBroker
     private readonly IAppLog _log;
     private readonly AddressBrokerOptions _options;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private volatile AdapterPolicy _policy;
 
     public AddressBroker(INetworkEnvironment environment, IUnicastAddressApi api, IOwnedAddressStore store, IAppLog? log = null, AddressBrokerOptions? options = null)
     {
@@ -33,6 +33,14 @@ public sealed class AddressBroker : IAddressBroker
         _store = store;
         _log = log ?? NullLog.Instance;
         _options = options ?? new AddressBrokerOptions();
+        _policy = _options.Policy;
+    }
+
+    /// <summary>Which interfaces may receive addresses. Removal of owned addresses is always allowed.</summary>
+    public AdapterPolicy Policy
+    {
+        get => _policy;
+        set => _policy = value;
     }
 
     public Task<BrokerResult> PrepareAsync(CancellationToken cancellationToken = default) => Task.FromResult(BrokerResult.Ok);
@@ -76,9 +84,9 @@ public sealed class AddressBroker : IAddressBroker
             }
 
             adapter = found;
-            if (!_options.IsAdapterAllowed(adapter))
+            if (_policy.Refusal(adapter) is { } refusal)
             {
-                return new(BrokerStatus.Rejected, $"'{adapter.Name}' is not a physical Ethernet adapter; it will not be modified.");
+                return new(BrokerStatus.Rejected, $"'{adapter.Name}' was not modified. {refusal}");
             }
 
             if (!adapter.IsLinkUp)

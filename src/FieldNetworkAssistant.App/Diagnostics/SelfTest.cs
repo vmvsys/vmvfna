@@ -14,7 +14,8 @@ namespace FieldNetworkAssistant.App.Diagnostics;
 
 /// <summary>
 /// <c>--verify &lt;folder&gt;</c>: exercises the shipped program against the real network stack of this computer and
-/// writes verify.txt. It adds temporary addresses from two test subnets to the Ethernet adapter and removes them.
+/// writes verify.txt. It adds temporary addresses from two test subnets to one adapter (wired if present, otherwise
+/// Wi-Fi, or the one named with --adapter) and removes them.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class SelfTest(string directory, string? adapterName, bool forceHelper)
@@ -84,7 +85,7 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
         _report.Line("Adapters:");
         foreach (var a in snapshot.Adapters)
         {
-            _report.Line($"  {a.Name} | {a.Description} | {a.Kind} physical={a.IsPhysical} up={a.IsUp} media={a.MediaConnected} dhcp={a.DhcpEnabled} dad={a.DadTransmits} mac={a.Mac}");
+            _report.Line($"  {a.Name} | {a.Description} | {a.Category} ({a.Kind}) physical={a.IsPhysical} usb={a.IsUsb} up={a.IsUp} media={a.MediaConnected} dhcp={a.DhcpEnabled} dad={a.DadTransmits} mac={a.Mac}");
             foreach (var x in a.Addresses)
             {
                 _report.Line($"      {x.Address}/{x.PrefixLength} {x.Origin} {x.State} created={x.CreationTimestamp}");
@@ -93,10 +94,12 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
             _report.Line($"      gateway={string.Join(',', a.Gateways)} dns={string.Join(',', a.DnsServers)} dhcpserver={string.Join(',', a.DhcpServers)}");
         }
 
+        ReportWireless(services, snapshot);
+        var policy = AdapterPolicy.Default;
         var adapter = adapterName is null
-            ? snapshot.Adapters.FirstOrDefault(a => a.IsEligibleForConfiguration && a.IsLinkUp)
+            ? snapshot.Adapters.Where(a => policy.CanConfigure(a) && a.IsLinkUp).OrderBy(a => a.Category).FirstOrDefault()
             : snapshot.Adapters.FirstOrDefault(a => string.Equals(a.Name, adapterName, StringComparison.OrdinalIgnoreCase));
-        if (!_report.Check("A connected physical Ethernet adapter is detected", adapter is { IsEligibleForConfiguration: true, IsLinkUp: true }, adapter?.Name ?? "none"))
+        if (!_report.Check("A connected adapter that can be configured is detected", adapter is { IsLinkUp: true } && policy.CanConfigure(adapter), adapter is null ? "none" : $"{adapter.Name}, {adapter.Category}"))
         {
             return;
         }
@@ -149,9 +152,10 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
         _report.Check("Vendor database is loaded", services.Vendors.Database.Count > 50000, $"{services.Vendors.Database.Count} entries");
 
         // --- Monitoring -----------------------------------------------------------------------------------------
-        services.Monitor.Add(new MonitorTarget(added[0].Address, "own secondary"));
-        services.Monitor.Add(new MonitorTarget(added[1].Address, "own secondary 2"));
-        services.Monitor.Add(new MonitorTarget(Ipv4Address.Parse("172.31.253.77"), "absent"));
+        MonitorTarget Target(Ipv4Address address, string name) => new(address, name, AdapterId: original.Id, InterfaceName: original.Name);
+        services.Monitor.Add(Target(added[0].Address, "own secondary"));
+        services.Monitor.Add(Target(added[1].Address, "own secondary 2"));
+        services.Monitor.Add(Target(Ipv4Address.Parse("172.31.253.77"), "absent"));
         services.Monitor.Start(new MonitorOptions(TimeSpan.FromSeconds(1), 700));
         await Task.Delay(TimeSpan.FromSeconds(5));
         await services.Monitor.StopAsync();
@@ -173,6 +177,33 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
         {
             await CrashRecoveryAsync(services, original);
         }
+    }
+
+    /// <summary>Wi-Fi details are optional; asking for them must never fail. Network names are not requested.</summary>
+    private void ReportWireless(AppServices services, NetworkSnapshot snapshot)
+    {
+        var failures = new List<string>();
+        foreach (var a in snapshot.Adapters.Where(a => a.Category != InterfaceCategory.Loopback))
+        {
+            try
+            {
+                var info = services.Platform.Wireless.Query(a.Id, includeNetworkName: false);
+                if (a.Category == InterfaceCategory.WiFi || info.IsAvailable)
+                {
+                    _report.Line($"Wi-Fi {a.Name}: available={info.IsAvailable} {info.UnavailableReason} state={info.State} signal={info.SignalPercent}% rssi={info.RssiDbm} channel={info.Channel} frequency={info.FrequencyMhz} standard={info.Standard} rx={info.ReceiveKbps} tx={info.TransmitKbps}");
+                }
+                else
+                {
+                    _report.Line($"Wi-Fi information for {a.Name}: {info.UnavailableReason}");
+                }
+            }
+            catch (Exception ex)
+            {
+                failures.Add($"{a.Name}: {ex.Message}");
+            }
+        }
+
+        _report.Check("Wi-Fi information can be requested without errors", failures.Count == 0, string.Join("; ", failures));
     }
 
     private void CheckPreserved(string when, AdapterSnapshot before, AdapterSnapshot after)

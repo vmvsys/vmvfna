@@ -10,6 +10,8 @@
       <WrapPanel.Styles>
         <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,8,8" /></Style>
       </WrapPanel.Styles>
+      <ComboBox Width="240" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}"
+                ToolTip.Tip="New targets are checked through this interface" />
       <TextBox Width="140" Text="{Binding NewAddress}" PlaceholderText="IP address" />
       <TextBox Width="180" Text="{Binding NewName}" PlaceholderText="Name (optional)" />
       <ComboBox Width="130" ItemsSource="{Binding Methods}" SelectedItem="{Binding SelectedMethod}" />
@@ -38,23 +40,25 @@
                 AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True"
                 SelectionMode="Single" GridLinesVisibility="Horizontal">
         <DataGrid.Columns>
-          <DataGridTextColumn Header="IP address" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="130" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="Name" Binding="{Binding Name}" SortMemberPath="Name" Width="*" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="Check" Binding="{Binding Check}" Width="90" x:DataType="vm:MonitorRow" />
-          <DataGridTemplateColumn Header="State" SortMemberPath="State" Width="90">
+          <DataGridTextColumn Header="IP address" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="112" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Name" Binding="{Binding Name}" SortMemberPath="Name" Width="110" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Check" Binding="{Binding Check}" Width="86" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Interface" Binding="{Binding Interface}" SortMemberPath="Interface" Width="100" x:DataType="vm:MonitorRow" />
+          <DataGridTemplateColumn Header="State" SortMemberPath="State" Width="108">
             <DataGridTemplateColumn.CellTemplate>
               <DataTemplate x:DataType="vm:MonitorRow">
-                <TextBlock Text="{Binding State}" Classes.good="{Binding IsOnline}" Classes.bad="{Binding IsOffline}"
+                <TextBlock Text="{Binding State}" ToolTip.Tip="{Binding Note}" Classes.good="{Binding IsOnline}" Classes.bad="{Binding IsOffline}"
                            FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
               </DataTemplate>
             </DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTextColumn Header="Latency" Binding="{Binding Current}" Width="90" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="Average" Binding="{Binding Average}" Width="95" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="Packet loss" Binding="{Binding Loss}" Width="130" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="Last success" Binding="{Binding LastSuccess}" Width="110" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="Last failure" Binding="{Binding LastFailure}" Width="105" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="Uptime" Binding="{Binding Uptime}" Width="100" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Latency" Binding="{Binding Current}" Width="94" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Average" Binding="{Binding Average}" Width="94" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Loss" Binding="{Binding Loss}" Width="108" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Last OK" Binding="{Binding LastSuccess}" Width="100" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Last fail" Binding="{Binding LastFailure}" Width="100" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Uptime" Binding="{Binding Uptime}" Width="94" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="Note" Binding="{Binding Note}" Width="240" x:DataType="vm:MonitorRow" />
         </DataGrid.Columns>
       </DataGrid>
     </Border>

@@ -48,6 +48,9 @@ public static class BrokerProtocol
 
         /// <summary>Whether the helper removes owned addresses when the user interface process ends.</summary>
         public bool CleanupOnExit { get; init; }
+
+        /// <summary>Whether the user allowed addresses on virtual adapters.</summary>
+        public bool AllowVirtualAdapters { get; init; }
     }
 
     public sealed record Response
@@ -121,7 +124,7 @@ public static class BrokerProtocol
 }
 
 /// <summary>Serves broker requests on an already authenticated stream.</summary>
-public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null)
+public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Action<AdapterPolicy>? applyPolicy = null)
 {
     private const int MaxConcurrentRequests = 32;
     private readonly IAppLog _log = log ?? NullLog.Instance;
@@ -236,6 +239,7 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null)
                     break;
                 case BrokerProtocol.Options:
                     CleanupOnExit = request.CleanupOnExit;
+                    applyPolicy?.Invoke(new AdapterPolicy(request.AllowVirtualAdapters));
                     result = BrokerResult.Ok;
                     break;
                 case BrokerProtocol.Owned:
@@ -357,8 +361,10 @@ public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
             : throw new IOException(response.Message);
     }
 
-    public async Task<BrokerResult> SetOptionsAsync(bool cleanupOnExit, CancellationToken cancellationToken = default) =>
-        ToResult(await SendAsync(new() { Op = BrokerProtocol.Options, CleanupOnExit = cleanupOnExit }, cancellationToken).ConfigureAwait(false));
+    public async Task<BrokerResult> SetOptionsAsync(BrokerSettings settings, CancellationToken cancellationToken = default) =>
+        ToResult(await SendAsync(
+            new() { Op = BrokerProtocol.Options, CleanupOnExit = settings.CleanupOnExit, AllowVirtualAdapters = settings.AllowVirtualAdapters },
+            cancellationToken).ConfigureAwait(false));
 
     public async Task<BrokerResult> ShutdownAsync(bool cleanup, CancellationToken cancellationToken = default) =>
         ToResult(await SendAsync(new() { Op = BrokerProtocol.Shutdown, CleanupOnExit = cleanup }, cancellationToken).ConfigureAwait(false));

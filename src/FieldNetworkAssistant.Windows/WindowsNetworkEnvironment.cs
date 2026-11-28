@@ -1,7 +1,9 @@
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
+using Microsoft.Win32;
 
 namespace FieldNetworkAssistant.Windows;
 
@@ -84,6 +86,14 @@ public sealed class WindowsNetworkEnvironment : INetworkEnvironment, IDisposable
         return new NetworkSnapshot(adapters, routes);
     }
 
+    public int? FindRouteInterface(Ipv4Address destination)
+    {
+        var target = new Native.SocketAddress { Family = Native.AfInet, Address = Native.ToNative(destination) };
+        return Native.GetBestRoute2(IntPtr.Zero, 0, IntPtr.Zero, in target, 0, out var route, out _) == 0
+            ? (int)route.InterfaceIndex
+            : null;
+    }
+
     public void Dispose()
     {
         lock (_gate)
@@ -139,11 +149,28 @@ public sealed class WindowsNetworkEnvironment : INetworkEnvironment, IDisposable
             Mac = mac.Length == 6 ? MacAddress.FromBytes(mac) : null,
             LinkSpeedBitsPerSecond = row.TransmitLinkSpeed is > 0 and < long.MaxValue ? (long)row.TransmitLinkSpeed : 0,
             DadTransmits = dadTransmits,
+            IsUsb = InterfaceClassifier.IsUsbDevice(PnpInstanceId(nic.Id)),
             Addresses = addresses[row.InterfaceLuid].Select(ToAddress).OrderBy(a => a.Origin != AddressOrigin.Dhcp).ThenBy(a => a.CreationTimestamp).ToList(),
             Gateways = Ipv4Only(properties.GatewayAddresses.Select(g => g.Address)),
             DnsServers = Ipv4Only(properties.DnsAddresses),
             DhcpServers = Ipv4Only(properties.DhcpServerAddresses),
         };
+    }
+
+    /// <summary>Plug and Play identifier of a network connection; readable without administrator rights.</summary>
+    private static string? PnpInstanceId(string adapterId)
+    {
+        const string Connections = @"SYSTEM\CurrentControlSet\Control\Network\{4D36E972-E325-11CE-BFC1-08002BE10318}";
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey($@"{Connections}\{adapterId}\Connection");
+            return key?.GetValue("PnPInstanceId") as string;
+        }
+        catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
+        {
+            // Only used to label USB adapters.
+            return null;
+        }
     }
 
     internal static AdapterAddress ToAddress(Native.UnicastRow row)

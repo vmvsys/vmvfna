@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Scanning;
+using FieldNetworkAssistant.Core.Wireless;
 
 namespace FieldNetworkAssistant.Core.Tests;
 
@@ -10,6 +11,7 @@ public sealed class FakeNetwork : INetworkEnvironment, IUnicastAddressApi, IArpS
 {
     public const string EthId = "{11111111-1111-1111-1111-111111111111}";
     public const string WifiId = "{22222222-2222-2222-2222-222222222222}";
+    public const string VpnId = "{33333333-3333-3333-3333-333333333333}";
 
     private readonly Lock _gate = new();
     private readonly List<AdapterSnapshot> _adapters = [];
@@ -41,6 +43,14 @@ public sealed class FakeNetwork : INetworkEnvironment, IUnicastAddressApi, IArpS
 
     public List<Ipv4Address> Deleted { get; } = [];
 
+    /// <summary>Which interface and source address each ARP request used.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<(Ipv4Address Target, Ipv4Address Source)> ArpRequests { get; } = new();
+
+    public System.Collections.Concurrent.ConcurrentQueue<int> NeighborInterfaces { get; } = new();
+
+    /// <summary>Interface index the system routing table would pick; null derives it from the adapters.</summary>
+    public int? RouteInterface { get; set; }
+
     public static AdapterSnapshot Ethernet(params AdapterAddress[] addresses) => new()
     {
         Id = EthId,
@@ -56,6 +66,52 @@ public sealed class FakeNetwork : INetworkEnvironment, IUnicastAddressApi, IArpS
         Mac = MacAddress.Parse("02:00:00:00:00:10"),
         Addresses = addresses,
     };
+
+    public static AdapterSnapshot Wifi(params AdapterAddress[] addresses) => new()
+    {
+        Id = WifiId,
+        Luid = 200,
+        Index = 20,
+        Name = "Wi-Fi",
+        Description = "Test Wireless 802.11ax Adapter",
+        Kind = AdapterKind.Wireless,
+        IsPhysical = true,
+        IsUp = true,
+        MediaConnected = true,
+        DhcpEnabled = true,
+        Mac = MacAddress.Parse("02:00:00:00:00:20"),
+        Addresses = addresses,
+    };
+
+    public static AdapterSnapshot Vpn(params AdapterAddress[] addresses) => new()
+    {
+        Id = VpnId,
+        Luid = 300,
+        Index = 30,
+        Name = "Corporate VPN",
+        Description = "TAP-Windows Adapter V9",
+        Kind = AdapterKind.Ethernet,
+        IsPhysical = false,
+        IsUp = true,
+        MediaConnected = true,
+        Addresses = addresses,
+    };
+
+    /// <summary>Ethernet and Wi-Fi connected to the same router at once, the usual state of a laptop.</summary>
+    public static FakeNetwork WithEthernetAndWifi()
+    {
+        var network = WithDhcpLan();
+        network.Put(Wifi(Dhcp("192.168.1.60/24")) with
+        {
+            Gateways = [Ipv4Address.Parse("192.168.1.1")],
+            DnsServers = [Ipv4Address.Parse("192.168.1.1")],
+        });
+        return network;
+    }
+
+    public int? FindRouteInterface(Ipv4Address destination) =>
+        RouteInterface ?? Capture().Adapters.Where(a => a.IsLinkUp).OrderBy(a => a.Index)
+            .FirstOrDefault(a => a.Addresses.Any(x => x.Subnet.Contains(destination)) || a.Gateways.Count > 0)?.Index;
 
     public static AdapterAddress Dhcp(string cidr) => Address(cidr, AddressOrigin.Dhcp);
 
@@ -176,12 +232,91 @@ public sealed class FakeNetwork : INetworkEnvironment, IUnicastAddressApi, IArpS
         return resolved;
     }
 
-    public Task<MacAddress?> ResolveAsync(Ipv4Address target, Ipv4Address source, CancellationToken cancellationToken = default) =>
-        Task.FromResult(ArpResponders.TryGetValue(target, out var mac) ? mac : (MacAddress?)null);
+    public Task<MacAddress?> ResolveAsync(Ipv4Address target, Ipv4Address source, CancellationToken cancellationToken = default)
+    {
+        ArpRequests.Enqueue((target, source));
+        return Task.FromResult(ArpResponders.TryGetValue(target, out var mac) ? mac : (MacAddress?)null);
+    }
 
     public IReadOnlyList<NeighborEntry> GetNeighbors(int interfaceIndex) => [.. Neighbors.Values];
 
-    public NeighborEntry? GetNeighbor(int interfaceIndex, Ipv4Address address) => Neighbors.GetValueOrDefault(address);
+    public NeighborEntry? GetNeighbor(int interfaceIndex, Ipv4Address address)
+    {
+        NeighborInterfaces.Enqueue(interfaceIndex);
+        return Neighbors.GetValueOrDefault(address);
+    }
+}
+
+public sealed class FakeWireless : IWirelessInfoProvider
+{
+    private readonly WirelessHistory _history = new();
+
+    public event EventHandler? Changed;
+
+    public bool Available { get; set; } = true;
+
+    public bool LocationAllowed { get; set; } = true;
+
+    public string Ssid { get; set; } = "Site-Office";
+
+    public MacAddress Bssid { get; set; } = MacAddress.Parse("00:11:22:33:44:01");
+
+    public long Connections { get; set; } = 1;
+
+    /// <summary>Requests that asked for the network name, which on Windows needs Location access.</summary>
+    public int NameRequests { get; private set; }
+
+    public bool Throw { get; set; }
+
+    public WirelessInfo Query(string adapterId, bool includeNetworkName)
+    {
+        if (Throw)
+        {
+            throw new InvalidOperationException("driver failure");
+        }
+
+        if (!Available || adapterId != FakeNetwork.WifiId)
+        {
+            return WirelessInfo.Unavailable(adapterId, "The wireless driver does not provide information.");
+        }
+
+        var info = new WirelessInfo
+        {
+            AdapterId = adapterId,
+            IsAvailable = true,
+            State = WirelessState.Connected,
+            RadioOn = true,
+            SignalPercent = 78,
+            RssiDbm = -56,
+            Channel = 36,
+            FrequencyMhz = 5180,
+            Standard = "802.11ax (Wi-Fi 6)",
+            ReceiveKbps = 573500,
+            TransmitKbps = 480000,
+        };
+        if (includeNetworkName)
+        {
+            NameRequests++;
+            info = LocationAllowed
+                ? info with { NameAccess = NetworkNameAccess.Granted, Ssid = Ssid, Bssid = Bssid, Security = "WPA2-Personal" }
+                : info with { NameAccess = NetworkNameAccess.Denied };
+        }
+
+        _history.Observe(info);
+        return info;
+    }
+
+    public IReadOnlyList<WirelessEvent> History(string adapterId) => _history.Get(adapterId);
+
+    public long ConnectionCount(string adapterId) => Connections;
+
+    public void Reconnect()
+    {
+        Connections++;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
 }
 
 public sealed class MemoryOwnedStore : IOwnedAddressStore

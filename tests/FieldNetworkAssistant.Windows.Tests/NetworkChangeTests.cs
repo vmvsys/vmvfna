@@ -22,7 +22,7 @@ public class SecondaryAddressTests(ITestOutputHelper output)
     {
         var log = new OutputLog(output);
         var environment = new WindowsNetworkEnvironment(log);
-        var adapter = environment.Capture().Adapters.First(a => a.IsEligibleForConfiguration && a.IsLinkUp && a.DhcpEnabled && a.Gateways.Count > 0);
+        var adapter = environment.Capture().Adapters.First(a => AdapterPolicy.Default.CanConfigure(a) && a.IsLinkUp && a.DhcpEnabled && a.Gateways.Count > 0);
         var store = new TestStore();
         return (environment, adapter, new AddressBroker(environment, new WindowsUnicastAddressApi(), store, log), store);
     }
@@ -223,11 +223,15 @@ public class IsolatedAdapterTests(ITestOutputHelper output)
 
         var virtualAdapter = environment.Capture().Adapters.Single(a => a.Name == name);
         output.WriteLine($"{virtualAdapter}");
+        Assert.Equal(InterfaceCategory.Virtual, virtualAdapter.Category);
+        var broker = new AddressBroker(environment, new WindowsUnicastAddressApi(), store, log);
 
-        // Test-only: the shipped application never touches virtual adapters, so this one is presented as physical.
-        var view = new PretendPhysical(environment, name);
-        var viewBroker = new AddressBroker(view, new WindowsUnicastAddressApi(), store, log);
-        await using var service = new AutoConfigurationService(view, viewBroker, arp, settings, log, new AutoConfigurationOptions { PollInterval = TimeSpan.FromSeconds(1) });
+        // Without the user's permission a virtual adapter is never changed.
+        var refused = await broker.AddAsync(virtualAdapter.Id, Ipv4Address.Parse("172.31.252.249"), 24, TimeSpan.FromSeconds(8), Ct);
+        Assert.Equal(BrokerStatus.Rejected, refused.Status);
+        broker.Policy = new AdapterPolicy(AllowVirtual: true);
+        settings.Update(s => s.AllowVirtualAdapters = true);
+        await using var service = new AutoConfigurationService(environment, broker, arp, settings, log, new AutoConfigurationOptions { PollInterval = TimeSpan.FromSeconds(1) });
         var expected = Ipv4Address.Parse("172.31.252.249");
         bool Present() => environment.Capture().Adapters.Any(a => a.Name == name && a.Addresses.Any(x => x.Address == expected && x.State == DadState.Preferred));
         try
@@ -256,7 +260,7 @@ public class IsolatedAdapterTests(ITestOutputHelper output)
         finally
         {
             PowerShell.Run($"Enable-NetAdapter -Name '{name}' -Confirm:$false");
-            await viewBroker.RemoveAllAsync(CancellationToken.None);
+            await broker.RemoveAllAsync(CancellationToken.None);
             Directory.Delete(directory, recursive: true);
         }
     }
@@ -268,21 +272,6 @@ public class IsolatedAdapterTests(ITestOutputHelper output)
         {
             Assert.True(clock.Elapsed.TotalSeconds < seconds, "Timed out: " + describe());
             await Task.Delay(500, TestContext.Current.CancellationToken);
-        }
-    }
-
-    private sealed class PretendPhysical(INetworkEnvironment inner, string name) : INetworkEnvironment
-    {
-        public event EventHandler? Changed
-        {
-            add => inner.Changed += value;
-            remove => inner.Changed -= value;
-        }
-
-        public NetworkSnapshot Capture()
-        {
-            var snapshot = inner.Capture();
-            return snapshot with { Adapters = snapshot.Adapters.Select(a => a.Name == name ? a with { IsPhysical = true, Kind = AdapterKind.Ethernet } : a).ToList() };
         }
     }
 }
@@ -303,7 +292,7 @@ public class NeighbourHostTests(ITestOutputHelper output)
         using var store = new TestStore();
         var adapter = environment.Capture().Adapters.Single(a => a.Name == name);
         output.WriteLine($"{adapter}");
-        var broker = new AddressBroker(environment, new WindowsUnicastAddressApi(), store, log, new AddressBrokerOptions { IsAdapterAllowed = a => a.Name == name });
+        var broker = new AddressBroker(environment, new WindowsUnicastAddressApi(), store, log, new AddressBrokerOptions { Policy = new AdapterPolicy(AllowVirtual: true) });
         var own = adapter.Addresses.First(a => !a.IsLinkLocal);
 
         var mac = await arp.ResolveAsync(peer, own.Address, Ct);

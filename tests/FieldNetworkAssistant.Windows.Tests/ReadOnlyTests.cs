@@ -41,7 +41,7 @@ public class ReadOnlyTests(ITestOutputHelper output)
             output.WriteLine($"{a.Index} {a.Name} | {a.Description} | {a.Kind} physical={a.IsPhysical} up={a.IsLinkUp} dhcp={a.DhcpEnabled} dad={a.DadTransmits}");
         }
 
-        var primary = snapshot.Adapters.First(a => a.IsEligibleForConfiguration && a.IsLinkUp && a.Gateways.Count > 0);
+        var primary = snapshot.Adapters.First(a => AdapterPolicy.Default.CanConfigure(a) && a.IsLinkUp && a.Gateways.Count > 0);
         return (environment, primary);
     }
 

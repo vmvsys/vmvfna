@@ -57,7 +57,7 @@ internal sealed class Harness : IAsyncDisposable
         Directory = directory ?? new TempDirectory();
         Network = FakeNetwork.WithDhcpLan();
         var broker = new AddressBroker(Network, Network, new MemoryOwnedStore(), options: new AddressBrokerOptions { PollInterval = TimeSpan.FromMilliseconds(5) });
-        var platform = new PlatformServices(Network, broker, Network, Ping, Tcp, new FakeNames(), Startup);
+        var platform = new PlatformServices(Network, broker, Network, Ping, Tcp, new FakeNames(), Startup, Wireless);
         Services = new AppServices(
             Directory.Path,
             platform,
@@ -84,6 +84,8 @@ internal sealed class Harness : IAsyncDisposable
     public FakeTcp Tcp { get; } = new();
 
     public FakeStartup Startup { get; } = new();
+
+    public FakeWireless Wireless { get; } = new();
 
     public AppServices Services { get; }
 

@@ -22,14 +22,24 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _isClosing;
 
+    [ObservableProperty]
+    private string _interfaceSummary = string.Empty;
+
     public MainViewModel(AppServices services, IUserInterface ui)
     {
         _services = services;
         var actions = new DeviceActions(services, ui, this);
-        Network = new NetworkViewModel(services, this);
+        Network = new NetworkViewModel(services, ui, this);
+        Network.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(NetworkViewModel.SelectedAdapter))
+            {
+                InterfaceSummary = Network.SelectedAdapter is { } a ? $"Interface: {a.Name}" : string.Empty;
+            }
+        };
         Scanner = new ScannerViewModel(services, actions, Network);
         Devices = new DevicesViewModel(services, ui, actions);
-        Monitor = new MonitorViewModel(services);
+        Monitor = new MonitorViewModel(services, Network);
         Settings = new SettingsViewModel(services, ui, Network);
         Pages = [Network, Scanner, Devices, Monitor, Settings];
         _currentPage = Network;
@@ -65,7 +75,7 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task InitializeAsync()
     {
         await Network.RefreshAsync();
-        if (_services.Settings.Current.Startup.StartConfigurationOnLaunch && Network.StartCommand.CanExecute(null))
+        if (_services.Settings.Current.Startup.StartConfigurationOnLaunch && Network.IsSelectionChosenByUser && Network.StartCommand.CanExecute(null))
         {
             await Network.StartCommand.ExecuteAsync(null);
         }

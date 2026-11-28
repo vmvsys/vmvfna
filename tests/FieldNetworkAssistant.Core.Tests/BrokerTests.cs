@@ -87,10 +87,10 @@ public class AddressBrokerTests
     }
 
     [Theory]
-    [InlineData(AdapterKind.Wireless, true)]
+    [InlineData(AdapterKind.Wireless, false)]
     [InlineData(AdapterKind.Tunnel, false)]
     [InlineData(AdapterKind.Ethernet, false)]
-    public async Task Refuses_to_touch_other_adapters(AdapterKind kind, bool physical)
+    public async Task Refuses_to_touch_software_adapters_by_default(AdapterKind kind, bool physical)
     {
         _network.Update(EthId, a => a with { Kind = kind, IsPhysical = physical });
         Assert.Equal(BrokerStatus.Rejected, (await Broker().AddAsync(EthId, A("172.16.10.249"), 24, Dad, Ct)).Status);

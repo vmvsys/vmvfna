@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:views="using:FieldNetworkAssistant.App.Views"
              x:Class="FieldNetworkAssistant.App.Views.NetworkView"
              x:DataType="vm:NetworkViewModel"
              x:Name="Root">
@@ -16,10 +17,10 @@
       <Grid ColumnDefinitions="*,12,*">
         <Border Classes="card">
           <StackPanel Spacing="8">
-            <TextBlock Classes="heading" Text="Ethernet adapter" />
+            <TextBlock Classes="heading" Text="Network interface" />
             <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Adapters}" SelectedItem="{Binding SelectedAdapter}" />
-            <CheckBox Content="Show all adapters (others are read only)" IsChecked="{Binding ShowAllAdapters}" />
-            <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+            <CheckBox Content="Show virtual, VPN and other adapters" IsChecked="{Binding ShowAllAdapters}" />
+            <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
               <Grid.Styles>
                 <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,3" /><Setter Property="VerticalAlignment" Value="Top" /></Style>
                 <Style Selector="SelectableTextBlock"><Setter Property="Margin" Value="0,3" /></Style>
@@ -36,9 +37,14 @@
               <SelectableTextBlock Grid.Row="4" Grid.Column="1" Classes="value" Text="{Binding Dns}" />
               <TextBlock Grid.Row="5" Classes="label" Text="MAC / speed" />
               <SelectableTextBlock Grid.Row="5" Grid.Column="1" Classes="value" Text="{Binding Hardware}" />
+              <TextBlock Grid.Row="6" Classes="label" Text="Type" />
+              <SelectableTextBlock Grid.Row="6" Grid.Column="1" Classes="value" Text="{Binding InterfaceType}" />
             </Grid>
             <Border Classes="banner warning" IsVisible="{Binding AdapterWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock Text="{Binding AdapterWarning}" TextWrapping="Wrap" />
+            </Border>
+            <Border Classes="banner" IsVisible="{Binding SharedSubnetNote, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding SharedSubnetNote}" TextWrapping="Wrap" />
             </Border>
           </StackPanel>
         </Border>
@@ -64,7 +70,7 @@
               <TextBlock Text="{Binding RecoveryNotice}" TextWrapping="Wrap" />
             </Border>
             <TextBlock Classes="label" TextWrapping="Wrap"
-                       Text="Changing IP addresses needs administrator rights. When you press Start, Windows asks for permission to run a small helper that only adds and removes this application's addresses. DHCP, gateway and DNS settings are not changed." />
+                       Text="Changing IP addresses needs administrator rights. When you press Start, Windows asks for permission to run a small helper that only adds and removes this application's addresses. DHCP, gateway, DNS and interface metric are not changed. An additional address reaches only devices on the same Layer 2 network; it does not give access to another VLAN or a routed network." />
             <Separator />
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="Scan network" Command="{Binding ScanLocalCommand}" />
@@ -76,6 +82,8 @@
           </StackPanel>
         </Border>
       </Grid>
+
+      <views:WirelessView DataContext="{Binding Wireless}" IsVisible="{Binding IsVisible}" />
 
       <Border Classes="card">
         <StackPanel Spacing="6">

@@ -21,12 +21,11 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly AddressBroker? _local;
     private RemoteAddressBroker? _remote;
-    private bool _cleanupOnExit;
+    private BrokerSettings _settings = new();
 
-    public ElevatingAddressBroker(INetworkEnvironment environment, IAppLog? log = null, bool cleanupOnExit = true, bool? runDirectly = null)
+    public ElevatingAddressBroker(INetworkEnvironment environment, IAppLog? log = null, bool? runDirectly = null)
     {
         _log = log ?? NullLog.Instance;
-        _cleanupOnExit = cleanupOnExit;
         if (runDirectly ?? Elevation.IsElevated)
         {
             _local = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, _log), _log);
@@ -38,12 +37,17 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
 
     public bool UsesHelper => _local is null;
 
-    public async Task SetCleanupOnExitAsync(bool value)
+    public async Task ConfigureAsync(BrokerSettings settings)
     {
-        _cleanupOnExit = value;
+        _settings = settings;
+        if (_local is not null)
+        {
+            _local.Policy = new AdapterPolicy(settings.AllowVirtualAdapters);
+        }
+
         if (_remote is { IsConnected: true } remote)
         {
-            await remote.SetOptionsAsync(value).ConfigureAwait(false);
+            await remote.SetOptionsAsync(settings).ConfigureAwait(false);
         }
     }
 
@@ -227,7 +231,7 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
                 }
 
                 _remote = new RemoteAddressBroker(pipe);
-                var options = await _remote.SetOptionsAsync(_cleanupOnExit, cancellationToken).ConfigureAwait(false);
+                var options = await _remote.SetOptionsAsync(_settings, cancellationToken).ConfigureAwait(false);
                 return options.IsSuccess ? BrokerResult.Ok : new(BrokerStatus.AccessDenied, options.Message);
             }
             catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)

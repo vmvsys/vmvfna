@@ -60,6 +60,50 @@ public static class ScanAnalysis
     }
 }
 
+public sealed record ScanContext(Ipv4Subnet Subnet, bool Wireless, IReadOnlyCollection<Ipv4Address> Gateways, bool PrimarySubnet);
+
+public static class ScanLimitations
+{
+    /// <summary>
+    /// Plain-language notes about what the results may be caused by. None of these causes can be proven from this
+    /// computer, and the wording says so.
+    /// </summary>
+    public static IReadOnlyList<string> Describe(IReadOnlyCollection<HostResult> results, ScanContext context)
+    {
+        var notes = new List<string>();
+        var others = results.Where(r => r is { IsPresent: true, IsLocal: false }).ToList();
+        var onlyGateway = others.Count > 0 && others.All(r => context.Gateways.Contains(r.Address));
+
+        if (others.Count == 0)
+        {
+            notes.Add(context.PrimarySubnet
+                ? "No other device was detected."
+                : $"No device in {context.Subnet} was detected. An additional address does not give access to another VLAN or "
+                  + "a routed network: the devices must be on the same Layer 2 network as this interface.");
+            if (context.Wireless)
+            {
+                notes.Add("On Wi-Fi this can also be caused by client isolation on the access point, ARP filtering or a wireless network policy.");
+            }
+        }
+        else if (context.Wireless && onlyGateway)
+        {
+            notes.Add("Only the gateway was detected. This is typical of Wi-Fi client (AP) isolation, common on guest networks, "
+                      + "but it cannot be proven from this computer.");
+        }
+
+        if (ScanAnalysis.DescribeSharedMac(results) is { } shared)
+        {
+            notes.Add(shared);
+        }
+        else if (others.Any(r => r is { State: HostState.ArpOnly, Arp: ArpEvidence.Fresh }))
+        {
+            notes.Add("Some devices answer ARP but not ping: they are present, and a firewall or device setting probably blocks ICMP.");
+        }
+
+        return notes;
+    }
+}
+
 public static class HostStateRules
 {
     public static HostState Classify(bool icmpReply, ArpEvidence arp, bool isLocal) =>

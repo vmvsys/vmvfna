@@ -24,14 +24,14 @@ public static class DhcpStateEvaluator
     /// <param name="baseAddresses">Addresses that were not added by the application.</param>
     /// <param name="linkUpFor">How long the link has been up.</param>
     /// <param name="dhcpWait">How long DHCP is given before the network is treated as having no DHCP server.</param>
-    public static LinkState Evaluate(AdapterSnapshot? adapter, IReadOnlyCollection<AdapterAddress> baseAddresses, TimeSpan linkUpFor, TimeSpan dhcpWait)
+    public static LinkState Evaluate(AdapterSnapshot? adapter, IReadOnlyCollection<AdapterAddress> baseAddresses, TimeSpan linkUpFor, TimeSpan dhcpWait, AdapterPolicy? policy = null)
     {
         if (adapter is null)
         {
             return LinkState.AdapterMissing;
         }
 
-        if (!adapter.IsEligibleForConfiguration)
+        if (!(policy ?? AdapterPolicy.Default).CanConfigure(adapter))
         {
             return LinkState.NotEligible;
         }
@@ -64,8 +64,8 @@ public static class DhcpStateEvaluator
     public static string Describe(LinkState state) => state switch
     {
         LinkState.AdapterMissing => "Adapter not present or disabled",
-        LinkState.NotEligible => "Not a physical Ethernet adapter",
-        LinkState.Disconnected => "Cable disconnected",
+        LinkState.NotEligible => "This interface is not configured by the application",
+        LinkState.Disconnected => "Not connected",
         LinkState.WaitingForDhcp => "Waiting for DHCP",
         LinkState.DhcpReady => "DHCP address obtained",
         LinkState.Apipa => "No DHCP server (APIPA address)",
@@ -97,6 +97,9 @@ public enum RemovalReason
     Redundant,
     Conflict,
     Blocked,
+
+    /// <summary>The interface moved to a different network; addresses are re-added with a new conflict check.</summary>
+    NetworkChanged,
 }
 
 public sealed record RemovalAction(OwnedAddress Address, RemovalReason Reason);
@@ -117,6 +120,11 @@ public sealed record PlanInput
     public TimeSpan LinkUpFor { get; init; }
 
     public TimeSpan DhcpWait { get; init; } = TimeSpan.FromSeconds(20);
+
+    public AdapterPolicy Policy { get; init; } = AdapterPolicy.Default;
+
+    /// <summary>The interface is on another network than when the addresses were added.</summary>
+    public bool NetworkChanged { get; init; }
 }
 
 public sealed record Plan(
@@ -146,7 +154,7 @@ public static class ConfigurationPlanner
 
         var ownedHere = live.Where(t => t.Adapter.Id == adapter?.Id).ToList();
         var baseAddresses = adapter?.Addresses.Where(a => ownedHere.All(o => o.Address != a)).ToList() ?? [];
-        var link = DhcpStateEvaluator.Evaluate(adapter, baseAddresses, input.LinkUpFor, input.DhcpWait);
+        var link = DhcpStateEvaluator.Evaluate(adapter, baseAddresses, input.LinkUpFor, input.DhcpWait, input.Policy);
         var statuses = new Dictionary<Guid, ProfileStatus>();
         var additions = new List<SubnetProfile>();
 
@@ -162,6 +170,20 @@ public static class ConfigurationPlanner
             {
                 statuses[profile.Id] = profile.Enabled
                     ? new(profile.Id, ProfileState.Waiting, null, DhcpStateEvaluator.Describe(link))
+                    : new(profile.Id, ProfileState.Disabled);
+            }
+
+            return new(link, removals, additions, Order(input.Profiles, statuses));
+        }
+
+        if (input.NetworkChanged && ownedHere.Count > 0)
+        {
+            // Everything is removed first; the following pass adds the subnets again on the new network.
+            removals.AddRange(ownedHere.Select(o => new RemovalAction(o.Owned!, RemovalReason.NetworkChanged)));
+            foreach (var profile in input.Profiles)
+            {
+                statuses[profile.Id] = profile.Enabled
+                    ? new(profile.Id, ProfileState.Pending, null, "Network changed; checking again")
                     : new(profile.Id, ProfileState.Disabled);
             }
 

@@ -69,7 +69,7 @@ public static class HelperHost
 
         using var environment = new WindowsNetworkEnvironment(log);
         var broker = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, log), log);
-        var server = new BrokerServer(broker, log);
+        var server = new BrokerServer(broker, log, policy => broker.Policy = policy);
 
         await using var pipe = CreatePipe(arguments);
         using (var connectTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(60)))

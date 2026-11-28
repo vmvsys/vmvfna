@@ -197,6 +197,27 @@ internal static class Native
     [DllImport("iphlpapi.dll")]
     public static extern int GetIpInterfaceEntry(ref IpInterfaceRow row);
 
+    /// <summary>SOCKADDR_INET holding an IPv4 address.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 28)]
+    public struct SocketAddress
+    {
+        [FieldOffset(0)]
+        public ushort Family;
+
+        [FieldOffset(4)]
+        public uint Address;
+    }
+
+    [DllImport("iphlpapi.dll")]
+    public static extern int GetBestRoute2(
+        IntPtr interfaceLuid,
+        uint interfaceIndex,
+        IntPtr sourceAddress,
+        in SocketAddress destinationAddress,
+        uint addressSortOptions,
+        out ForwardRow bestRoute,
+        out SocketAddress bestSourceAddress);
+
     [DllImport("iphlpapi.dll")]
     public static extern void FreeMibTable(IntPtr memory);
 

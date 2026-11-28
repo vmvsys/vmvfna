@@ -24,6 +24,8 @@ public sealed class DeviceRow(DeviceRecord record) : ObservableObject
 
     public string HostName => Record.HostName ?? string.Empty;
 
+    public string Interface => Record.Interface ?? string.Empty;
+
     public string Category => Record.Category == DeviceCategory.Unknown ? string.Empty : Record.Category.ToString();
 
     public string Description => Record.Description;

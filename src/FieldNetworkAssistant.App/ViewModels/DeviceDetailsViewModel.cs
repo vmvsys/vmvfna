@@ -17,7 +17,29 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
 
     public AppServices Services => services;
 
-    public string? OpenWeb(Ipv4Address address, bool secure) => ui.Open($"{(secure ? "https" : "http")}://{address}/");
+    public string? OpenWeb(Ipv4Address address, bool secure)
+    {
+        var warning = RouteWarning(address);
+        return ui.Open($"{(secure ? "https" : "http")}://{address}/") ?? warning;
+    }
+
+    /// <summary>A browser cannot be tied to an interface; say so when Windows would send it elsewhere.</summary>
+    private string? RouteWarning(Ipv4Address address)
+    {
+        var snapshot = services.Platform.Environment.Capture();
+        var selected = snapshot.FindAdapter(SelectedAdapterId);
+        var routed = services.Platform.Environment.FindRouteInterface(address);
+        if (selected is null || routed is null || routed == selected.Index)
+        {
+            return null;
+        }
+
+        var other = snapshot.Adapters.FirstOrDefault(a => a.Index == routed)?.Name ?? $"interface {routed}";
+        return $"Opened in the browser. Note: Windows routes {address} through '{other}', not the selected '{selected.Name}', "
+               + "and the browser follows Windows routing.";
+    }
+
+    private string? SelectedAdapterId => main.Network.SelectedAdapter?.Id ?? services.Settings.Current.SelectedAdapterId;
 
     public Task CopyAsync(string text) => ui.SetClipboardAsync(text);
 
@@ -27,7 +49,13 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
     {
         try
         {
-            var source = LocalSource(address)?.Source;
+            var choice = SourceChoice.For(services.Platform.Environment.Capture(), SelectedAdapterId, address);
+            if (choice.Problem != SourceProblem.None)
+            {
+                return $"Ping was not sent: {choice.Message}";
+            }
+
+            var source = choice.Source;
             var times = new List<long>();
             string? failure = null;
             for (var i = 0; i < PingCount; i++)
@@ -44,8 +72,8 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
             }
 
             return times.Count == 0
-                ? $"Ping: {PingCount} sent, none answered ({failure ?? "no reply"}). The device may ignore ICMP."
-                : $"Ping: {PingCount} sent, {times.Count} received, min/avg/max {times.Min()}/{times.Average():0}/{times.Max()} ms";
+                ? $"Ping via '{choice.InterfaceName}': {PingCount} sent, none answered ({failure ?? "no reply"}). The device may ignore ICMP."
+                : $"Ping via '{choice.InterfaceName}': {PingCount} sent, {times.Count} received, min/avg/max {times.Min()}/{times.Average():0}/{times.Max()} ms";
         }
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
         {
@@ -91,7 +119,7 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
                 return new(null, $"{address} is not a host address.");
             }
 
-            services.Inventory.Observe(result, Guid.NewGuid());
+            services.Inventory.Observe(result, Guid.NewGuid(), local.Snapshot.FindAdapter(local.AdapterId)?.Name);
             return new(result, services.Inventory.Save());
         }
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
@@ -104,7 +132,7 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
     private (NetworkSnapshot Snapshot, string AdapterId, Ipv4Address Source, int PrefixLength)? LocalSource(Ipv4Address target)
     {
         var snapshot = services.Platform.Environment.Capture();
-        var adapter = snapshot.FindAdapter(main.Network.SelectedAdapter?.Id ?? services.Settings.Current.SelectedAdapterId);
+        var adapter = snapshot.FindAdapter(SelectedAdapterId);
         var address = adapter?.Addresses
             .Where(a => a.State is DadState.Preferred or DadState.Deprecated && a.Subnet.Contains(target))
             .OrderByDescending(a => a.PrefixLength)
@@ -140,6 +168,9 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
 
     [ObservableProperty]
     private string _lastSeenText = "-";
+
+    [ObservableProperty]
+    private string _interfaceText = "-";
 
     [ObservableProperty]
     private string _portsNote = "Ports have not been scanned.";
@@ -329,7 +360,9 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
         if (outcome.Host is { } host)
         {
             Show(host);
-            _recordId ??= _actions.Services.Inventory.Find(Address, host.Mac)?.Id;
+            var record = _actions.Services.Inventory.Find(Address, host.Mac);
+            _recordId ??= record?.Id;
+            InterfaceText = record?.Interface ?? InterfaceText;
         }
 
         ActionResult = outcome.Error ?? "Rescan finished.";
@@ -347,6 +380,7 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
         Description = record.Description;
         Category = record.Category;
         Notes = record.Notes;
+        InterfaceText = record.Interface ?? "-";
         if (record.OpenPorts.Count > 0)
         {
             Ports = record.OpenPorts.Select(p => new PortLine(p, "Open", ServiceCatalog.UsualService(p) is { } s ? $"last scan; usually {s}" : "last scan", true)).ToList();

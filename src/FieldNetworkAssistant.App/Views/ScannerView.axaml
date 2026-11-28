@@ -12,6 +12,10 @@
         <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
       </WrapPanel.Styles>
       <StackPanel>
+        <TextBlock Classes="label" Text="Interface" />
+        <ComboBox Width="260" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+      </StackPanel>
+      <StackPanel>
         <TextBlock Classes="label" Text="Subnet" />
         <StackPanel Orientation="Horizontal" Spacing="4">
           <TextBox Width="170" Text="{Binding SubnetText}" PlaceholderText="192.168.1.0/24" />

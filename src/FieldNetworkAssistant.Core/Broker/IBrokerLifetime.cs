@@ -1,10 +1,13 @@
 namespace FieldNetworkAssistant.Core.Broker;
 
-/// <summary>Implemented by brokers that hold an elevated process.</summary>
+/// <summary>User choices the component making the changes needs to know.</summary>
+public sealed record BrokerSettings(bool CleanupOnExit = true, bool AllowVirtualAdapters = false);
+
+/// <summary>Implemented by brokers that hold an elevated process or their own policy.</summary>
 public interface IBrokerLifetime
 {
-    /// <summary>What should happen to added addresses if the application ends unexpectedly or exits.</summary>
-    Task SetCleanupOnExitAsync(bool value);
+    /// <summary>What happens to added addresses on exit, and which adapter types may be changed.</summary>
+    Task ConfigureAsync(BrokerSettings settings);
 
     /// <summary>Releases the elevated process, removing added addresses first when requested.</summary>
     Task<BrokerResult> ShutdownAsync(bool removeAddresses);

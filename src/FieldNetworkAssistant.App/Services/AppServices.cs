@@ -7,6 +7,7 @@ using FieldNetworkAssistant.Core.Monitoring;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Scanning;
 using FieldNetworkAssistant.Core.Vendors;
+using FieldNetworkAssistant.Core.Wireless;
 
 namespace FieldNetworkAssistant.App.Services;
 
@@ -18,7 +19,8 @@ public sealed record PlatformServices(
     IPingService Ping,
     ITcpPortProbe Tcp,
     IHostNameResolver Names,
-    IStartupRegistration Startup);
+    IStartupRegistration Startup,
+    IWirelessInfoProvider Wireless);
 
 /// <summary>Things the view models need from the window system.</summary>
 public interface IUserInterface
@@ -53,9 +55,52 @@ public sealed class AppServices : IAsyncDisposable
         Settings = new SettingsService(Path.Combine(dataDirectory, "settings.json"), log);
         Vendors = new VendorService(Path.Combine(dataDirectory, "oui.tsv.gz"), log);
         Inventory = new DeviceInventory(Path.Combine(dataDirectory, "devices.json"), () => Settings.Current.RememberDiscoveredDevices, log);
-        Configuration = new AutoConfigurationService(platform.Environment, platform.Broker, platform.Arp, Settings, log, configurationOptions);
+        Configuration = new AutoConfigurationService(platform.Environment, platform.Broker, platform.Arp, Settings, log, configurationOptions, platform.Wireless);
         Scanner = new SubnetScanner(platform.Ping, platform.Arp, platform.Tcp, platform.Names, VendorName, log);
-        Monitor = new DeviceMonitor(platform.Ping, platform.Tcp, log);
+        Monitor = new DeviceMonitor(platform.Ping, platform.Tcp, log, SelectMonitorSource);
+        Settings.Changed += (_, _) => _ = ApplyBrokerSettingsAsync();
+        _ = ApplyBrokerSettingsAsync();
+    }
+
+    private readonly Lock _snapshotGate = new();
+    private (long Read, NetworkSnapshot Snapshot) _recent = (long.MinValue, NetworkSnapshot.Empty);
+
+    /// <summary>A snapshot at most one second old, so that many monitored devices do not each read the whole stack.</summary>
+    private SourceChoice SelectMonitorSource(MonitorTarget target)
+    {
+        NetworkSnapshot snapshot;
+        lock (_snapshotGate)
+        {
+            if (Environment.TickCount64 - 1000 > _recent.Read)
+            {
+                _recent = (Environment.TickCount64, Platform.Environment.Capture());
+            }
+
+            snapshot = _recent.Snapshot;
+        }
+
+        return SourceChoice.For(snapshot, target.AdapterId, target.Address);
+    }
+
+    /// <summary>Tells the component that changes addresses what the user has chosen.</summary>
+    private async Task ApplyBrokerSettingsAsync()
+    {
+        var current = Settings.Current;
+        try
+        {
+            if (Platform.Broker is IBrokerLifetime lifetime)
+            {
+                await lifetime.ConfigureAsync(new BrokerSettings(current.Startup.RemoveAddressesOnExit, current.AllowVirtualAdapters)).ConfigureAwait(false);
+            }
+            else if (Platform.Broker is AddressBroker local)
+            {
+                local.Policy = new AdapterPolicy(current.AllowVirtualAdapters);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            Log.Error("The settings could not be passed to the helper", ex);
+        }
     }
 
     public string DataDirectory { get; }

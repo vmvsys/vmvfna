@@ -10,7 +10,7 @@ using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.App.ViewModels;
 
-public sealed record AdapterChoice(string Id, string Display, bool Eligible)
+public sealed record AdapterChoice(string Id, string Display, bool Eligible, string Name = "")
 {
     public override string ToString() => Display;
 }
@@ -72,6 +72,7 @@ public sealed partial class NetworkViewModel : PageViewModel
 {
     private readonly AppServices _services;
     private readonly MainViewModel _main;
+    private bool _refreshingWireless;
     private readonly DispatcherTimer _refreshTimer;
     private int _refreshVersion;
     private bool _updatingAdapters;
@@ -113,6 +114,12 @@ public sealed partial class NetworkViewModel : PageViewModel
     private string? _adapterWarning;
 
     [ObservableProperty]
+    private string _interfaceType = "-";
+
+    [ObservableProperty]
+    private string? _sharedSubnetNote;
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     [NotifyCanExecuteChangedFor(nameof(StopCommand))]
     private bool _isRunning;
@@ -138,10 +145,12 @@ public sealed partial class NetworkViewModel : PageViewModel
     [ObservableProperty]
     private string _newDescription = string.Empty;
 
-    public NetworkViewModel(AppServices services, MainViewModel main)
+    public NetworkViewModel(AppServices services, IUserInterface ui, MainViewModel main)
     {
         _services = services;
         _main = main;
+        Wireless = new WirelessViewModel(services, ui, RefreshAsync);
+        services.Platform.Wireless.Changed += (_, _) => Dispatcher.UIThread.Post(async () => await RefreshAsync());
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _refreshTimer.Tick += async (_, _) => await RefreshAsync();
         _refreshTimer.Start();
@@ -157,11 +166,18 @@ public sealed partial class NetworkViewModel : PageViewModel
 
     public ObservableCollection<AdapterChoice> Adapters { get; } = [];
 
+    public WirelessViewModel Wireless { get; }
+
+    private AdapterPolicy Policy => new(_services.Settings.Current.AllowVirtualAdapters);
+
     public ObservableCollection<ProfileRow> Profiles { get; } = [];
 
     public NetworkSnapshot Snapshot { get; private set; } = NetworkSnapshot.Empty;
 
     private bool CanStart => !IsRunning && SelectedAdapter is { Eligible: true };
+
+    /// <summary>Start on launch applies only to an adapter the user chose, never to one picked automatically.</summary>
+    public bool IsSelectionChosenByUser => SelectedAdapter?.Id == _services.Settings.Current.SelectedAdapterId;
 
     public void Warn(string message) => Fail(message);
 
@@ -191,6 +207,43 @@ public sealed partial class NetworkViewModel : PageViewModel
         Snapshot = snapshot;
         UpdateAdapterList(snapshot);
         ShowAdapter(snapshot, owned);
+        await ShowWirelessAsync(snapshot);
+    }
+
+    private async Task ShowWirelessAsync(NetworkSnapshot snapshot)
+    {
+        var adapter = snapshot.FindAdapter(SelectedAdapter?.Id);
+        if (adapter is not { Category: InterfaceCategory.WiFi })
+        {
+            Wireless.Hide();
+            return;
+        }
+
+        if (_refreshingWireless)
+        {
+            return;
+        }
+
+        _refreshingWireless = true;
+        try
+        {
+            var includeName = _services.Settings.Current.ReadWirelessNetworkName;
+            var info = await Task.Run(() => _services.Platform.Wireless.Query(adapter.Id, includeName));
+            if (SelectedAdapter?.Id == adapter.Id)
+            {
+                Wireless.Show(info, _services.Platform.Wireless.History(adapter.Id));
+            }
+        }
+        catch (Exception ex)
+        {
+            // Wi-Fi details are optional; nothing else may depend on them.
+            _services.Log.Error("Wi-Fi information could not be read", ex);
+            Wireless.Show(Core.Wireless.WirelessInfo.Unavailable(adapter.Id, "Wi-Fi information could not be read."), []);
+        }
+        finally
+        {
+            _refreshingWireless = false;
+        }
     }
 
     [RelayCommand(CanExecute = nameof(CanStart))]
@@ -332,14 +385,11 @@ public sealed partial class NetworkViewModel : PageViewModel
         Fail(_services.Settings.Update(s => s.SelectedAdapterId = value.Id));
         Dispatcher.UIThread.Post(async () =>
         {
-            // Changing the adapter while running moves the added addresses to the newly selected one.
-            if (IsRunning && value.Eligible)
-            {
-                await _services.Configuration.StartAsync(value.Id);
-            }
-            else if (IsRunning)
+            // Addresses are only ever added to an interface the user has started configuration for.
+            if (IsRunning && _services.Configuration.Status.AdapterId != value.Id)
             {
                 await StopAsync();
+                Info($"Configuration stopped and the added addresses were removed. Press Start to configure '{value.Name}'.");
             }
 
             await RefreshAsync();
@@ -389,22 +439,25 @@ public sealed partial class NetworkViewModel : PageViewModel
 
     private void UpdateAdapterList(NetworkSnapshot snapshot)
     {
+        var policy = Policy;
         var choices = snapshot.Adapters
-            .Where(a => a.Kind != AdapterKind.Loopback && (ShowAllAdapters || a.IsEligibleForConfiguration))
-            .OrderByDescending(a => a.IsEligibleForConfiguration)
+            .Where(a => a.Category != InterfaceCategory.Loopback && (ShowAllAdapters || policy.CanConfigure(a)))
+            .OrderByDescending(policy.CanConfigure)
             .ThenByDescending(a => a.IsLinkUp)
+            .ThenBy(a => a.Category)
             .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
             .Select(a => new AdapterChoice(
                 a.Id,
-                $"{a.Name} - {a.Description}{(a.IsEligibleForConfiguration ? string.Empty : "  (read only)")}",
-                a.IsEligibleForConfiguration))
+                $"[{InterfaceClassifier.Describe(a.Category)}] {a.Name} - {a.Description}{(policy.CanConfigure(a) ? string.Empty : "  (not configurable)")}",
+                policy.CanConfigure(a),
+                a.Name))
             .ToList();
 
         // A remembered adapter that is temporarily gone (USB adapter unplugged) stays selected.
         var current = SelectedAdapter?.Id ?? _services.Settings.Current.SelectedAdapterId;
         if (current is not null && choices.All(c => c.Id != current) && snapshot.FindAdapter(current) is null)
         {
-            choices.Add(new AdapterChoice(current, "Selected adapter (not present or disabled)", true));
+            choices.Add(new AdapterChoice(current, "Selected adapter (not present or disabled)", true, "selected adapter"));
         }
 
         _updatingAdapters = true;
@@ -434,14 +487,19 @@ public sealed partial class NetworkViewModel : PageViewModel
         if (adapter is null)
         {
             IsConnected = false;
-            ConnectionStatus = Adapters.Count == 0 ? "No Ethernet adapter found" : "Not present or disabled";
-            DhcpStatus = Ipv4Addresses = Gateway = Dns = Hardware = "-";
+            ConnectionStatus = Adapters.Count == 0 ? "No network adapter found" : "Not present or disabled";
+            DhcpStatus = Ipv4Addresses = Gateway = Dns = Hardware = InterfaceType = "-";
             AdapterWarning = null;
+            SharedSubnetNote = null;
             return;
         }
 
         IsConnected = adapter.IsLinkUp;
-        ConnectionStatus = adapter.IsLinkUp ? "Connected" : adapter.MediaConnected ? "Down" : "Cable disconnected";
+        ConnectionStatus = adapter.IsLinkUp ? "Connected"
+            : adapter.MediaConnected ? "Down"
+            : adapter.Category == InterfaceCategory.WiFi ? "Not connected" : "Cable disconnected";
+        InterfaceType = InterfaceClassifier.Describe(adapter.Category);
+        SharedSubnetNote = DescribeSharedSubnets(snapshot, adapter);
         var baseAddresses = adapter.Addresses.Where(a => !OwnershipRules.IsOwned(owned, adapter.Id, a)).ToList();
 
         DhcpStatus = DescribeDhcp(adapter, baseAddresses);
@@ -455,11 +513,24 @@ public sealed partial class NetworkViewModel : PageViewModel
             adapter.Mac?.ToString(),
             adapter.IsLinkUp && adapter.LinkSpeedBitsPerSecond > 0 ? $"{adapter.LinkSpeedBitsPerSecond / 1_000_000:N0} Mbit/s" : null,
         }.Where(t => t is not null));
-        AdapterWarning = !adapter.IsEligibleForConfiguration
-            ? "This is not a physical Ethernet adapter. The application will never change it."
+        AdapterWarning = Policy.Refusal(adapter) is { } refusal
+            ? $"{refusal} It can still be inspected and scanned."
             : adapter.DadTransmits == 0
                 ? "Windows address conflict detection is disabled on this adapter (DadTransmits = 0)."
                 : null;
+    }
+
+    private static string? DescribeSharedSubnets(NetworkSnapshot snapshot, AdapterSnapshot selected)
+    {
+        var shared = snapshot.Adapters
+            .Where(a => a.Id != selected.Id && a.IsLinkUp && a.Category != InterfaceCategory.Loopback)
+            .Where(a => a.Addresses.Any(x => !x.IsLinkLocal && selected.Addresses.Any(y => !y.IsLinkLocal && y.Subnet.Overlaps(x.Subnet))))
+            .Select(a => $"'{a.Name}'")
+            .ToList();
+        return shared.Count == 0
+            ? null
+            : $"{string.Join(", ", shared)} is on the same IP network. Scans, pings and monitoring use '{selected.Name}'; "
+              + "other programs, including a web browser, follow Windows routing and may use the other interface.";
     }
 
     private string DescribeDhcp(AdapterSnapshot adapter, List<AdapterAddress> baseAddresses)
@@ -474,7 +545,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         var running = status.Running && status.AdapterId == adapter.Id;
         var state = running
             ? status.Link
-            : DhcpStateEvaluator.Evaluate(adapter, baseAddresses, TimeSpan.Zero, TimeSpan.FromSeconds(1));
+            : DhcpStateEvaluator.Evaluate(adapter, baseAddresses, TimeSpan.Zero, TimeSpan.FromSeconds(1), Policy);
         return state switch
         {
             LinkState.WaitingForDhcp when !running => "Enabled - No DHCP address",

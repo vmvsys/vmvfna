@@ -58,6 +58,15 @@ public sealed class AppSettings
 
     public bool RememberDiscoveredDevices { get; set; } = true;
 
+    /// <summary>Allows adding addresses to virtual (hypervisor) adapters. VPN adapters are never changed.</summary>
+    public bool AllowVirtualAdapters { get; set; }
+
+    /// <summary>
+    /// Read the Wi-Fi network name and access point address. Windows requires Location access for this and may ask
+    /// for it, so nothing of the kind is read until the user requests it.
+    /// </summary>
+    public bool ReadWirelessNetworkName { get; set; }
+
     public List<SubnetProfile> Profiles { get; set; } = SubnetProfile.CreateDefaults();
 
     public List<PortProfile> PortProfiles { get; set; } = PortProfile.CreateDefaults();
@@ -149,6 +158,8 @@ public sealed class SettingsService
         s.Startup = defaults.Startup;
         s.DhcpWaitSeconds = defaults.DhcpWaitSeconds;
         s.RememberDiscoveredDevices = defaults.RememberDiscoveredDevices;
+        s.AllowVirtualAdapters = defaults.AllowVirtualAdapters;
+        s.ReadWirelessNetworkName = defaults.ReadWirelessNetworkName;
     });
 
     private string? TrySave()

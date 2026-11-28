@@ -48,6 +48,7 @@
           <DataGridTextColumn Header="Category" Binding="{Binding Category}" SortMemberPath="Category" Width="105" x:DataType="vm:DeviceRow" />
           <DataGridTextColumn Header="Description" Binding="{Binding Description}" SortMemberPath="Description" Width="160" x:DataType="vm:DeviceRow" />
           <DataGridTextColumn Header="Open ports" Binding="{Binding OpenPorts}" SortMemberPath="OpenPorts" Width="110" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="Seen on" Binding="{Binding Interface}" SortMemberPath="Interface" Width="110" x:DataType="vm:DeviceRow" />
           <DataGridTextColumn Header="Last seen" Binding="{Binding LastSeen}" SortMemberPath="LastSeen" Width="130" x:DataType="vm:DeviceRow" />
         </DataGrid.Columns>
       </DataGrid>

@@ -71,6 +71,11 @@ public sealed record AdapterSnapshot
     /// <summary>Number of ARP probes Windows sends during duplicate address detection; 0 disables detection.</summary>
     public int? DadTransmits { get; init; }
 
+    /// <summary>The adapter is attached through USB.</summary>
+    public bool IsUsb { get; init; }
+
+    public InterfaceCategory Category => InterfaceClassifier.Classify(Kind, IsPhysical, IsUsb, Description);
+
     public IReadOnlyList<AdapterAddress> Addresses { get; init; } = [];
 
     public IReadOnlyList<Ipv4Address> Gateways { get; init; } = [];
@@ -80,9 +85,6 @@ public sealed record AdapterSnapshot
     public IReadOnlyList<Ipv4Address> DhcpServers { get; init; } = [];
 
     public bool IsLinkUp => IsUp && MediaConnected;
-
-    /// <summary>The application only ever changes physical wired Ethernet adapters.</summary>
-    public bool IsEligibleForConfiguration => Kind == AdapterKind.Ethernet && IsPhysical;
 }
 
 public sealed record RouteEntry(int InterfaceIndex, Ipv4Subnet Destination, Ipv4Address NextHop);
@@ -102,4 +104,10 @@ public interface INetworkEnvironment
     event EventHandler? Changed;
 
     NetworkSnapshot Capture();
+
+    /// <summary>
+    /// Index of the interface Windows routing would use for a destination when a program does not choose one, or null
+    /// if unknown. Used to warn that other programs (a web browser) may take a different path.
+    /// </summary>
+    int? FindRouteInterface(Ipv4Address destination);
 }

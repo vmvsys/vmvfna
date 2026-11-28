@@ -41,6 +41,9 @@ public sealed record DeviceRecord
 
     public DateTimeOffset? LastSeen { get; init; }
 
+    /// <summary>Name of the network interface the device was last detected through.</summary>
+    public string? Interface { get; init; }
+
     public string Notes { get; init; } = string.Empty;
 
     /// <summary>TCP ports found open in the most recent port scan.</summary>
@@ -118,12 +121,12 @@ public sealed class DeviceInventory
     }
 
     /// <summary>Merges a detected host into the inventory without overwriting anything the user typed.</summary>
-    public DeviceRecord? Observe(HostResult host, Guid scanId)
+    public DeviceRecord? Observe(HostResult host, Guid scanId, string? interfaceName = null)
     {
         DeviceRecord? merged;
         lock (_gate)
         {
-            merged = Merge(host, scanId);
+            merged = Merge(host, scanId, interfaceName);
         }
 
         if (merged is not null)
@@ -135,12 +138,12 @@ public sealed class DeviceInventory
     }
 
     /// <summary>Merges the results of a whole scan with a single change notification. Returns how many were recorded.</summary>
-    public int ObserveAll(IEnumerable<HostResult> hosts, Guid scanId)
+    public int ObserveAll(IEnumerable<HostResult> hosts, Guid scanId, string? interfaceName = null)
     {
         int recorded;
         lock (_gate)
         {
-            recorded = hosts.Count(host => Merge(host, scanId) is not null);
+            recorded = hosts.Count(host => Merge(host, scanId, interfaceName) is not null);
         }
 
         if (recorded > 0)
@@ -151,7 +154,7 @@ public sealed class DeviceInventory
         return recorded;
     }
 
-    private DeviceRecord? Merge(HostResult host, Guid scanId)
+    private DeviceRecord? Merge(HostResult host, Guid scanId, string? interfaceName)
     {
         if (!host.IsPresent || host.IsLocal)
         {
@@ -178,6 +181,7 @@ public sealed class DeviceInventory
             Vendor = host.Vendor ?? source.Vendor,
             HostName = host.HostName ?? source.HostName,
             LastSeen = host.LastSeen ?? source.LastSeen,
+            Interface = interfaceName ?? source.Interface,
             OpenPorts = host.PortsScanned ? host.OpenPorts.Select(p => p.Port).ToList() : source.OpenPorts,
         };
         Put(merged);
@@ -253,7 +257,7 @@ public sealed class DeviceInventory
                 return false;
             }
 
-            var text = string.Join(' ', r.IpAddress.ToString(), r.Mac?.ToString(), r.Mac?.ToString().Replace(':', '-'), r.Vendor, r.HostName, r.Description, r.Notes, r.Category.ToString());
+            var text = string.Join(' ', r.IpAddress.ToString(), r.Mac?.ToString(), r.Mac?.ToString().Replace(':', '-'), r.Vendor, r.HostName, r.Interface, r.Description, r.Notes, r.Category.ToString());
             return terms.All(t => text.Contains(t, StringComparison.OrdinalIgnoreCase));
         });
     }

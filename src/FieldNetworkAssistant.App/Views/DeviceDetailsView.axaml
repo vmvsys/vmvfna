@@ -8,7 +8,7 @@
       <SelectableTextBlock Text="{Binding IpText}" FontSize="20" FontWeight="SemiBold" />
       <TextBlock Text="{Binding StateText}" TextWrapping="Wrap" />
 
-      <Grid ColumnDefinitions="76,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="76,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
         <Grid.Styles>
           <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,2" /><Setter Property="VerticalAlignment" Value="Top" /></Style>
           <Style Selector="SelectableTextBlock"><Setter Property="Margin" Value="0,2" /></Style>
@@ -25,6 +25,8 @@
         <SelectableTextBlock Grid.Row="4" Grid.Column="1" Classes="value" Text="{Binding ArpText}" />
         <TextBlock Grid.Row="5" Classes="label" Text="Last seen" />
         <SelectableTextBlock Grid.Row="5" Grid.Column="1" Classes="value" Text="{Binding LastSeenText}" />
+        <TextBlock Grid.Row="6" Classes="label" Text="Seen on" />
+        <SelectableTextBlock Grid.Row="6" Grid.Column="1" Classes="value" Text="{Binding InterfaceText}" />
       </Grid>
 
       <WrapPanel>

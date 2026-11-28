@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.Core;
-using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Configuration;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Scanning;
@@ -86,6 +85,12 @@ public sealed partial class SettingsViewModel : PageViewModel
     private bool _rememberDiscoveredDevices;
 
     [ObservableProperty]
+    private bool _allowVirtualAdapters;
+
+    [ObservableProperty]
+    private bool _readWirelessNetworkName;
+
+    [ObservableProperty]
     private string _vendorInfo = string.Empty;
 
     [ObservableProperty]
@@ -96,7 +101,11 @@ public sealed partial class SettingsViewModel : PageViewModel
         _services = services;
         _ui = ui;
         _network = network;
-        services.Settings.Changed += (_, _) => OnUi(LoadLists);
+        services.Settings.Changed += (_, _) => OnUi(() =>
+        {
+            LoadLists();
+            ReadWirelessNetworkName = _services.Settings.Current.ReadWirelessNetworkName;
+        });
         LoadValues();
         LoadLists();
         ShowVendorInfo();
@@ -273,11 +282,10 @@ public sealed partial class SettingsViewModel : PageViewModel
             s.Startup.RemoveAddressesOnExit = RemoveAddressesOnExit;
             s.Startup.LaunchAtSignIn = LaunchAtSignIn;
             s.RememberDiscoveredDevices = RememberDiscoveredDevices;
+            s.AllowVirtualAdapters = AllowVirtualAdapters;
+            s.ReadWirelessNetworkName = ReadWirelessNetworkName;
         });
-        if (_services.Platform.Broker is IBrokerLifetime lifetime)
-        {
-            await lifetime.SetCleanupOnExitAsync(RemoveAddressesOnExit);
-        }
+        await _network.RefreshAsync();
 
         // Show the values as stored (out-of-range input is clamped).
         LoadValues();
@@ -437,6 +445,8 @@ public sealed partial class SettingsViewModel : PageViewModel
         RemoveAddressesOnExit = s.Startup.RemoveAddressesOnExit;
         LaunchAtSignIn = s.Startup.LaunchAtSignIn;
         RememberDiscoveredDevices = s.RememberDiscoveredDevices;
+        AllowVirtualAdapters = s.AllowVirtualAdapters;
+        ReadWirelessNetworkName = s.ReadWirelessNetworkName;
     }
 
     private void LoadLists()
