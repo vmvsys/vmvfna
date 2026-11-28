@@ -149,7 +149,8 @@ public class DhcpAndRouteUiTests
 
         // The probes leave through whichever interface is selected.
         h.Network.Put(FakeNetwork.Wifi(FakeNetwork.Dhcp("192.168.1.60/24")) with { Gateways = [A("192.168.1.1")] });
-        await h.Vm.Network.RefreshAsync();
+        // The list follows on the next refresh; on a slow machine that takes a while.
+        await Harness.Until(() => h.Vm.Network.Adapters.Any(a => a.Id == FakeNetwork.WifiId));
         h.Vm.Network.SelectedAdapter = h.Vm.Network.Adapters.Single(a => a.Id == FakeNetwork.WifiId);
         await Harness.SettleAsync(300);
         h.Path.Sources.Clear();

@@ -200,7 +200,9 @@ jobs:
         env:
           FNA_IT: "1"
         run: dotnet test tests/FieldNetworkAssistant.Windows.Tests -c Release --no-build --logger "console;verbosity=detailed"
+      # Not skipped after a failed test: the checks of the executables should still report.
       - uses: actions/download-artifact@v8
+        if: ${{ !cancelled() }}
         with:
           name: VMVFNA-win-x64
           path: out
@@ -235,6 +237,7 @@ jobs:
 
       # --- The native ARM64 build -------------------------------------------------------------------------------
       - uses: actions/download-artifact@v8
+        if: ${{ !cancelled() }}
         with:
           name: VMVFNA-win-arm64
           path: out-arm64
