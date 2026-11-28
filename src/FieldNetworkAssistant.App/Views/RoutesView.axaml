@@ -16,7 +16,7 @@
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text="{l:T 'Filter'}" />
-          <TextBox Width="190" Text="{Binding Filter}" PlaceholderText="10.0.0.0" />
+          <TextBox HorizontalAlignment="Left" Width="190" Text="{Binding Filter}" PlaceholderText="10.0.0.0" />
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text=" " />

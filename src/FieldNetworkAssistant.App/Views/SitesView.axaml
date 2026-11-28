@@ -107,9 +107,21 @@
                         CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="125" x:DataType="vm:ChangeRow" />
-                  <DataGridTextColumn Header="{l:T 'Change'}" Binding="{Binding Change}" SortMemberPath="Change" Width="230" x:DataType="vm:ChangeRow" />
-                  <DataGridTextColumn Header="{l:T 'Before'}" Binding="{Binding Before}" Width="480" x:DataType="vm:ChangeRow" />
-                  <DataGridTextColumn Header="{l:T 'After'}" Binding="{Binding After}" Width="480" x:DataType="vm:ChangeRow" />
+                  <DataGridTextColumn Header="{l:T 'Change'}" Binding="{Binding Change}" SortMemberPath="Change" Width="215" x:DataType="vm:ChangeRow" />
+                  <DataGridTemplateColumn Header="{l:T 'Before'}" Width="250">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="vm:ChangeRow">
+                        <TextBlock Text="{Binding Before}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,6" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn Header="{l:T 'After'}" Width="250">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="vm:ChangeRow">
+                        <TextBlock Text="{Binding After}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,6" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
                   <DataGridTextColumn Header="MAC" Binding="{Binding Mac}" Width="155" x:DataType="vm:ChangeRow" />
                 </DataGrid.Columns>
               </DataGrid>

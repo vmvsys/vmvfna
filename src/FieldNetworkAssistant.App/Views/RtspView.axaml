@@ -17,7 +17,7 @@
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text="{l:T 'IP address or host name'}" />
-          <TextBox Width="220" Text="{Binding Host}" PlaceholderText="192.168.1.64" />
+          <TextBox Width="220" HorizontalAlignment="Left" Text="{Binding Host}" PlaceholderText="192.168.1.64" />
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text="{l:T 'RTSP port'}" />
@@ -38,11 +38,11 @@
         </WrapPanel.Styles>
         <StackPanel>
           <TextBlock Classes="label" Text="{l:T 'User name (optional)'}" />
-          <TextBox Width="180" Text="{Binding Credentials.UserName}" />
+          <TextBox Width="220" HorizontalAlignment="Left" Text="{Binding Credentials.UserName}" />
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text="{l:T 'Password (optional)'}" />
-          <TextBox Width="180" Text="{Binding Credentials.Password}" PasswordChar="●" />
+          <TextBox Width="220" HorizontalAlignment="Left" Text="{Binding Credentials.Password}" PasswordChar="●" />
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text=" " />

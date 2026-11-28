@@ -16,7 +16,7 @@
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text="{l:T 'Destination (address or name)'}" />
-          <TextBox Width="220" Text="{Binding Target}" PlaceholderText="192.168.1.1" />
+          <TextBox HorizontalAlignment="Left" Width="220" Text="{Binding Target}" PlaceholderText="192.168.1.1" />
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text="{l:T 'Hop limit'}" />
