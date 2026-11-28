@@ -49,7 +49,12 @@ Check "The installed program passes its self-test through the helper" ($verifyEx
 Check "The protected data folder is ProgramData\VMVFNA" (Test-Path (Join-Path $data "helper.log")) $data
 
 # Leave one address behind, as after a crash of an elevated instance, then uninstall.
-$adapter = Get-NetAdapter -Physical | Where-Object Status -eq "Up" | Select-Object -First 1
+# Some runners also have a physical adapter without an IP stack (the network card behind accelerated networking),
+# so take the one that actually gets its IPv4 configuration from DHCP.
+$adapter = Get-NetAdapter -Physical | Where-Object Status -eq "Up" | Where-Object {
+    (Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue).Dhcp -eq "Enabled"
+} | Select-Object -First 1
+Check "There is a physical adapter configured by DHCP" ($null -ne $adapter) "$($adapter.Name)"
 $before = (Get-NetIPInterface -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4).Dhcp
 $address = "172.31.251.249"
 $hold = Start-Process $exe -ArgumentList "--verify-hold", $address, "--adapter", $adapter.InterfaceGuid, "--direct" -PassThru
