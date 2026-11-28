@@ -229,8 +229,9 @@ public sealed class AddressBroker : IAddressBroker
         var adapter = snapshot.FindAdapter(entry.AdapterId);
         if (adapter is null)
         {
-            // Addresses created this way live only as long as the adapter object does.
-            Forget(entry.AdapterId, entry.Address);
+            // Addresses created this way live only as long as the adapter object does. The record is kept anyway: an
+            // adapter can be missing from a single reading, and forgetting the address then would orphan it. A record
+            // that no longer matches anything is harmless and is dropped once the adapter is seen without it.
             return new(BrokerStatus.Success, L.F("Adapter is gone; {0} no longer exists.", entry.Address));
         }
 

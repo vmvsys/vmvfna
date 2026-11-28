@@ -30,6 +30,23 @@ public sealed class JsonStore<T>
         _log = log ?? NullLog.Instance;
     }
 
+    private const int ReadAttempts = 5;
+
+    private enum ReadResult
+    {
+        Ok,
+        Missing,
+
+        /// <summary>The content is not a valid document.</summary>
+        Damaged,
+
+        /// <summary>The file could not be opened (locked or access denied); its content is unknown.</summary>
+        Unreadable,
+    }
+
+    // Set when existing data could not be read: saving would replace it with something that does not contain it.
+    private bool _protectExisting;
+
     public string FilePath { get; }
 
     private string BackupPath => FilePath + ".bak";
@@ -42,32 +59,54 @@ public sealed class JsonStore<T>
         lock (_gate)
         {
             LoadWarning = null;
+            _protectExisting = false;
             if (!File.Exists(FilePath) && !File.Exists(BackupPath))
             {
                 return _createDefault();
             }
 
-            if (TryRead(FilePath, out var value))
+            var main = TryRead(FilePath, out var value);
+            if (main == ReadResult.Ok)
             {
                 return value;
             }
 
-            // Keep the damaged file for manual recovery instead of overwriting it on the next save.
-            var quarantine = $"{FilePath}.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}";
-            if (File.Exists(FilePath))
+            if (main == ReadResult.Unreadable)
             {
-                File.Move(FilePath, quarantine, overwrite: true);
+                // Not damaged as far as anyone knows (antivirus, another program): leave it exactly where it is.
+                return Protect(TryRead(BackupPath, out var fallback) == ReadResult.Ok ? fallback : _createDefault());
             }
 
-            if (TryRead(BackupPath, out var backup))
+            // Keep the damaged file for manual recovery instead of overwriting it on the next save.
+            var quarantine = $"{FilePath}.corrupt-{DateTime.Now:yyyyMMdd-HHmmss}";
+            if (main == ReadResult.Damaged)
+            {
+                try
+                {
+                    File.Move(FilePath, quarantine, overwrite: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _log.Error("The damaged data file could not be set aside", ex, ("path", FilePath));
+                    return Protect(TryRead(BackupPath, out var fallback) == ReadResult.Ok ? fallback : _createDefault());
+                }
+            }
+
+            var spare = TryRead(BackupPath, out var backup);
+            if (spare == ReadResult.Ok)
             {
                 LoadWarning = L.F("{0} was damaged; the backup copy was restored.", Path.GetFileName(FilePath));
-                _log.Warn(LoadWarning, ("path", FilePath));
+                _log.Warn("Data file restored from its backup", ("path", FilePath));
                 return backup;
             }
 
+            if (spare == ReadResult.Unreadable)
+            {
+                return Protect(_createDefault());
+            }
+
             LoadWarning = L.F("{0} was damaged and has been reset. The damaged file was kept as {1}.", Path.GetFileName(FilePath), Path.GetFileName(quarantine));
-            _log.Warn(LoadWarning, ("path", FilePath));
+            _log.Warn("Data file was damaged and has been reset", ("path", FilePath));
             return _createDefault();
         }
     }
@@ -76,6 +115,11 @@ public sealed class JsonStore<T>
     {
         lock (_gate)
         {
+            if (_protectExisting)
+            {
+                throw new IOException(L.F("{0} could not be read when the program started, so it is not overwritten. Close the program that is using it and restart.", Path.GetFileName(FilePath)));
+            }
+
             var directory = Path.GetDirectoryName(Path.GetFullPath(FilePath))!;
             Directory.CreateDirectory(directory);
             var temp = FilePath + ".tmp";
@@ -94,30 +138,51 @@ public sealed class JsonStore<T>
         }
     }
 
-    private bool TryRead(string path, out T value)
+    private T Protect(T value)
+    {
+        _protectExisting = true;
+        LoadWarning = L.F("{0} could not be read. It was left unchanged and will not be overwritten until the program is restarted.", Path.GetFileName(FilePath));
+        _log.Warn("Data file could not be read; saving is disabled", ("path", FilePath));
+        return value;
+    }
+
+    private ReadResult TryRead(string path, out T value)
     {
         value = null!;
-        if (!File.Exists(path))
+        for (var attempt = 1; ; attempt++)
         {
-            return false;
-        }
-
-        try
-        {
-            using var stream = File.OpenRead(path);
-            var result = JsonSerializer.Deserialize<T>(stream, JsonDefaults.Options);
-            if (result is null)
+            if (!File.Exists(path))
             {
-                return false;
+                return ReadResult.Missing;
             }
 
-            value = result;
-            return true;
-        }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
-        {
-            _log.Error("Could not read data file", ex, ("path", path));
-            return false;
+            try
+            {
+                using var stream = File.OpenRead(path);
+                var result = JsonSerializer.Deserialize<T>(stream, JsonDefaults.Options);
+                if (result is null)
+                {
+                    return ReadResult.Damaged;
+                }
+
+                value = result;
+                return ReadResult.Ok;
+            }
+            catch (Exception ex) when (ex is JsonException or NotSupportedException)
+            {
+                _log.Error("Could not read data file", ex, ("path", path));
+                return ReadResult.Damaged;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= ReadAttempts)
+                {
+                    _log.Error("Could not open data file", ex, ("path", path));
+                    return ReadResult.Unreadable;
+                }
+
+                Thread.Sleep(50 * attempt);
+            }
         }
     }
 }

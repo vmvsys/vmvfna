@@ -529,5 +529,7 @@ internal static class Russian
         { "DVR service", "служба DVR" },
         { "Dahua DVR/NVR service", "служба DVR/NVR Dahua" },
         { "BACnet (normally UDP)", "BACnet (обычно UDP)" },
+        { "{0} could not be read when the program started, so it is not overwritten. Close the program that is using it and restart.", "Файл {0} не удалось прочитать при запуске, поэтому он не перезаписывается. Закройте использующую его программу и перезапустите приложение." },
+        { "{0} could not be read. It was left unchanged and will not be overwritten until the program is restarted.", "Не удалось прочитать {0}. Файл оставлен без изменений и не будет перезаписан до перезапуска программы." },
     };
 }
