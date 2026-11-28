@@ -26,15 +26,16 @@ public sealed partial class SelfTest
         var lease = services.Platform.DhcpInfo.Read(current);
         var dhcp = DhcpInspector.Inspect(current, lease, DateTimeOffset.Now, await services.Platform.Broker.GetOwnedAsync());
         _report.Line(string.Empty);
-        _report.Line($"DHCP: {dhcp.Status} server={dhcp.Server} obtained={dhcp.LeaseObtained:O} expires={dhcp.LeaseExpires:O} T1={dhcp.Renewal:O} T2={dhcp.Rebinding:O} suffix={dhcp.DomainName}");
+        _report.Line($"DHCP: {dhcp.Status} server={dhcp.Server} obtained={dhcp.LeaseObtained:O} expires={dhcp.LeaseExpires:O} unlimited={dhcp.LeaseUnlimited} T1={dhcp.Renewal:O} T2={dhcp.Rebinding:O} suffix={dhcp.DomainName}");
         _report.Check(
             "The DHCP inspector reports the leased address and server",
             dhcp.Status == DhcpStatus.Bound && dhcp.Address?.Address == primary.Address && dhcp.Server is { } server && current.DhcpServers.Contains(server),
             $"{dhcp.Status}, {dhcp.Address?.Address}, server {dhcp.Server}");
         _report.Check(
             "The lease times are read and plausible",
-            dhcp.LeaseObtained <= DateTimeOffset.Now.AddMinutes(2) && dhcp.LeaseExpires > DateTimeOffset.Now && dhcp.LeaseDuration > TimeSpan.FromMinutes(1),
-            $"{dhcp.LeaseObtained} - {dhcp.LeaseExpires}");
+            dhcp.LeaseObtained <= DateTimeOffset.Now.AddMinutes(2)
+            && (dhcp.LeaseUnlimited ? dhcp.LeaseExpires is null : dhcp.LeaseExpires > DateTimeOffset.Now && dhcp.LeaseDuration > TimeSpan.FromMinutes(1)),
+            dhcp.LeaseUnlimited ? $"{dhcp.LeaseObtained}, unlimited lease" : $"{dhcp.LeaseObtained} - {dhcp.LeaseExpires}");
 
         // Route table
         var routes = RouteAnalysis.Build(services.Platform.Routes.Read(), environment.Capture());

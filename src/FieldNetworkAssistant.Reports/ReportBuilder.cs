@@ -75,8 +75,8 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
         (L.T("Gateway"), string.Join(", ", dhcp.Gateways)),
         ("DNS", string.Join(", ", dhcp.DnsServers)),
         (L.T("Lease obtained"), dhcp.LeaseObtained is { } o ? Time(o) : string.Empty),
-        (L.T("Lease expires"), dhcp.LeaseExpires is { } x ? Time(x) : string.Empty),
-        (L.T("Lease duration"), dhcp.LeaseDuration is { } d ? Duration(d) : string.Empty),
+        (L.T("Lease expires"), dhcp.LeaseUnlimited ? L.T("Never (unlimited lease)") : dhcp.LeaseExpires is { } x ? Time(x) : string.Empty),
+        (L.T("Lease duration"), dhcp.LeaseUnlimited ? L.T("Unlimited") : dhcp.LeaseDuration is { } d ? Duration(d) : string.Empty),
         ("MAC", dhcp.Mac?.ToString() ?? string.Empty)));
 
     private static ReportBlock? Routes(IReadOnlyList<RouteView> routes) => routes.Count == 0 ? null : new ReportTable(

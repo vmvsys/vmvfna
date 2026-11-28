@@ -73,6 +73,7 @@ internal sealed class FakeRoutes : IRouteTableProvider
         new() { Destination = S("0.0.0.0/0"), NextHop = A("192.168.1.1"), InterfaceIndex = 10, InterfaceMetric = 25, Protocol = 3 },
         new() { Destination = S("0.0.0.0/0"), NextHop = A("192.168.1.1"), InterfaceIndex = 20, InterfaceMetric = 50, Protocol = 19 },
         new() { Destination = S("192.168.1.0/24"), InterfaceIndex = 10, RouteMetric = 256, InterfaceMetric = 25, Protocol = 2 },
+        new() { Destination = S("127.0.0.0/8"), InterfaceIndex = 1, RouteMetric = 256, InterfaceMetric = 75, Protocol = 2, Loopback = true },
         new() { Destination = S("224.0.0.0/4"), InterfaceIndex = 10, RouteMetric = 256, InterfaceMetric = 25, Protocol = 2 },
         new() { Destination = S("10.20.0.0/16"), NextHop = A("192.168.1.254"), InterfaceIndex = 10, RouteMetric = 10, InterfaceMetric = 25, Protocol = 10006 },
     ];

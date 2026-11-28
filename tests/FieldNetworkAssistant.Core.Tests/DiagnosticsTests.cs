@@ -64,6 +64,32 @@ public class DhcpInspectorTests
     }
 
     [Fact]
+    public void An_unlimited_lease_is_not_reported_as_expired()
+    {
+        // As Windows records it: the 32-bit end of the lease has wrapped to one second before the start.
+        var raw = new DhcpLeaseDetails { Obtained = Now, Expires = Now.AddSeconds(-1), Renewal = Now.AddYears(17), Rebinding = Now.AddYears(17) };
+        foreach (var lease in new[] { raw.Normalize(uint.MaxValue), raw.Normalize(null) })
+        {
+            var report = DhcpInspector.Inspect(WithDhcpLan().Eth, lease, Now.AddHours(1));
+            Assert.Equal(DhcpStatus.Bound, report.Status);
+            Assert.True(report.LeaseUnlimited);
+            Assert.Null(report.LeaseExpires);
+            Assert.Null(report.Renewal);
+        }
+    }
+
+    [Fact]
+    public void An_ordinary_lease_is_unchanged_and_an_impossible_end_is_unknown()
+    {
+        var ordinary = Lease();
+        Assert.Same(ordinary, ordinary.Normalize(86400));
+        var broken = ordinary with { Expires = ordinary.Obtained!.Value.AddDays(-3) };
+        var fixedUp = broken.Normalize(86400);
+        Assert.Null(fixedUp.Expires);
+        Assert.False(fixedUp.Unlimited);
+    }
+
+    [Fact]
     public void Inspection_changes_nothing()
     {
         var network = WithDhcpLan();

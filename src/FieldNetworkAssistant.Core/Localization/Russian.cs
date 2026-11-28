@@ -917,5 +917,8 @@ internal static class Russian
         { "Not available", "Недоступно" },
         { "The service address does not belong to the device; it was not contacted.", "Адрес службы не принадлежит устройству; обращение не выполнялось." },
         { "The device did not answer ONVIF requests.", "Устройство не ответило на запросы ONVIF." },
+        { "Never (unlimited lease)", "Не истекает (бессрочная аренда)" },
+        { "Unlimited", "Бессрочно" },
+        { "Not applicable", "Не применяется" },
     };
 }

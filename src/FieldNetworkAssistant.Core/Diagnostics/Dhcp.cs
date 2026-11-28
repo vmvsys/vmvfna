@@ -20,6 +20,26 @@ public sealed record DhcpLeaseDetails
     public DateTimeOffset? Rebinding { get; init; }
 
     public string? DomainName { get; init; }
+
+    /// <summary>The server granted a lease without an end.</summary>
+    public bool Unlimited { get; init; }
+
+    /// <summary>
+    /// Windows stores the end of a lease as a 32-bit time. For an unlimited lease (a duration of all ones, usual in
+    /// some cloud and industrial networks) it wraps around to just before the start, and T1 and T2 are meaningless.
+    /// </summary>
+    /// <param name="leaseSeconds">The lease duration the DHCP client recorded, when known.</param>
+    public DhcpLeaseDetails Normalize(uint? leaseSeconds)
+    {
+        var wrapped = Obtained is { } start && Expires is { } end && end <= start;
+        if (leaseSeconds == uint.MaxValue || (wrapped && Obtained!.Value - Expires!.Value <= TimeSpan.FromSeconds(2)))
+        {
+            return this with { Unlimited = true, Expires = null, Renewal = null, Rebinding = null };
+        }
+
+        // Any other end before the start cannot be right; unknown is better than "expired".
+        return wrapped ? this with { Expires = null } : this;
+    }
 }
 
 public interface IDhcpInfoProvider
@@ -80,6 +100,8 @@ public sealed record DhcpReport
 
     public TimeSpan? LeaseDuration => LeaseObtained is { } from && LeaseExpires is { } to && to > from ? to - from : null;
 
+    public bool LeaseUnlimited { get; init; }
+
     public DateTimeOffset? Renewal { get; init; }
 
     public DateTimeOffset? Rebinding { get; init; }
@@ -126,6 +148,7 @@ public static class DhcpInspector
             Renewal = current ? lease?.Renewal : null,
             Rebinding = current ? lease?.Rebinding : null,
             DomainName = current ? lease?.DomainName : null,
+            LeaseUnlimited = current && lease?.Unlimited == true,
             Captured = now,
         };
     }

@@ -44,7 +44,12 @@ public sealed partial class UiCheck(string directory)
             if (vm.Devices.Rows.Count > 0)
             {
                 vm.Devices.SelectedRow = vm.Devices.Rows[0];
-                vm.Devices.Details!.ToggleFavoriteCommand.Execute(null);
+
+                // Data from an earlier version may already have this device as a favorite.
+                if (!vm.Devices.Details!.IsFavorite)
+                {
+                    vm.Devices.Details.ToggleFavoriteCommand.Execute(null);
+                }
                 await Task.Delay(500);
             }
 
@@ -103,7 +108,8 @@ public sealed partial class UiCheck(string directory)
             await Task.Delay(1200);
             if (language == UiLanguage.Russian)
             {
-                _report.Check("The language changes without a restart", vm.Network.Title == "\u0421\u0435\u0442\u044c", vm.Network.Title);
+                // "Setevye interfeisy": the Russian name of the network interfaces page.
+                _report.Check("The language changes without a restart", vm.Network.Title == "\u0421\u0435\u0442\u0435\u0432\u044b\u0435 \u0438\u043d\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u044b", vm.Network.Title);
             }
 
             foreach (var (width, height) in new[] { (window.MinWidth, window.MinHeight), original })
@@ -114,7 +120,9 @@ public sealed partial class UiCheck(string directory)
                 {
                     vm.CurrentPage = page;
                     await Task.Delay(500);
-                    problems.AddRange(LayoutAudit.Find(window, IsData).Select(p => $"{page.Title}: {p}"));
+                    // Host names of this network are values, which tables may shorten.
+                    var names = vm.Traceroute.Hops.Select(h => h.HostName).Concat(vm.Devices.Rows.Select(r => r.HostName)).Where(n => n.Length > 0).ToHashSet();
+                    problems.AddRange(LayoutAudit.Find(window, text => IsData(text) || names.Contains(text)).Select(p => $"{page.Title}: {p}"));
                     if (language == UiLanguage.Russian && width > window.MinWidth)
                     {
                         Capture(window, $"ru-{vm.Pages.ToList().IndexOf(page) + 1}");

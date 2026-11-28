@@ -112,7 +112,11 @@ public sealed partial class DashboardViewModel : PageViewModel
             new("DNS", adapter.DnsServers.Count == 0 ? L.T("None") : string.Join(", ", adapter.DnsServers)),
             new("DHCP", DhcpInspector.Describe(dhcp.Status)),
         };
-        if (dhcp.LeaseExpires is { } expires)
+        if (dhcp.LeaseUnlimited)
+        {
+            fields.Add(new(L.T("Lease expires"), L.T("Never (unlimited lease)")));
+        }
+        else if (dhcp.LeaseExpires is { } expires)
         {
             fields.Add(new(L.T("Lease expires"), ReportBuilder.Time(expires)));
         }

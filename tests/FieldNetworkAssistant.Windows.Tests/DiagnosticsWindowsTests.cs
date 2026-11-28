@@ -40,11 +40,22 @@ public class DiagnosticsWindowsTests(ITestOutputHelper output)
         Assert.NotNull(api);
         Assert.Equal(witness[0], api.Server!.Value.ToString());
         Assert.InRange(api.Obtained!.Value.ToUnixTimeSeconds() - long.Parse(witness[1]), -5, 5);
-        Assert.InRange(api.Expires!.Value.ToUnixTimeSeconds() - long.Parse(witness[2]), -5, 5);
 
-        var full = provider.Read(adapter);
+        var full = provider.Read(adapter)!;
         output.WriteLine($"combined: {full}");
-        Assert.NotNull(full!.Renewal);
+
+        // An unlimited lease ends "before" it starts in Windows' 32-bit time (the witness then shows nonsense too).
+        if (long.Parse(witness[2]) <= long.Parse(witness[1]))
+        {
+            Assert.True(full.Unlimited);
+            Assert.Null(full.Expires);
+            Assert.Null(full.Renewal);
+            return;
+        }
+
+        Assert.False(full.Unlimited);
+        Assert.InRange(api.Expires!.Value.ToUnixTimeSeconds() - long.Parse(witness[2]), -5, 5);
+        Assert.NotNull(full.Renewal);
         Assert.NotNull(full.Rebinding);
         Assert.True(full.Obtained <= full.Renewal && full.Renewal <= full.Expires);
     }

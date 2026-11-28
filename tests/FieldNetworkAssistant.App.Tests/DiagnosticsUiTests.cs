@@ -113,9 +113,11 @@ public class DhcpAndRouteUiTests
         await using var h = await new Harness().ShowAsync();
         h.Network.Put(FakeNetwork.Wifi(FakeNetwork.Dhcp("192.168.1.60/24")));
         await Harness.SettleAsync();
+        h.Network.Put(new AdapterSnapshot { Id = "{loopback}", Index = 1, Name = "Loopback Pseudo-Interface 1", Kind = AdapterKind.Loopback, IsUp = true, MediaConnected = true, Addresses = [FakeNetwork.Address("127.0.0.1/8", AddressOrigin.Other)] });
+        await Harness.SettleAsync();
         h.Vm.CurrentPage = h.Vm.Routes;
         var page = h.Vm.Routes;
-        await Harness.Until(() => page.Rows.Count == 5);
+        await Harness.Until(() => page.Rows.Count == 6);
 
         Assert.Equal(["Preferred", "Alternative"], page.Rows.Where(r => r.IsDefault).Select(r => r.State));
         page.DefaultOnly = true;

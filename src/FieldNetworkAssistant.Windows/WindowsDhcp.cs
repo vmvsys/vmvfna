@@ -29,13 +29,13 @@ public sealed class WindowsDhcpInfoProvider(IAppLog? log = null) : IDhcpInfoProv
     public DhcpLeaseDetails? Read(AdapterSnapshot adapter)
     {
         var fromApi = ReadApi(adapter.Id);
-        var fromRegistry = ReadRegistry(adapter.Id);
+        var (fromRegistry, leaseSeconds) = ReadRegistry(adapter.Id);
         if (fromApi is null)
         {
-            return fromRegistry;
+            return fromRegistry?.Normalize(leaseSeconds);
         }
 
-        return fromApi with
+        return (fromApi with
         {
             Server = fromApi.Server ?? fromRegistry?.Server,
             Obtained = fromApi.Obtained ?? fromRegistry?.Obtained,
@@ -43,7 +43,7 @@ public sealed class WindowsDhcpInfoProvider(IAppLog? log = null) : IDhcpInfoProv
             Renewal = fromRegistry?.Renewal,
             Rebinding = fromRegistry?.Rebinding,
             DomainName = fromRegistry?.DomainName,
-        };
+        }).Normalize(leaseSeconds);
     }
 
     internal DhcpLeaseDetails? ReadApi(string adapterId)
@@ -97,18 +97,18 @@ public sealed class WindowsDhcpInfoProvider(IAppLog? log = null) : IDhcpInfoProv
         return null;
     }
 
-    private DhcpLeaseDetails? ReadRegistry(string adapterId)
+    private (DhcpLeaseDetails? Details, uint? LeaseSeconds) ReadRegistry(string adapterId)
     {
         try
         {
             using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{adapterId}");
             if (key is null)
             {
-                return null;
+                return (null, null);
             }
 
             DateTimeOffset? Time(string name) => key.GetValue(name) is int value ? UnixTime(unchecked((uint)value)) : null;
-            return new DhcpLeaseDetails
+            var details = new DhcpLeaseDetails
             {
                 Server = Address(key.GetValue("DhcpServer") as string),
                 Obtained = Time("LeaseObtainedTime"),
@@ -117,11 +117,12 @@ public sealed class WindowsDhcpInfoProvider(IAppLog? log = null) : IDhcpInfoProv
                 Rebinding = Time("T2"),
                 DomainName = key.GetValue("DhcpDomain") is string { Length: > 0 } domain ? domain : null,
             };
+            return (details, key.GetValue("Lease") is int lease ? unchecked((uint)lease) : null);
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)
         {
             _log.Warn("DHCP lease values could not be read from the registry", ("reason", ex.Message));
-            return null;
+            return (null, null);
         }
     }
 

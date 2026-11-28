@@ -51,7 +51,7 @@
             <DataGridTextColumn Header="{l:T 'Prefix'}" Binding="{Binding Prefix}" SortMemberPath="Prefix" Width="104" x:DataType="vm:RouteRow" />
             <DataGridTextColumn Header="{l:T 'Netmask'}" Binding="{Binding Netmask}" Width="130" x:DataType="vm:RouteRow" />
             <DataGridTextColumn Header="{l:T 'Gateway'}" Binding="{Binding Gateway}" SortMemberPath="Gateway" Width="120" x:DataType="vm:RouteRow" />
-            <DataGridTextColumn Header="{l:T 'Interface'}" Binding="{Binding Interface}" SortMemberPath="Interface" Width="150" x:DataType="vm:RouteRow" />
+            <DataGridTextColumn Header="{l:T 'Interface'}" Binding="{Binding Interface}" SortMemberPath="Interface" Width="215" x:DataType="vm:RouteRow" />
             <DataGridTextColumn Header="{l:T 'Interface IP'}" Binding="{Binding InterfaceAddress}" Width="130" x:DataType="vm:RouteRow" />
             <DataGridTextColumn Header="{l:T 'Metric'}" Binding="{Binding Metric}" SortMemberPath="Metric" Width="96" x:DataType="vm:RouteRow" />
             <DataGridTextColumn Header="{l:T 'Route + interface'}" Binding="{Binding MetricDetail}" Width="188" x:DataType="vm:RouteRow" />

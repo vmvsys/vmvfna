@@ -15,7 +15,11 @@ public sealed partial class UiCheck
 
         vm.CurrentPage = vm.Dhcp;
         await WaitAsync(() => vm.Dhcp.Report is not null);
-        _report.Check("The DHCP inspector shows the lease", vm.Dhcp.Report is { Status: DhcpStatus.Bound, Server: not null, LeaseExpires: not null }, $"{vm.Dhcp.StatusText}; server {vm.Dhcp.Report?.Server}");
+        var lease = vm.Dhcp.Report;
+        _report.Check(
+            "The DHCP inspector shows the lease",
+            lease is { Status: DhcpStatus.Bound, Server: not null } && (lease.LeaseUnlimited || lease.LeaseExpires is not null),
+            $"{vm.Dhcp.StatusText}; server {lease?.Server}; unlimited {lease?.LeaseUnlimited}");
         await Task.Delay(300);
         Capture(window, "6-dhcp");
 
