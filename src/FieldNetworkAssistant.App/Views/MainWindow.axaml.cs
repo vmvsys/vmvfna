@@ -137,10 +137,7 @@ public sealed partial class MainWindow : Window, IUserInterface
         ViewModel!.IsClosing = true;
         try
         {
-            if (ViewModel.Scanner.CancelCommand.CanExecute(null))
-            {
-                ViewModel.Scanner.CancelCommand.Execute(null);
-            }
+            ViewModel.CancelOperations();
 
             var shutdown = Task.Run(_services!.ShutdownAsync);
             ShutdownProblems = await Task.WhenAny(shutdown, Task.Delay(ShutdownLimit)) == shutdown

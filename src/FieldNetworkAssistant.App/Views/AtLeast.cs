@@ -12,10 +12,13 @@ public sealed class AtLeast : IValueConverter
 {
     public static readonly AtLeast Instance = new();
 
+    /// <summary>Top and bottom margin of such a page, which must fit into the window as well.</summary>
+    private const double PageMargin = 32;
+
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         var minimum = parameter is string text && double.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
-        return value is double available && available > minimum ? available : minimum;
+        return value is double available && available - PageMargin > minimum ? available - PageMargin : minimum;
     }
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>

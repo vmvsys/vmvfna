@@ -145,6 +145,18 @@ public class DhcpAndRouteUiTests
         page.Target = "10.9.9.9";
         await page.StartCommand.ExecuteAsync(null);
         await Harness.SettleAsync();
+        Assert.All(h.Path.Sources, source => Assert.Equal(A("192.168.1.50"), source));
+
+        // The probes leave through whichever interface is selected.
+        h.Network.Put(FakeNetwork.Wifi(FakeNetwork.Dhcp("192.168.1.60/24")) with { Gateways = [A("192.168.1.1")] });
+        await h.Vm.Network.RefreshAsync();
+        h.Vm.Network.SelectedAdapter = h.Vm.Network.Adapters.Single(a => a.Id == FakeNetwork.WifiId);
+        await Harness.SettleAsync(300);
+        h.Path.Sources.Clear();
+        await page.StartCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+        Assert.NotEmpty(h.Path.Sources);
+        Assert.All(h.Path.Sources, source => Assert.Equal(A("192.168.1.60"), source));
         Assert.Equal(["192.168.1.1", "*", "10.9.9.9"], page.Hops.Select(r => r.Address));
         Assert.Equal("* / * / *", page.Hops[1].Times);
         Assert.Equal("The destination answered.", page.Summary);
@@ -220,6 +232,56 @@ public class OnvifAndRtspUiTests
         Assert.Equal(("saved", "one"), (page.Credentials.UserName, page.Credentials.Password));
         page.Host = "10.0.0.2";
         Assert.Equal((string.Empty, string.Empty), (page.Credentials.UserName, page.Credentials.Password));
+    }
+
+    [AvaloniaFact]
+    public async Task A_password_typed_before_the_address_stays_while_typing_but_not_after_it_was_used()
+    {
+        await using var camera = Loopback.Camera("pw");
+        await using var h = await Loopback.StartAsync(new Harness());
+        var page = h.Vm.Rtsp;
+        page.Credentials.UserName = "admin";
+        page.Credentials.Password = "pw";
+
+        // As typed key by key: every complete form is another address.
+        foreach (var partial in new[] { "127.0.0.1", "127.0.0.12", "127.0.0.1" })
+        {
+            page.Host = partial;
+        }
+
+        page.Port = camera.Port;
+        Assert.Equal(("admin", "pw"), (page.Credentials.UserName, page.Credentials.Password));
+        await page.StartCommand.ExecuteAsync(null);
+        Assert.True(page.Result!.CredentialsAccepted);
+
+        page.Host = "127.0.0.2";
+        Assert.Equal((string.Empty, string.Empty), (page.Credentials.UserName, page.Credentials.Password));
+    }
+
+    [AvaloniaFact]
+    public async Task Picking_another_discovered_device_removes_a_typed_password()
+    {
+        await using var service = Loopback.DeviceService();
+        await using var responder = new FakeDiscoveryResponder((_, id) =>
+        [
+            Samples.ProbeMatch(id, xaddrs: $"http://127.0.0.1:{service.Port}/a"),
+            Samples.ProbeMatch(id, endpoint: "urn:uuid:other", xaddrs: $"http://127.0.0.1:{service.Port}/b"),
+        ]);
+        await using var h = await Loopback.StartAsync(new Harness(discovery: responder.EndPoint));
+        var page = h.Vm.Onvif;
+        page.Seconds = 1;
+        await page.StartCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+        Assert.Equal(2, page.Devices.Count);
+
+        page.Selected = page.Devices[0];
+        page.Credentials.Password = "typed";
+        page.Selected = null;
+        page.Selected = page.Devices[1];
+
+        // Both test devices share the loopback address, so the selection is cleared in between, as it is when it
+        // moves to a device at another address.
+        Assert.Empty(page.Credentials.Password);
     }
 
     [AvaloniaFact]

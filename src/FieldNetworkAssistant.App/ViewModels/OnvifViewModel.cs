@@ -198,8 +198,18 @@ public sealed partial class OnvifViewModel : PageViewModel
                 },
                 device => OnUi(() => Found(device, adapter.Index)),
                 stop.Token))).ToList();
-            var summaries = await Task.WhenAll(runs);
-            foreach (var device in summaries.SelectMany(s => s.Devices))
+            // One address that cannot send (just removed, for example) must not hide the answers to the others.
+            try
+            {
+                await Task.WhenAll(runs);
+            }
+            catch (System.Net.Sockets.SocketException ex) when (runs.Any(r => r.IsCompletedSuccessfully))
+            {
+                _services.Log.Error("ONVIF probes could not be sent from one address", ex);
+                Fail(L.F("The search could not be sent: {0}", ex.Message));
+            }
+
+            foreach (var device in runs.Where(r => r.IsCompletedSuccessfully).SelectMany(r => r.Result.Devices))
             {
                 Found(device, adapter.Index);
             }
@@ -327,6 +337,7 @@ public sealed partial class OnvifViewModel : PageViewModel
         ActionResult = L.T("Reading the device...");
         try
         {
+            Credentials.Use(CredentialKey(row));
             var credential = Credentials.Value;
             var (source, problem) = Interfaces.SourceFor(_services, _network, row.Device.Address);
             if (problem is not null)

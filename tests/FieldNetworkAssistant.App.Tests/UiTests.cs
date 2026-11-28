@@ -85,8 +85,11 @@ internal sealed class FakePath : ITtlProbe
 {
     public TimeSpan Delay { get; set; }
 
+    public System.Collections.Concurrent.ConcurrentBag<Ipv4Address?> Sources { get; } = [];
+
     public async Task<HopReply> ProbeAsync(Ipv4Address target, Ipv4Address? source, int ttl, int timeoutMs, CancellationToken cancellationToken = default)
     {
+        Sources.Add(source);
         await Task.Delay(Delay, cancellationToken);
         return ttl switch
         {

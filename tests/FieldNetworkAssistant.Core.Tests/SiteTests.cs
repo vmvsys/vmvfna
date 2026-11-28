@@ -164,8 +164,12 @@ public sealed class SiteTests : IDisposable
         File.WriteAllText(path, "{{{");
         File.Delete(path + ".bak");
 
+        // The live settings are those of the damaged site and must not end up in the default one.
+        new SettingsService(_dir.File("settings.json")).Update(s => s.Profiles.Add(new SubnetProfile { Subnet = S("10.99.0.0/24") }));
+
         var restarted = Start();
 
+        Assert.DoesNotContain(restarted.Settings.Current.Profiles, p => p.Subnet == S("10.99.0.0/24"));
         Assert.NotEmpty(restarted.Sites.Warnings);
         Assert.True(restarted.Sites.Active.IsDefault);
         Assert.NotNull(restarted.Sites.Find(good.Id));

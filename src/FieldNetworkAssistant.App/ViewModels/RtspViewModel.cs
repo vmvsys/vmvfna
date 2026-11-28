@@ -209,7 +209,10 @@ public sealed partial class RtspViewModel : PageViewModel
             }
         }
 
-        Credentials.SelectDevice(RtspUrl.TryParse(Url, out var current, out _) ? CredentialKey(current) : null);
+        if (RtspUrl.TryParse(value, out var typed, out _) || RtspUrl.TryParse(Url, out typed, out _))
+        {
+            Credentials.SelectDevice(CredentialKey(typed), keepUnused: true);
+        }
     }
 
     private void Compose()
@@ -225,7 +228,7 @@ public sealed partial class RtspViewModel : PageViewModel
         _composing = false;
         if (RtspUrl.TryParse(Url, out var composed, out _))
         {
-            Credentials.SelectDevice(CredentialKey(composed));
+            Credentials.SelectDevice(CredentialKey(composed), keepUnused: true);
         }
     }
 
@@ -268,6 +271,7 @@ public sealed partial class RtspViewModel : PageViewModel
                 return;
             }
 
+            Credentials.Use(CredentialKey(url));
             var credential = Credentials.Value ?? url.Embedded;
             var request = new RtspTestRequest
             {

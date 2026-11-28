@@ -73,11 +73,20 @@ public sealed class SiteManager
         _index = new JsonStore<SiteIndex>(Path.Combine(SitesDirectory, "index.json"), () => new SiteIndex(), _log);
         var index = _index.Load();
         Collect(_index.LoadWarning);
+        var defaultWasStored = File.Exists(Path.Combine(Folder(SiteProfile.DefaultId), "site.json"));
         Load();
         _activeId = _sites.Any(s => s.Id == index.ActiveSiteId) ? index.ActiveSiteId : SiteProfile.DefaultId;
-        if (_activeId != index.ActiveSiteId)
+        var fallback = _activeId != index.ActiveSiteId;
+        if (fallback)
         {
             _warnings.Add(L.T("The active site could not be read; the default site is used."));
+        }
+
+        // The live settings still belong to the other site; keeping them would copy them over this one on the next
+        // switch or exit.
+        if ((fallback || _index.LoadWarning is not null) && (defaultWasStored || !Active.IsDefault))
+        {
+            Apply(Active.Settings);
         }
     }
 
@@ -289,22 +298,24 @@ public sealed class SiteManager
             return Failure(ex);
         }
 
-        var settings = target.Settings;
-        var saveError = _settings.Update(s =>
-        {
-            s.Profiles = [.. settings.Profiles];
-            s.PortProfiles = [.. settings.PortProfiles];
-            s.Scanner = Copy(settings.Scanner);
-            s.Monitoring = Copy(settings.Monitoring);
-            if (settings.PreferredAdapterId is not null)
-            {
-                s.SelectedAdapterId = settings.PreferredAdapterId;
-            }
-        });
+        var saveError = Apply(target.Settings);
         _log.Info("Site activated", ("id", id));
         Changed?.Invoke(this, EventArgs.Empty);
         return saveError;
     }
+
+    /// <summary>Makes a site's settings the live ones.</summary>
+    private string? Apply(SiteSettings settings) => _settings.Update(s =>
+    {
+        s.Profiles = [.. settings.Profiles];
+        s.PortProfiles = [.. settings.PortProfiles];
+        s.Scanner = Copy(settings.Scanner);
+        s.Monitoring = Copy(settings.Monitoring);
+        if (settings.PreferredAdapterId is not null)
+        {
+            s.SelectedAdapterId = settings.PreferredAdapterId;
+        }
+    });
 
     public string? Export(string id, string path)
     {
@@ -383,7 +394,7 @@ public sealed class SiteManager
             var scans = Scans(site.Id);
             foreach (var scan in (file.Scans ?? []).Where(s => s is { Hosts: not null, ScannedPorts: not null }).Take(MaxScans))
             {
-                scans.Save(scan);
+                scans.Save(scan with { Hosts = scan.Hosts.Where(h => h is { OpenPorts: not null }).ToList() });
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -556,7 +567,7 @@ public sealed class ScanHistory(string directory, IAppLog? log = null)
             {
                 if (JsonSerializer.Deserialize<ScanSnapshotDocument>(File.ReadAllText(path), JsonDefaults.Options)?.Scan is { Hosts: not null, ScannedPorts: not null } scan)
                 {
-                    scans.Add(scan);
+                    scans.Add(scan with { Hosts = scan.Hosts.Where(h => h is { OpenPorts: not null }).ToList() });
                 }
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)

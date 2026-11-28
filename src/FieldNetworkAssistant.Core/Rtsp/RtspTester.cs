@@ -377,7 +377,11 @@ public sealed class RtspTester(IAppLog? log = null)
                 var challenge = AuthChallenge.Strongest(response.All("WWW-Authenticate"));
                 Result = Result with { AuthenticationRequired = true, AuthenticationScheme = challenge?.Scheme, Realm = Printable(challenge?.Realm) };
                 var stale = challenge?.Parameters.GetValueOrDefault("stale")?.Equals("true", StringComparison.OrdinalIgnoreCase) == true;
-                var alreadyAnswered = _challenge is not null && !stale;
+
+                // Some devices issue a new nonce for the next request without saying "stale". Once the password has
+                // been accepted, answering the new nonce repeats a correct password; it is not another guess.
+                var renewed = Result.CredentialsAccepted && challenge?.Parameters.GetValueOrDefault("nonce") != _challenge?.Parameters.GetValueOrDefault("nonce");
+                var alreadyAnswered = _challenge is not null && !stale && !renewed;
                 if (challenge is null || Credential is null || alreadyAnswered || (challenge.IsBasic && !request.AllowBasic))
                 {
                     return (response, null);

@@ -46,7 +46,8 @@ internal static class Interfaces
 /// <summary>User name and password fields shared by the pages that can sign in to a device.</summary>
 public sealed partial class CredentialInput(ICredentialStore store) : CommunityToolkit.Mvvm.ComponentModel.ObservableObject
 {
-    private string? _loadedKey;
+    private string? _selected;
+    private string? _belongsTo;
     private string _userName = string.Empty;
     private string _password = string.Empty;
     private bool _remember;
@@ -75,26 +76,41 @@ public sealed partial class CredentialInput(ICredentialStore store) : CommunityT
     public DeviceCredential? Value => UserName.Trim().Length == 0 ? null : new DeviceCredential(UserName.Trim(), Password);
 
     /// <summary>
-    /// Fills in what was remembered for this device, and forgets what was typed for another one: a password must not
+    /// Fills in what was remembered for this device, and removes a password that belongs to another one: it must not
     /// travel to a different address by accident.
     /// </summary>
-    public void SelectDevice(string? key)
+    /// <param name="keepUnused">
+    /// Keep a password that was typed but not yet used or stored, because the address may still be being typed. When a
+    /// device is picked from a list, it is removed.
+    /// </param>
+    public void SelectDevice(string? key, bool keepUnused = false)
     {
-        if (key == _loadedKey)
+        if (key == _selected)
         {
             return;
         }
 
-        var changedDevice = _loadedKey is not null;
-        _loadedKey = key;
+        var changedDevice = _selected is not null;
+        _selected = key;
         var saved = key is null ? null : store.Read(key);
         if (saved is not null)
         {
             (UserName, Password, Remember) = (saved.UserName, saved.Password, true);
+            _belongsTo = key;
         }
-        else if (changedDevice)
+        else if ((_belongsTo is not null && _belongsTo != key) || (!keepUnused && changedDevice))
         {
             (UserName, Password, Remember) = (string.Empty, string.Empty, false);
+            _belongsTo = null;
+        }
+    }
+
+    /// <summary>The typed password is being sent to this device, so it belongs to it from now on.</summary>
+    public void Use(string key)
+    {
+        if (Value is not null)
+        {
+            _belongsTo = key;
         }
     }
 

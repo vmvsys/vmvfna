@@ -39,15 +39,20 @@ public sealed partial class DashboardViewModel : PageViewModel
         _main = main;
         services.Inventory.Changed += (_, _) => OnUi(() => ShowInventory());
         services.Sites.Changed += (_, _) => OnUi(() => _ = RefreshAsync());
-        services.Configuration.StatusChanged += (_, status) => OnUi(() => ConfigurationText = status.Message);
         main.Network.PropertyChanged += (_, e) =>
         {
+            // The network page keeps this text in the current language.
+            if (e.PropertyName == nameof(NetworkViewModel.ConfigurationStatus))
+            {
+                OnUi(() => ConfigurationText = main.Network.ConfigurationStatus);
+            }
+
             if (e.PropertyName is nameof(NetworkViewModel.SelectedAdapter) or nameof(NetworkViewModel.Ipv4Addresses) or nameof(NetworkViewModel.ConnectionStatus))
             {
                 OnUi(() => _ = RefreshAsync());
             }
         };
-        ConfigurationText = services.Configuration.Status.Message;
+        ConfigurationText = main.Network.ConfigurationStatus;
     }
 
     public override string Title => L.T("Dashboard");
@@ -61,7 +66,6 @@ public sealed partial class DashboardViewModel : PageViewModel
     public override void Relocalize()
     {
         base.Relocalize();
-        ConfigurationText = _services.Configuration.Status.Message;
         _ = RefreshAsync();
     }
 

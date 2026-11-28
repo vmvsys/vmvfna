@@ -103,11 +103,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Stops everything that is running, removing added addresses. False when they could not be removed.</summary>
     public async Task<bool> StopActivitiesAsync()
     {
-        Scanner.CancelCommand.Execute(null);
-        Traceroute.Stop();
-        Onvif.Stop();
-        Rtsp.Cancel();
-        Devices.CancelIdentification();
+        CancelOperations();
         if (Monitor.IsRunning)
         {
             await Monitor.StopCommand.ExecuteAsync(null);
@@ -120,6 +116,16 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         return true;
+    }
+
+    /// <summary>Cancels searches and tests that are in progress.</summary>
+    public void CancelOperations()
+    {
+        Scanner.CancelCommand.Execute(null);
+        Traceroute.Stop();
+        Onvif.Stop();
+        Rtsp.Cancel();
+        Devices.CancelIdentification();
     }
 
     /// <summary>Replaces everything on screen that belongs to the previous site.</summary>

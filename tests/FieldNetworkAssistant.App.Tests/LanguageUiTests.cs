@@ -49,6 +49,14 @@ public class LanguageSelectionTests
         h.Vm.CurrentPage = h.Vm.Network;
         await Harness.SettleAsync();
         h.Vm.Monitor.AddTarget(A("192.168.1.1"), "gw");
+        foreach (var page in h.Vm.Pages)
+        {
+            h.Vm.CurrentPage = page;
+            await Harness.SettleAsync(200);
+        }
+
+        h.Vm.Traceroute.Target = "10.9.9.9";
+        await h.Vm.Traceroute.StartCommand.ExecuteAsync(null);
         h.Vm.CurrentPage = h.Vm.Settings;
         await Harness.SettleAsync();
 
@@ -71,6 +79,21 @@ public class LanguageSelectionTests
         Assert.Contains("Устройств:", h.Vm.DeviceSummary);
         Assert.NotNull(h.Find<Button>(b => b.Content as string == "Сохранить настройки"));
         Assert.Equal(UiLanguage.Russian, new SettingsService(h.Directory.File("settings.json")).Current.Language);
+
+        // Nothing keeps a text of the previous language, on any page.
+        var english = new List<string>();
+        foreach (var page in h.Vm.Pages)
+        {
+            h.Vm.CurrentPage = page;
+            await Harness.SettleAsync(300);
+            english.AddRange(h.Window.GetVisualDescendants().OfType<TextBlock>()
+                .Where(b => b.IsEffectivelyVisible && b.Text is { } text && !LayoutTests.IsData(text) && LayoutTests.EnglishPhrase.IsMatch(text))
+                .Select(b => $"{page.Title}: {b.Text}"));
+        }
+
+        Assert.True(english.Count == 0, "Left in English after switching:\n" + string.Join('\n', english.Distinct()));
+        h.Vm.CurrentPage = h.Vm.Settings;
+        await Harness.SettleAsync();
 
         await ChooseAsync(h, UiLanguage.English);
         Assert.Equal("Network interfaces", h.Vm.Network.Title);
@@ -97,18 +120,18 @@ public class LanguageSelectionTests
 
 public class LayoutTests
 {
-    private static readonly Regex EnglishPhrase = new(@"\b[A-Za-z]{3,} [a-z]{2,}\b");
+    internal static readonly Regex EnglishPhrase = new(@"\b[A-Za-z]{3,} [a-z]{2,}\b");
 
     /// <summary>Values that come from the adapter, the vendor registry or the test itself.</summary>
-    private static bool IsData(string text) =>
+    internal static bool IsData(string text) =>
         text.StartsWith('[') || text.StartsWith("VMVFNA ", StringComparison.Ordinal) || text.Contains("Test ", StringComparison.Ordinal) || text.Contains("Co., Ltd", StringComparison.Ordinal)
         || text.Contains("Systems", StringComparison.Ordinal) || text.Contains("Technology", StringComparison.Ordinal) || text.Contains("Inc", StringComparison.Ordinal)
         // Vendor column values are shortened by the table, like any vendor name.
         || text.StartsWith("Unknown (locally", StringComparison.Ordinal) || text.StartsWith("Неизвестен (локально", StringComparison.Ordinal)
         // Addresses without spaces are broken anywhere by wrapping; the star is drawn by a fallback font the measure does not use.
         || text.Contains("://", StringComparison.Ordinal) || text.StartsWith('★')
-        // Names the simulated devices report about themselves.
-        || text is "Gate camera";
+        // Names the simulated devices report about themselves, and a term that is the same in Russian.
+        || text is "Gate camera" or "ICMP ping";
 
     private static async Task<Harness> PopulatedAsync(bool russian, double width, double height, System.Net.IPEndPoint discovery, int cameraPort)
     {
@@ -197,6 +220,13 @@ public class LayoutTests
         {
             await h.ScreenshotAsync($"{(russian ? "ru" : "en")}-{width:0}-{name}");
             problems.AddRange(LayoutAudit.Find(h.Window, IsData).Select(p => $"{name}: {p}"));
+
+            // In a window of ordinary size a table page fills it exactly, without scrolling as a whole.
+            if (height >= 800 && h.Window.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(s => s.Name == "PageScroll" && s.IsEffectivelyVisible) is { } whole
+                && whole.Extent.Height > whole.Viewport.Height + 1)
+            {
+                problems.Add($"{name}: the page scrolls by {whole.Extent.Height - whole.Viewport.Height:0} px");
+            }
 
             // Tables and the address grid must keep a usable height, however small the window is.
             foreach (var area in h.Window.GetVisualDescendants().OfType<Control>()

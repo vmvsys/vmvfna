@@ -272,6 +272,12 @@ public sealed partial class SitesViewModel : PageViewModel
             return;
         }
 
+        if (row.Id == _services.Sites.Active.Id && _services.SaveActiveSite() is { } saving)
+        {
+            Fail(saving);
+            return;
+        }
+
         var (copy, error) = _services.Sites.Duplicate(row.Id);
         if (error is not null)
         {

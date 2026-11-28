@@ -319,6 +319,21 @@ public class RtspTesterTests
         Assert.Equal(2, camera.Requests.Count(r => Method(r.Line) == "DESCRIBE"));
     }
 
+    [Fact]
+    public async Task A_new_nonce_after_an_accepted_password_is_answered_once_more()
+    {
+        await using var camera = Camera((line, headers) =>
+        {
+            var nonce = Method(line) == "OPTIONS" ? "first" : "second";
+            return headers.TryGetValue("Authorization", out var given) && given.Contains($"nonce=\"{nonce}\"")
+                ? null
+                : FakeRtspServer.Reply(401, "Unauthorized", headers: [$"WWW-Authenticate: Digest realm=\"cam\", nonce=\"{nonce}\""]);
+        });
+        var result = await new RtspTester().RunAsync(Request(camera.Port, new DeviceCredential("admin", "pw")), cancellationToken: Ct);
+        Assert.True(result.DescribeSucceeded);
+        Assert.Equal(2, camera.Requests.Count(r => Method(r.Line) == "DESCRIBE"));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
