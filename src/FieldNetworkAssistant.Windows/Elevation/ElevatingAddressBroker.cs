@@ -29,7 +29,7 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
         _log = log ?? NullLog.Instance;
         if (runDirectly ?? Elevation.IsElevated)
         {
-            _local = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, _log), _log);
+            _local = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, _log), _log, new AddressBrokerOptions { Dhcp = new WindowsDhcpRenewer() });
         }
     }
 
@@ -95,6 +95,18 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
         return _remote is { IsConnected: true } remote
             ? await remote.AddAsync(adapterId, address, prefixLength, dadTimeout, cancellationToken).ConfigureAwait(false)
             : new(BrokerStatus.AccessDenied, HelperGone);
+    }
+
+    /// <summary>A user action, so it may show the elevation prompt.</summary>
+    public async Task<BrokerResult> RenewDhcpAsync(string adapterId, CancellationToken cancellationToken = default)
+    {
+        var ready = await PrepareAsync(cancellationToken).ConfigureAwait(false);
+        if (!ready.IsSuccess)
+        {
+            return ready;
+        }
+
+        return await ((IAddressBroker?)_local ?? _remote!).RenewDhcpAsync(adapterId, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<BrokerResult> RemoveAsync(string adapterId, Ipv4Address address, CancellationToken cancellationToken = default)

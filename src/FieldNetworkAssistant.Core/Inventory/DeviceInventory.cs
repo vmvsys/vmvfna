@@ -20,6 +20,9 @@ public enum DeviceCategory
     Computer,
     Printer,
     Other,
+
+    // New values go at the end: the numbers are only used in memory, the files store names.
+    Server,
 }
 
 public sealed record DeviceRecord
@@ -50,6 +53,23 @@ public sealed record DeviceRecord
     /// <summary>TCP ports found open in the most recent port scan.</summary>
     public IReadOnlyList<int> OpenPorts { get; init; } = [];
 
+    /// <summary>The last time a scan looked at the device, whether or not it answered.</summary>
+    public DateTimeOffset? LastScan { get; init; }
+
+    public AvailabilityFacts? Availability { get; init; }
+
+    public OnvifFacts? Onvif { get; init; }
+
+    public RtspFacts? Rtsp { get; init; }
+
+    public IReadOnlyList<HttpFacts> Http { get; init; } = [];
+
+    /// <summary>Service banners seen on open ports, as "port: text".</summary>
+    public IReadOnlyList<string> Banners { get; init; } = [];
+
+    /// <summary>The automatic guess about the device type; <see cref="Category"/> is what the user chose.</summary>
+    public FingerprintFacts? Fingerprint { get; init; }
+
     /// <summary>True when the user has put work into this record, so it must survive automatic clean-up.</summary>
     public bool HasUserData =>
         IsFavorite || Description.Length > 0 || Notes.Length > 0 || Category != DeviceCategory.Unknown;
@@ -67,7 +87,7 @@ public sealed class DeviceInventory
     private const int MaxTextLength = 4000;
 
     private readonly Lock _gate = new();
-    private readonly JsonStore<DeviceDocument> _store;
+    private JsonStore<DeviceDocument> _store;
     private readonly Func<bool> _rememberDiscovered;
     private readonly IAppLog _log;
     private readonly List<DeviceRecord> _records;
@@ -79,13 +99,56 @@ public sealed class DeviceInventory
     {
         _log = log ?? NullLog.Instance;
         _rememberDiscovered = rememberDiscovered ?? (() => true);
-        _store = new JsonStore<DeviceDocument>(path, () => new DeviceDocument(), _log);
-        _records = (_store.Load().Devices ?? []).Where(d => d is not null).DistinctBy(d => d.Id).ToList();
+        (_store, _records) = Open(path);
     }
 
     public event EventHandler? Changed;
 
+    /// <summary>
+    /// Recalculates the type guess after facts changed. Set once by the application; the inventory itself knows
+    /// nothing about the rules.
+    /// </summary>
+    public Func<DeviceRecord, FingerprintFacts?>? Classify { get; set; }
+
+    public string FilePath
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _store.FilePath;
+            }
+        }
+    }
+
     public string? LoadWarning => _store.LoadWarning;
+
+    /// <summary>Saves the current list and continues with another file (switching the site).</summary>
+    public string? SwitchTo(string path)
+    {
+        var error = Save();
+        if (error is not null)
+        {
+            return error;
+        }
+
+        lock (_gate)
+        {
+            (_store, var records) = Open(path);
+            _records.Clear();
+            _records.AddRange(records);
+            _seenInScan.Clear();
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return LoadWarning;
+    }
+
+    private (JsonStore<DeviceDocument> Store, List<DeviceRecord> Records) Open(string path)
+    {
+        var store = new JsonStore<DeviceDocument>(path, () => new DeviceDocument(), _log);
+        return (store, (store.Load().Devices ?? []).Where(d => d is not null).DistinctBy(d => d.Id).ToList());
+    }
 
     public IReadOnlyList<DeviceRecord> Records
     {
@@ -157,8 +220,21 @@ public sealed class DeviceInventory
 
     private DeviceRecord? Merge(HostResult host, Guid scanId, string? interfaceName)
     {
-        if (!host.IsPresent || host.IsLocal)
+        if (host.IsLocal)
         {
+            return null;
+        }
+
+        if (!host.IsPresent)
+        {
+            // A known device that did not answer: remember that, but never create a record for silence.
+            var silent = host.State == HostState.NoResponse ? Find(host.Address, null) : null;
+            if (silent is not null)
+            {
+                var now = DateTimeOffset.Now;
+                Put(silent with { LastScan = now, Availability = new AvailabilityFacts(HostState.NoResponse, null, now) });
+            }
+
             return null;
         }
 
@@ -184,11 +260,61 @@ public sealed class DeviceInventory
             LastSeen = host.LastSeen ?? source.LastSeen,
             Interface = interfaceName ?? source.Interface,
             OpenPorts = host.PortsScanned ? host.OpenPorts.Select(p => p.Port).ToList() : source.OpenPorts,
+            Banners = host.PortsScanned
+                ? host.OpenPorts.Where(p => p.Banner is not null).Select(p => $"{p.Port}: {p.Banner}").ToList()
+                : source.Banners,
+            LastScan = DateTimeOffset.Now,
+            Availability = new AvailabilityFacts(host.State, host.PingMs, DateTimeOffset.Now),
         };
+        merged = Classified(merged);
         Put(merged);
         _seenInScan[merged.Id] = scanId;
         return merged;
     }
+
+    /// <summary>
+    /// Adds facts found by a diagnostic tool to the device at an address, creating the record if needed. The change
+    /// must only touch automatic fields; whatever the user typed is carried over unchanged.
+    /// </summary>
+    public DeviceRecord Enrich(Ipv4Address address, MacAddress? mac, Func<DeviceRecord, DeviceRecord> addFacts)
+    {
+        DeviceRecord result;
+        lock (_gate)
+        {
+            var existing = Find(address, mac) ?? new DeviceRecord { IpAddress = address, Mac = mac };
+            var changed = addFacts(existing);
+            result = Classified(changed with
+            {
+                Id = existing.Id,
+                Description = existing.Description,
+                Category = existing.Category,
+                Notes = existing.Notes,
+                IsFavorite = existing.IsFavorite,
+                Mac = changed.Mac ?? existing.Mac,
+            });
+            Put(result);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return result;
+    }
+
+    /// <summary>The record of an ONVIF device, matched by its endpoint reference first (it may have a new address).</summary>
+    public DeviceRecord? FindByEndpoint(string endpointReference)
+    {
+        if (endpointReference.Length == 0)
+        {
+            return null;
+        }
+
+        lock (_gate)
+        {
+            return _records.FirstOrDefault(r => string.Equals(r.Onvif?.EndpointReference, endpointReference, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    private DeviceRecord Classified(DeviceRecord record) =>
+        Classify is { } classify && classify(record) is { } facts ? record with { Fingerprint = facts } : record;
 
     /// <summary>Adds or replaces a record after a user edit and saves. Returns an error message on failure.</summary>
     public string? Update(DeviceRecord record)
@@ -258,7 +384,8 @@ public sealed class DeviceInventory
                 return false;
             }
 
-            var text = string.Join(' ', r.IpAddress.ToString(), r.Mac?.ToString(), r.Mac?.ToString().Replace(':', '-'), r.Vendor, r.HostName, r.Interface, r.Description, r.Notes, r.Category.ToString());
+            var text = string.Join(' ', r.IpAddress.ToString(), r.Mac?.ToString(), r.Mac?.ToString().Replace(':', '-'), r.Vendor, r.HostName, r.Interface, r.Description, r.Notes, r.Category.ToString(),
+                r.Onvif?.Name, r.Onvif?.Manufacturer, r.Onvif?.Model, r.Onvif?.Hardware, r.Fingerprint?.TypeId, string.Join(' ', r.Http.Select(h => h.Title)));
             return terms.All(t => text.Contains(t, StringComparison.OrdinalIgnoreCase));
         });
     }

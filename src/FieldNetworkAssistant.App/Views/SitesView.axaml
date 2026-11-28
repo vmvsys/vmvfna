@@ -1,0 +1,124 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.SitesView"
+             x:DataType="vm:SitesViewModel">
+  <Grid Margin="20,16" RowDefinitions="Auto,Auto,*" ColumnDefinitions="230,12,*">
+    <TextBlock Classes="title" Text="{l:T 'Site profiles'}" Margin="0,0,0,10" Grid.ColumnSpan="3" />
+    <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,0,0,8">
+      <Border Classes="banner" Classes.error="{Binding IsError}"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
+    </StackPanel>
+    <Border Grid.Row="2" Classes="card" Padding="8">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
+          <TextBox Text="{Binding NewName}" PlaceholderText="{l:T 'Name of the new site'}" />
+          <CheckBox Content="{l:T 'Copy current settings'}" IsChecked="{Binding CopySettings}" />
+          <WrapPanel>
+            <WrapPanel.Styles>
+              <Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style>
+            </WrapPanel.Styles>
+            <Button Content="{l:T 'Create site'}" Command="{Binding CreateCommand}" />
+            <Button Content="{l:T 'Import...'}" Command="{Binding ImportCommand}" />
+          </WrapPanel>
+        </StackPanel>
+        <ListBox Classes="stretch" ItemsSource="{Binding Sites}" SelectedItem="{Binding SelectedSite}">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:SiteRow">
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Classes="good" Text="{Binding ActiveText}" IsVisible="{Binding IsActive}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+    <TabControl Grid.Row="2" Grid.Column="2">
+      <TabControl.Styles>
+        <Style Selector="TabItem"><Setter Property="FontSize" Value="15" /></Style>
+      </TabControl.Styles>
+      <TabItem Header="{l:T 'Profile'}">
+        <ScrollViewer>
+          <StackPanel Spacing="8" Margin="0,8,0,0">
+            <WrapPanel>
+              <WrapPanel.Styles>
+                <Style Selector="Button"><Setter Property="Margin" Value="0,0,8,8" /></Style>
+              </WrapPanel.Styles>
+              <Button Classes="accent" Content="{l:T 'Activate'}" Command="{Binding ActivateCommand}" />
+              <Button Content="{l:T 'Save'}" Command="{Binding SaveCommand}" />
+              <Button Content="{l:T 'Duplicate'}" Command="{Binding DuplicateCommand}" />
+              <Button Content="{l:T 'Export...'}" Command="{Binding ExportCommand}" />
+              <Button Content="{l:T 'Delete'}" Command="{Binding DeleteCommand}" />
+            </WrapPanel>
+            <TextBlock Classes="label" Text="{l:T 'Name'}" />
+            <TextBox Text="{Binding Name}" PlaceholderText="{l:T 'Default site'}" />
+            <TextBlock Classes="label" Text="{l:T 'Description'}" />
+            <TextBox Text="{Binding Description}" />
+            <TextBlock Classes="label" Text="{l:T 'Notes'}" />
+            <TextBox Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />
+            <ItemsControl ItemsSource="{Binding Facts}" />
+            <TextBlock Classes="label" TextWrapping="Wrap"
+                       Text="{l:T 'A site keeps its own subnets, port profiles, scanner and monitoring settings, device list, monitored devices and saved scans. Activating a site never changes the network configuration by itself. Do not store passwords in notes.'}" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="{l:T 'Scans and comparison'}">
+        <ScrollViewer>
+          <StackPanel Spacing="8" Margin="0,8,0,0">
+            <Border Classes="card" Padding="0" Height="170">
+              <DataGrid ItemsSource="{Binding Scans}" SelectedItem="{Binding SelectedScan}" IsReadOnly="True" AutoGenerateColumns="False"
+                        CanUserResizeColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T 'Date'}" Binding="{Binding When}" Width="155" x:DataType="vm:ScanChoice" />
+                  <DataGridTextColumn Header="{l:T 'Subnet'}" Binding="{Binding Subnet}" Width="130" x:DataType="vm:ScanChoice" />
+                  <DataGridTextColumn Header="{l:T 'Interface'}" Binding="{Binding Interface}" Width="120" x:DataType="vm:ScanChoice" />
+                  <DataGridTextColumn Header="{l:T 'Devices'}" Binding="{Binding Devices}" Width="110" x:DataType="vm:ScanChoice" />
+                  <DataGridTextColumn Header="{l:T 'Ports checked'}" Binding="{Binding Ports}" Width="290" x:DataType="vm:ScanChoice" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <WrapPanel>
+              <WrapPanel.Styles>
+                <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,10,8" /><Setter Property="Spacing" Value="3" /></Style>
+              </WrapPanel.Styles>
+              <StackPanel>
+                <TextBlock Classes="label" Text="{l:T 'Earlier scan'}" />
+                <ComboBox Width="290" ItemsSource="{Binding Scans}" SelectedItem="{Binding OlderScan}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text="{l:T 'Later scan'}" />
+                <ComboBox Width="290" ItemsSource="{Binding Scans}" SelectedItem="{Binding NewerScan}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text=" " />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Classes="accent" Content="{l:T 'Compare'}" Command="{Binding CompareCommand}" />
+                  <Button Content="{l:T 'Delete selected scan'}" Command="{Binding DeleteScanCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </WrapPanel>
+            <TextBlock Text="{Binding ComparisonText}" TextWrapping="Wrap" />
+            <Border Classes="card" Padding="0" Height="220">
+              <DataGrid ItemsSource="{Binding Changes}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True"
+                        CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="125" x:DataType="vm:ChangeRow" />
+                  <DataGridTextColumn Header="{l:T 'Change'}" Binding="{Binding Change}" SortMemberPath="Change" Width="230" x:DataType="vm:ChangeRow" />
+                  <DataGridTextColumn Header="{l:T 'Before'}" Binding="{Binding Before}" Width="480" x:DataType="vm:ChangeRow" />
+                  <DataGridTextColumn Header="{l:T 'After'}" Binding="{Binding After}" Width="480" x:DataType="vm:ChangeRow" />
+                  <DataGridTextColumn Header="MAC" Binding="{Binding Mac}" Width="155" x:DataType="vm:ChangeRow" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <TextBlock Classes="label" TextWrapping="Wrap"
+                       Text="{l:T 'Every completed scan is saved with the active site and kept until you delete it. A device missing from a later scan may simply not have answered.'}" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

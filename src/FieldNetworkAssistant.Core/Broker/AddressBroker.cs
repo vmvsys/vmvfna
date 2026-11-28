@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Diagnostics;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
@@ -11,6 +12,8 @@ public sealed record AddressBrokerOptions
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(200);
 
     public AdapterPolicy Policy { get; init; } = AdapterPolicy.Default;
+
+    public IDhcpRenewer? Dhcp { get; init; }
 }
 
 /// <summary>
@@ -167,6 +170,47 @@ public sealed class AddressBroker : IAddressBroker
         }
 
         return result;
+    }
+
+    public async Task<BrokerResult> RenewDhcpAsync(string adapterId, CancellationToken cancellationToken = default)
+    {
+        if (_options.Dhcp is not { } dhcp)
+        {
+            return new(BrokerStatus.Rejected, L.T("Renewing the DHCP lease is not available."));
+        }
+
+        var adapter = _environment.Capture().FindAdapter(adapterId);
+        if (adapter is null)
+        {
+            return new(BrokerStatus.AdapterUnavailable, L.T("The network adapter is not present."));
+        }
+
+        if (_policy.Refusal(adapter) is { } refusal)
+        {
+            return new(BrokerStatus.Rejected, L.F("'{0}' was not modified. {1}", adapter.Name, refusal));
+        }
+
+        if (!adapter.DhcpEnabled)
+        {
+            return new(BrokerStatus.Rejected, L.F("'{0}' does not use DHCP; nothing was changed.", adapter.Name));
+        }
+
+        if (!adapter.IsLinkUp)
+        {
+            return new(BrokerStatus.AdapterUnavailable, L.F("'{0}' has no link.", adapter.Name));
+        }
+
+        _log.Info("DHCP renewal requested by the user", ("adapter", adapter.Name));
+        var code = await Task.Run(() => dhcp.Renew(adapter), cancellationToken).ConfigureAwait(false);
+        if (code == Win32Error.Success)
+        {
+            return new(BrokerStatus.Success, L.F("The DHCP lease of '{0}' was renewed.", adapter.Name));
+        }
+
+        _log.Warn("DHCP renewal failed", ("adapter", adapter.Name), ("error", code));
+        return code == Win32Error.AccessDenied
+            ? new(BrokerStatus.AccessDenied, L.T("Windows denied the change. Administrator rights are required."))
+            : new(BrokerStatus.Failed, L.F("Windows could not renew the lease of '{0}': error {1}.", adapter.Name, code));
     }
 
     public async Task<BrokerResult> RemoveAsync(string adapterId, Ipv4Address address, CancellationToken cancellationToken = default)

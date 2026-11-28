@@ -55,6 +55,10 @@ public interface IAddressBroker
 
     Task<BrokerResult> RemoveAllAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Renews the DHCP lease of one interface. Only ever called on the user's explicit request.</summary>
+    Task<BrokerResult> RenewDhcpAsync(string adapterId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new BrokerResult(BrokerStatus.Rejected, Localization.L.T("Renewing the DHCP lease is not available.")));
+
     Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default);
 }
 

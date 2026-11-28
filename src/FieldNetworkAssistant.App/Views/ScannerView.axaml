@@ -7,7 +7,7 @@
              x:DataType="vm:ScannerViewModel"
              x:Name="Root">
   <Grid Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*" ColumnDefinitions="*,12,340">
-    <TextBlock Classes="title" Text="{l:T 'Subnet scanner'}" Margin="0,0,0,10" />
+    <TextBlock Classes="title" Text="{l:T 'Network scanner'}" Margin="0,0,0,10" />
 
     <WrapPanel Grid.Row="1" Grid.ColumnSpan="3">
       <WrapPanel.Styles>
@@ -61,7 +61,7 @@
         </DockPanel>
       </Border>
       <ProgressBar Value="{Binding Progress}" Maximum="100" />
-      <TextBlock Text="{Binding ProgressText}" />
+      <TextBlock Text="{Binding ProgressText}" TextWrapping="Wrap" />
     </StackPanel>
 
     <DockPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8">

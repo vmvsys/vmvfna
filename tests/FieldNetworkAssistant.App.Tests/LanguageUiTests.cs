@@ -21,14 +21,16 @@ public class LanguageSelectionTests
     }
 
     [AvaloniaTheory]
-    [InlineData(true, "Сеть", "Запустить")]
-    [InlineData(false, "Network", "Start")]
+    [InlineData(true, "Сетевые интерфейсы", "Запустить")]
+    [InlineData(false, "Network interfaces", "Start")]
     public async Task Follows_the_Windows_language_by_default(bool russian, string title, string button)
     {
         await using var h = await new Harness(systemRussian: russian).ShowAsync();
 
         Assert.Equal(UiLanguage.System, h.Services.Settings.Current.Language);
         Assert.Equal(title, h.Vm.Network.Title);
+        h.Vm.CurrentPage = h.Vm.Network;
+        await Harness.SettleAsync();
         Assert.NotNull(h.Find<Button>(b => b.Content as string == button));
         Assert.Equal(russian ? "Подключено" : "Connected", h.Vm.Network.ConnectionStatus);
     }
@@ -44,6 +46,8 @@ public class LanguageSelectionTests
         details.Notes = "unsaved note";
         await h.Vm.Network.StartCommand.ExecuteAsync(null);
         await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.IsActive));
+        h.Vm.CurrentPage = h.Vm.Network;
+        await Harness.SettleAsync();
         h.Vm.Monitor.AddTarget(A("192.168.1.1"), "gw");
         h.Vm.CurrentPage = h.Vm.Settings;
         await Harness.SettleAsync();
@@ -51,7 +55,9 @@ public class LanguageSelectionTests
         await ChooseAsync(h, UiLanguage.Russian);
         await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.Status.StartsWith("Активен")));
 
-        Assert.Equal(["Сеть", "Сканер", "Устройства", "Мониторинг", "Настройки"], h.Vm.Pages.Select(p => p.Title));
+        Assert.Equal(
+            ["Обзор", "Сетевые интерфейсы", "Инспектор DHCP", "Сканер сети", "Трассировка", "Таблица маршрутов", "Поиск ONVIF", "Проверка RTSP", "Устройства", "Мониторинг", "Профили объектов", "Отчёты", "Настройки"],
+            h.Vm.Pages.Select(p => p.Title));
         Assert.StartsWith("Готово за", h.Vm.Scanner.ProgressText);
         Assert.StartsWith("Ответ на ping:", h.Vm.Scanner.RespondedText);
         Assert.Equal("Отвечает на ping", details.StateText);
@@ -67,7 +73,7 @@ public class LanguageSelectionTests
         Assert.Equal(UiLanguage.Russian, new SettingsService(h.Directory.File("settings.json")).Current.Language);
 
         await ChooseAsync(h, UiLanguage.English);
-        Assert.Equal("Network", h.Vm.Network.Title);
+        Assert.Equal("Network interfaces", h.Vm.Network.Title);
         Assert.NotNull(h.Find<Button>(b => b.Content as string == "Save settings"));
         Assert.Equal("Responded to ping", details.StateText);
     }
@@ -79,13 +85,13 @@ public class LanguageSelectionTests
         await using (var first = await new Harness(directory, systemRussian: true).ShowAsync())
         {
             await ChooseAsync(first, UiLanguage.English);
-            Assert.Equal("Network", first.Vm.Network.Title);
+            Assert.Equal("Network interfaces", first.Vm.Network.Title);
         }
 
         await using var second = await new Harness(directory, systemRussian: true).ShowAsync();
-        Assert.Equal("Network", second.Vm.Network.Title);
+        Assert.Equal("Network interfaces", second.Vm.Network.Title);
         await ChooseAsync(second, UiLanguage.System);
-        Assert.Equal("Сеть", second.Vm.Network.Title);
+        Assert.Equal("Сетевые интерфейсы", second.Vm.Network.Title);
     }
 }
 
@@ -98,11 +104,15 @@ public class LayoutTests
         text.StartsWith('[') || text.StartsWith("VMVFNA ", StringComparison.Ordinal) || text.Contains("Test ", StringComparison.Ordinal) || text.Contains("Co., Ltd", StringComparison.Ordinal)
         || text.Contains("Systems", StringComparison.Ordinal) || text.Contains("Technology", StringComparison.Ordinal) || text.Contains("Inc", StringComparison.Ordinal)
         // Vendor column values are shortened by the table, like any vendor name.
-        || text.StartsWith("Unknown (locally", StringComparison.Ordinal) || text.StartsWith("Неизвестен (локально", StringComparison.Ordinal);
+        || text.StartsWith("Unknown (locally", StringComparison.Ordinal) || text.StartsWith("Неизвестен (локально", StringComparison.Ordinal)
+        // Addresses without spaces are broken anywhere by wrapping; the star is drawn by a fallback font the measure does not use.
+        || text.Contains("://", StringComparison.Ordinal) || text.StartsWith('★')
+        // Names the simulated devices report about themselves.
+        || text is "Gate camera";
 
-    private static async Task<Harness> PopulatedAsync(bool russian, double width, double height)
+    private static async Task<Harness> PopulatedAsync(bool russian, double width, double height, System.Net.IPEndPoint discovery, int cameraPort)
     {
-        var h = new Harness(systemRussian: russian);
+        var h = new Harness(systemRussian: russian, discovery: discovery);
         h.Network.Put(FakeNetwork.Wifi(FakeNetwork.Dhcp("192.168.1.60/24")) with { Gateways = [A("192.168.1.1")] });
         h.Window.Width = width;
         h.Window.Height = height;
@@ -127,20 +137,59 @@ public class LayoutTests
         var rows = h.Vm.Monitor.Rows;
         rows[0].Update(rows[0].Stats with { Sent = 604800, Received = 604800, TotalMs = 604800L * 4000, CurrentMs = 4000 });
         rows[1].Update(rows[1].Stats with { Sent = 604800, Received = 0 });
+
+        // Two saved scans with differences, and a second site.
+        await Task.Delay(1100);
+        h.AddHost("192.168.1.200", "02:11:22:33:44:55", ping: 3);
+        h.Vm.OpenScanner(S("192.168.1.0/24"));
+        await h.Vm.Scanner.StartCommand.ExecuteAsync(null);
+        h.Vm.Sites.NewName = russian ? "Объект 2 — склад" : "Site 2 - warehouse";
+        h.Vm.Sites.CreateCommand.Execute(null);
+        h.Vm.Sites.SelectedSite = h.Vm.Sites.Sites.Single(s => s.IsActive);
+        h.Vm.CurrentPage = h.Vm.Sites;
+        h.Vm.Sites.CompareCommand.Execute(null);
+        Assert.NotEmpty(h.Vm.Sites.Changes);
+
+        h.Vm.CurrentPage = h.Vm.Traceroute;
+        h.Vm.Traceroute.Target = "10.9.9.9";
+        await h.Vm.Traceroute.StartCommand.ExecuteAsync(null);
+
+        // Tools that open real sockets use an interface with the loopback address.
+        await h.Vm.Network.StopCommand.ExecuteAsync(null);
+        h.Network.Put(FakeNetwork.Ethernet(FakeNetwork.Address("127.0.0.1/8", Core.Net.AddressOrigin.Dhcp)) with { Gateways = [A("127.0.0.254")] });
+        await h.Vm.Network.RefreshAsync();
+        h.Vm.CurrentPage = h.Vm.Onvif;
+        h.Vm.Onvif.Seconds = 1;
+        await h.Vm.Onvif.StartCommand.ExecuteAsync(null);
+        h.Vm.Onvif.Selected = h.Vm.Onvif.Devices.Single();
+        await h.Vm.Onvif.ReadDetailsCommand.ExecuteAsync(null);
+        h.Vm.Onvif.FavoriteCommand.Execute(null);
+        h.Vm.CurrentPage = h.Vm.Rtsp;
+        h.Vm.Rtsp.Url = $"rtsp://127.0.0.1:{cameraPort}/Streaming/Channels/101";
+        await h.Vm.Rtsp.StartCommand.ExecuteAsync(null);
+        h.Vm.Devices.SelectedRow = h.Vm.Devices.Rows.Single(r => r.Ip == "127.0.0.1");
         return h;
     }
 
     [AvaloniaTheory]
-    [InlineData(true, 960, 620)]
+    // The smallest window: about what a 1920x1080 screen offers at 200 % scaling.
+    [InlineData(true, 880, 500)]
+    [InlineData(false, 880, 500)]
+    // A 1366x768 screen at 125 % and a 1920x1080 screen at 150 %.
+    [InlineData(true, 1093, 580)]
+    [InlineData(true, 1280, 680)]
+    [InlineData(false, 1280, 680)]
     [InlineData(true, 1240, 800)]
-    [InlineData(false, 960, 620)]
     [InlineData(false, 1240, 800)]
     // Wide enough to lay out every table column; columns scrolled out of view are not measured.
     [InlineData(true, 2200, 800)]
     [InlineData(false, 2200, 800)]
     public async Task Every_text_fits_and_nothing_stays_untranslated(bool russian, double width, double height)
     {
-        await using var h = await PopulatedAsync(russian, width, height);
+        await using var service = Loopback.DeviceService();
+        await using var responder = Loopback.Onvif(service.Port);
+        await using var camera = Loopback.Camera();
+        await using var h = await PopulatedAsync(russian, width, height, responder.EndPoint, camera.Port);
         var problems = new List<string>();
         var english = new SortedSet<string>(StringComparer.Ordinal);
 
@@ -173,16 +222,36 @@ public class LayoutTests
                 await ExamineAsync("NetworkWifi");
             }
 
-            // Settings are longer than the window: examine the lower part too.
-            if (page == h.Vm.Settings)
+            if (page == h.Vm.Sites)
             {
-                var scroller = h.Window.GetVisualDescendants().OfType<ScrollViewer>().OrderByDescending(s => s.Extent.Height).First();
-                for (var offset = scroller.Viewport.Height; offset < scroller.Extent.Height; offset += scroller.Viewport.Height * 0.9)
+                var tabs = h.Window.GetVisualDescendants().OfType<TabControl>().Single();
+                tabs.SelectedIndex = 1;
+                await Harness.SettleAsync(250);
+                await ExamineAsync("SitesScans");
+                await ScrollThroughAsync("SitesScans");
+                tabs.SelectedIndex = 0;
+                await Harness.SettleAsync(150);
+            }
+
+            await ScrollThroughAsync(page.GetType().Name.Replace("ViewModel", string.Empty));
+        }
+
+        // Pages longer than the window: examine the lower parts too.
+        async Task ScrollThroughAsync(string name)
+        {
+            var scrollers = h.Window.GetVisualDescendants().OfType<ScrollViewer>()
+                .Where(s => s.IsEffectivelyVisible && s.Viewport.Height > 150 && s.Extent.Height > s.Viewport.Height + 20 && s.Bounds.Width > 250)
+                .ToList();
+            foreach (var scroller in scrollers)
+            {
+                for (var offset = scroller.Viewport.Height * 0.9; offset < scroller.Extent.Height; offset += scroller.Viewport.Height * 0.9)
                 {
                     scroller.Offset = new Avalonia.Vector(0, offset);
-                    await Harness.SettleAsync(150);
-                    await ExamineAsync($"Settings{offset:0}");
+                    await Harness.SettleAsync(120);
+                    await ExamineAsync($"{name}{offset:0}");
                 }
+
+                scroller.Offset = default;
             }
         }
 

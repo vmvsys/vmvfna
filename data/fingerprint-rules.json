@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "categories": [
+    { "id": "camera", "en": "IP camera", "ru": "IP-камера" },
+    { "id": "recorder", "en": "NVR / DVR", "ru": "Видеорегистратор" },
+    { "id": "switch", "en": "Network switch", "ru": "Коммутатор" },
+    { "id": "router", "en": "Router / firewall", "ru": "Маршрутизатор / МСЭ" },
+    { "id": "accesspoint", "en": "Wireless access point", "ru": "Точка доступа Wi-Fi" },
+    { "id": "server", "en": "Server", "ru": "Сервер" },
+    { "id": "workstation", "en": "Workstation", "ru": "Рабочая станция" },
+    { "id": "printer", "en": "Printer", "ru": "Принтер" },
+    { "id": "accesscontrol", "en": "Access control controller", "ru": "Контроллер СКУД" },
+    { "id": "intercom", "en": "Intercom", "ru": "Домофон / переговорное устройство" }
+  ],
+  "rules": [
+    { "id": "onvif-nvt", "category": "camera", "weight": 0.75, "onvifType": ["NetworkVideoTransmitter"], "en": "Announces itself as an ONVIF video transmitter", "ru": "Объявляет себя видеопередатчиком ONVIF" },
+    { "id": "onvif-video-encoder", "category": "camera", "weight": 0.5, "onvifScope": ["/type/video_encoder", "/type/ptz", "/Profile/Streaming"], "en": "ONVIF scopes describe a video encoder", "ru": "Области ONVIF описывают видеокодер" },
+    { "id": "onvif-recorder", "category": "recorder", "weight": 0.85, "onvifScope": ["/type/NetworkVideoRecorder", "/type/video_recorder", "/Profile/G", "/type/NetworkVideoStorage"], "en": "ONVIF scopes describe a video recorder", "ru": "Области ONVIF описывают видеорегистратор" },
+    { "id": "onvif-recorder-type", "category": "recorder", "weight": 0.85, "onvifType": ["NetworkVideoStorage", "NetworkVideoRecorder"], "en": "Announces itself as ONVIF video storage", "ru": "Объявляет себя хранилищем видео ONVIF" },
+    { "id": "onvif-recorder-name", "category": "recorder", "weight": 0.6, "onvifText": ["NVR", "DVR", "XVR"], "wholeWord": true, "en": "ONVIF name or model mentions a recorder", "ru": "Имя или модель ONVIF указывает на регистратор" },
+    { "id": "http-recorder", "category": "recorder", "weight": 0.5, "httpText": ["NVR", "DVR", "Network Video Recorder"], "wholeWord": true, "en": "Web page mentions a video recorder", "ru": "Веб-страница указывает на видеорегистратор" },
+    { "id": "port-dvr", "category": "recorder", "weight": 0.2, "ports": [37777, 34567], "en": "A port used by DVR/NVR software is open", "ru": "Открыт порт, используемый ПО регистраторов" },
+    { "id": "port-camera-sdk", "category": "camera", "weight": 0.2, "ports": [37777, 34567], "en": "A port used by camera or recorder software is open", "ru": "Открыт порт, используемый ПО камер и регистраторов" },
+
+    { "id": "rtsp", "category": "camera", "weight": 0.4, "rtsp": true, "en": "Answers RTSP", "ru": "Отвечает по RTSP" },
+    { "id": "rtsp-recorder", "category": "recorder", "weight": 0.15, "rtsp": true, "en": "Answers RTSP", "ru": "Отвечает по RTSP" },
+    { "id": "port-rtsp", "category": "camera", "weight": 0.25, "ports": [554, 8554], "en": "The RTSP port is open", "ru": "Открыт порт RTSP" },
+    { "id": "vendor-camera", "category": "camera", "weight": 0.4, "vendor": ["Hikvision", "Dahua", "Axis Communications", "Uniview", "Hanwha", "Vivotek", "Tiandy", "Reolink", "Amcrest", "Bosch Security", "Mobotix", "GeoVision", "Milesight", "Sunell", "Xiongmai"], "en": "The network interface belongs to a camera maker", "ru": "Сетевой интерфейс принадлежит производителю камер" },
+    { "id": "vendor-camera-recorder", "category": "recorder", "weight": 0.15, "vendor": ["Hikvision", "Dahua", "Uniview", "Tiandy", "Xiongmai"], "en": "The maker also produces recorders", "ru": "Производитель выпускает и регистраторы" },
+    { "id": "http-camera", "category": "camera", "weight": 0.4, "httpText": ["IP Camera", "IPCamera", "Network Camera", "Web Camera"], "en": "Web page mentions a camera", "ru": "Веб-страница указывает на камеру" },
+
+    { "id": "vendor-network", "category": "switch", "weight": 0.2, "vendor": ["Cisco", "Juniper", "Hewlett Packard Enterprise", "Arista", "Extreme Networks", "Netgear", "Zyxel", "D-Link", "TP-Link", "TP-LINK", "Moxa", "Eltex", "Qtech", "MikroTik", "Routerboard", "Ubiquiti", "Huawei", "Allied Telesis", "Westermo", "Hirschmann", "Phoenix Contact", "Planet Technology"], "en": "The maker produces network equipment", "ru": "Производитель выпускает сетевое оборудование" },
+    { "id": "vendor-network-router", "category": "router", "weight": 0.2, "vendor": ["Cisco", "Juniper", "Netgear", "Zyxel", "D-Link", "TP-Link", "TP-LINK", "Eltex", "MikroTik", "Routerboard", "Keenetic", "AVM", "Fortinet", "Sagemcom", "Arcadyan", "ASUSTek"], "en": "The maker produces routers", "ru": "Производитель выпускает маршрутизаторы" },
+    { "id": "vendor-wireless", "category": "accesspoint", "weight": 0.25, "vendor": ["Ubiquiti", "Ruckus", "Aruba", "Cambium", "Mist Systems", "EnGenius", "Aerohive"], "en": "The maker produces wireless equipment", "ru": "Производитель выпускает беспроводное оборудование" },
+    { "id": "http-switch", "category": "switch", "weight": 0.6, "httpText": ["Switch", "ProCurve", "Catalyst"], "wholeWord": true, "en": "Web page mentions a switch", "ru": "Веб-страница указывает на коммутатор" },
+    { "id": "banner-switch", "category": "switch", "weight": 0.3, "banner": ["Cisco-", "ROSSSH", "User Access Verification"], "en": "A service greets like network equipment", "ru": "Приветствие службы характерно для сетевого оборудования" },
+    { "id": "http-router", "category": "router", "weight": 0.6, "httpText": ["Router", "RouterOS", "Gateway", "Firewall", "Keenetic", "OpenWrt", "pfSense", "FortiGate"], "wholeWord": true, "en": "Web page mentions a router or firewall", "ru": "Веб-страница указывает на маршрутизатор или МСЭ" },
+    { "id": "is-gateway", "category": "router", "weight": 0.7, "isGateway": true, "en": "Is the default gateway of the interface", "ru": "Является основным шлюзом интерфейса" },
+    { "id": "http-ap", "category": "accesspoint", "weight": 0.6, "httpText": ["Access Point", "AirOS", "UniFi", "Wireless Controller"], "wholeWord": true, "en": "Web page mentions an access point", "ru": "Веб-страница указывает на точку доступа" },
+
+    { "id": "ports-printing", "category": "printer", "weight": 0.65, "ports": [9100, 515, 631], "en": "A printing port is open", "ru": "Открыт порт печати" },
+    { "id": "vendor-printer", "category": "printer", "weight": 0.35, "vendor": ["Kyocera", "Brother Industries", "Canon", "Epson", "Seiko Epson", "Xerox", "Lexmark", "Ricoh", "Pantum", "Zebra Technologies"], "en": "The maker produces printers", "ru": "Производитель выпускает принтеры" },
+    { "id": "http-printer", "category": "printer", "weight": 0.55, "httpText": ["Printer", "LaserJet", "OfficeJet", "ECOSYS", "Embedded Web Server"], "wholeWord": true, "en": "Web page mentions a printer", "ru": "Веб-страница указывает на принтер" },
+
+    { "id": "ports-windows", "category": "workstation", "weight": 0.35, "ports": [445, 139, 135], "en": "Windows file sharing ports are open", "ru": "Открыты порты общего доступа Windows" },
+    { "id": "port-rdp", "category": "workstation", "weight": 0.25, "ports": [3389], "en": "Remote Desktop is open", "ru": "Открыт удалённый рабочий стол" },
+    { "id": "name-workstation", "category": "workstation", "weight": 0.35, "hostName": ["DESKTOP-", "LAPTOP-", "-PC", "-NB", "MacBook"], "en": "The host name looks like a personal computer", "ru": "Имя узла похоже на персональный компьютер" },
+    { "id": "name-server", "category": "server", "weight": 0.4, "hostName": ["SRV", "SERVER", "-DC"], "en": "The host name looks like a server", "ru": "Имя узла похоже на сервер" },
+    { "id": "banner-server", "category": "server", "weight": 0.3, "banner": ["Ubuntu", "Debian", "CentOS", "Microsoft-IIS", "Apache/", "nginx"], "en": "A service identifies a server operating system or web server", "ru": "Служба указывает на серверную ОС или веб-сервер" },
+    { "id": "ports-server", "category": "server", "weight": 0.35, "ports": [25, 110, 143, 3306, 5432, 1433, 389, 636, 88], "en": "A typical server service is open", "ru": "Открыта типичная серверная служба" },
+
+    { "id": "port-acs", "category": "accesscontrol", "weight": 0.55, "ports": [4370], "en": "The port of access control terminals is open", "ru": "Открыт порт терминалов СКУД" },
+    { "id": "vendor-acs", "category": "accesscontrol", "weight": 0.5, "vendor": ["ZKTeco", "Suprema", "HID Global", "Perco", "Sigur", "Iron Logic"], "en": "The maker produces access control equipment", "ru": "Производитель выпускает оборудование СКУД" },
+    { "id": "http-acs", "category": "accesscontrol", "weight": 0.5, "httpText": ["Access Control", "СКУД"], "en": "Web page mentions access control", "ru": "Веб-страница указывает на СКУД" },
+    { "id": "port-sip", "category": "intercom", "weight": 0.2, "ports": [5060], "en": "The SIP port is open", "ru": "Открыт порт SIP" },
+    { "id": "vendor-intercom", "category": "intercom", "weight": 0.6, "vendor": ["2N Telekomunikace", "DoorBird", "Bas-IP", "Akuvox", "Fanvil", "Commax"], "en": "The maker produces intercoms", "ru": "Производитель выпускает домофоны" },
+    { "id": "text-intercom", "category": "intercom", "weight": 0.6, "httpText": ["Intercom", "Door Station", "Doorphone", "VTO"], "wholeWord": true, "en": "Web page mentions an intercom", "ru": "Веб-страница указывает на домофон" },
+    { "id": "onvif-intercom", "category": "intercom", "weight": 0.8, "onvifText": ["Intercom", "VTO", "Door Station"], "wholeWord": true, "en": "ONVIF name or model mentions an intercom", "ru": "Имя или модель ONVIF указывает на домофон" }
+  ]
+}

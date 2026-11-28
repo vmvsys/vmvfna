@@ -31,11 +31,13 @@
               <ListBox Classes="stretch" Height="230" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="cfg:SubnetProfile">
-                    <Grid ColumnDefinitions="118,108,*">
-                      <TextBlock Text="{Binding Subnet}" FontWeight="SemiBold" />
-                      <TextBlock Grid.Column="1" Text="{Binding PreferredAddress}" />
-                      <TextBlock Grid.Column="2" Classes="label" Text="{Binding Description, Converter={x:Static l:Translate.Instance}}" TextWrapping="Wrap" />
-                    </Grid>
+                    <StackPanel>
+                      <WrapPanel>
+                        <TextBlock Text="{Binding Subnet}" FontWeight="SemiBold" Margin="0,0,16,0" />
+                        <TextBlock Text="{Binding PreferredAddress}" />
+                      </WrapPanel>
+                      <TextBlock Classes="label" Text="{Binding Description, Converter={x:Static l:Translate.Instance}}" TextWrapping="Wrap" />
+                    </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
@@ -66,10 +68,10 @@
               <ListBox Classes="stretch" Height="190" ItemsSource="{Binding PortProfiles}" SelectedItem="{Binding SelectedPortProfile}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="scan:PortProfile">
-                    <Grid ColumnDefinitions="2*,12,3*">
+                    <StackPanel>
                       <TextBlock Text="{Binding Name, Converter={x:Static l:Translate.Instance}}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                      <TextBlock Grid.Column="2" Classes="label" Text="{Binding Ports}" TextWrapping="Wrap" />
-                    </Grid>
+                      <TextBlock Classes="label" Text="{Binding Ports}" TextWrapping="Wrap" />
+                    </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>

@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core.Fingerprinting;
 using FieldNetworkAssistant.Core.Inventory;
+using FieldNetworkAssistant.Reports;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
@@ -45,6 +47,37 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
     public Task CopyAsync(string text) => ui.SetClipboardAsync(text);
 
     public void Monitor(Ipv4Address address, string name) => main.AddToMonitor(address, name);
+
+    public void TestRtsp(Ipv4Address address, RtspFacts? known) => main.OpenRtsp(address, known);
+
+    /// <summary>Gentle identification on request: well-known ports, the start web page and RTSP OPTIONS.</summary>
+    public async Task<string> IdentifyAsync(Ipv4Address address, CancellationToken cancellationToken = default)
+    {
+        var snapshot = services.Platform.Environment.Capture();
+        var choice = SourceChoice.For(snapshot, SelectedAdapterId, address);
+        if (choice.Problem != SourceProblem.None)
+        {
+            return choice.Message;
+        }
+
+        var known = services.Inventory.Find(address, null);
+        var result = await Task.Run(
+            () => services.Identifier.IdentifyAsync(address, choice.Source, known?.OpenPorts, services.Settings.Current.Scanner.TcpTimeoutMs, cancellationToken),
+            cancellationToken);
+        if (known is null && result.OpenPorts.Count == 0)
+        {
+            return L.T("Nothing answered, so there is nothing to identify the device by.");
+        }
+
+        var mac = services.Platform.Arp.GetNeighbor(snapshot.FindAdapter(SelectedAdapterId)?.Index ?? 0, address)?.Mac;
+        services.Inventory.Enrich(address, known?.Mac, record =>
+        {
+            var found = DeviceIdentifier.Apply(record, result);
+            var station = found.Mac ?? (mac is { IsZero: false } m ? m : null);
+            return found with { Mac = station, Vendor = found.Vendor ?? (station is { } s ? services.VendorName(s) : null) };
+        });
+        return services.Inventory.Save() ?? L.F("Identification finished: {0} open port(s) among those checked.", result.OpenPorts.Count);
+    }
 
     public async Task<string> PingAsync(Ipv4Address address, CancellationToken cancellationToken = default)
     {
@@ -201,10 +234,21 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
     [ObservableProperty]
     private bool _isWorking;
 
+    [ObservableProperty]
+    private string _guessText = string.Empty;
+
+    [ObservableProperty]
+    private string _guessReasons = string.Empty;
+
+    /// <summary>What diagnostic tools found out about the device. Read only.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<Field> _foundFacts = [];
+
     public DeviceDetailsViewModel(DeviceActions actions, Ipv4Address address, HostResult? host, DeviceRecord? record)
     {
         _actions = actions;
         Address = address;
+        ShowFacts(record);
         if (record is not null)
         {
             Load(record);
@@ -259,6 +303,7 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
         }
 
         (Description, Category, Notes, IsFavorite) = (description, category, notes, favorite);
+        ShowFacts(CurrentRecord());
         ActionResult = null;
         OnPropertyChanged(nameof(SelectedCategory));
         OnPropertyChanged(nameof(FavoriteText));
@@ -409,11 +454,113 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
             var record = _actions.Services.Inventory.Find(Address, host.Mac);
             _recordId ??= record?.Id;
             InterfaceText = record?.Interface ?? InterfaceText;
+            ShowFacts(record);
         }
 
         ActionResult = outcome.Error ?? L.T("Rescan finished.");
         IsWorking = false;
     }
+
+    private DeviceRecord? CurrentRecord() =>
+        _recordId is { } id ? _actions.Services.Inventory.Find(id) : _actions.Services.Inventory.Find(Address, null);
+
+    /// <summary>The automatically collected part; it never touches the fields the user is editing.</summary>
+    public void ShowFacts(DeviceRecord? record)
+    {
+        var engine = _actions.Services.Fingerprint;
+        var guess = record?.Fingerprint;
+        if (guess is null || guess.TypeId == FingerprintEngine.Unknown)
+        {
+            GuessText = L.T("Unknown device: there are not enough signs to name a type.");
+        }
+        else
+        {
+            GuessText = L.F("Probably: {0} (confidence {1} %)", engine.CategoryName(guess.TypeId), Math.Round(guess.Confidence * 100));
+            if (guess.CompetingTypeId is { } other)
+            {
+                GuessText += Environment.NewLine + L.F("Also possible: {0}", engine.CategoryName(other));
+            }
+        }
+
+        GuessReasons = guess is null || guess.Evidence.Count == 0
+            ? string.Empty
+            : string.Join(Environment.NewLine, guess.Evidence
+                    .Where(e => guess.TypeId == FingerprintEngine.Unknown || e.Category == guess.TypeId || e.Category == guess.CompetingTypeId)
+                    .Select(e => "• " + engine.Reason(e)))
+                + Environment.NewLine + L.F("Determined {0}", ReportBuilder.Time(guess.Determined));
+
+        var facts = new List<Field>();
+        void Add(string label, string? value)
+        {
+            if (!string.IsNullOrEmpty(value))
+            {
+                facts.Add(new(label, value));
+            }
+        }
+
+        if (record?.Onvif is { } onvif)
+        {
+            Add(L.T("ONVIF name"), onvif.Name);
+            Add(L.T("Manufacturer"), onvif.Manufacturer);
+            Add(L.T("Model"), onvif.Model ?? onvif.Hardware);
+            Add(L.T("Firmware"), onvif.FirmwareVersion);
+            Add(L.T("Serial number"), onvif.SerialNumber);
+            Add(L.T("Service address"), onvif.DeviceServiceUrl);
+        }
+
+        if (record?.Rtsp is { } rtsp)
+        {
+            var state = rtsp.DescribeSucceeded ? L.T("stream described")
+                : rtsp.AuthenticationRequired ? L.T("requires authentication")
+                : rtsp.EndpointDetected ? L.T("service detected") : L.T("not detected");
+            Add("RTSP", $"{rtsp.Url}{Environment.NewLine}{state}, {ReportBuilder.Time(rtsp.Checked)}");
+        }
+
+        foreach (var page in record?.Http ?? [])
+        {
+            Add($"{(page.Secure ? "HTTPS" : "HTTP")} {page.Port}", string.Join(Environment.NewLine, new[]
+            {
+                page.Title, page.Server, page.Realm, L.F("status {0}", page.StatusCode),
+            }.Where(t => !string.IsNullOrEmpty(t))));
+        }
+
+        if (record?.Availability is { } seen)
+        {
+            Add(L.T("Last check"), ReportBuilder.Time(seen.Observed));
+        }
+
+        FoundFacts = facts;
+    }
+
+    [RelayCommand]
+    private async Task IdentifyAsync()
+    {
+        IsWorking = true;
+        ActionResult = L.T("Identifying...");
+        try
+        {
+            ActionResult = await _actions.IdentifyAsync(Address);
+            var record = _actions.Services.Inventory.Find(Address, null);
+            _recordId ??= record?.Id;
+            ShowFacts(record);
+            if (record is { OpenPorts.Count: > 0 } && Ports.Count == 0)
+            {
+                Load(record);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
+        {
+            _actions.Services.Log.Error("Identification failed", ex, ("address", Address));
+            ActionResult = L.F("Identification failed: {0}", ex.Message);
+        }
+        finally
+        {
+            IsWorking = false;
+        }
+    }
+
+    [RelayCommand]
+    private void TestRtsp() => _actions.TestRtsp(Address, CurrentRecord()?.Rtsp);
 
     private void Load(DeviceRecord record)
     {

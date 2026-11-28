@@ -30,7 +30,13 @@ public static class WindowsPlatform
             new DnsHostNameResolver(),
             new StartupRegistration(),
             new WindowsWirelessInfoProvider(log),
-            WindowsLanguage.IsRussian);
+            WindowsLanguage.IsRussian)
+        {
+            DhcpInfo = new WindowsDhcpInfoProvider(log),
+            Routes = new WindowsRouteTable(),
+            TtlProbe = new WindowsPingService(),
+            Credentials = new WindowsCredentialStore(log),
+        };
         var services = new AppServices(dataDirectory, platform, log);
         log.Info("Application started", ("version", BuildInfo.Version), ("os", Environment.OSVersion), ("elevated", Elevation.IsElevated));
         return services;

@@ -5,6 +5,7 @@ using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Monitoring;
 using FieldNetworkAssistant.Core.Net;
+using FieldNetworkAssistant.Core.Sites;
 
 namespace FieldNetworkAssistant.App.ViewModels;
 
@@ -219,6 +220,29 @@ public sealed partial class MonitorViewModel : PageViewModel
         {
             Rows.FirstOrDefault(r => r.Key == stats.Target.Key)?.Update(stats);
         }
+    }
+
+    /// <summary>The monitored devices, in the form stored with a site.</summary>
+    public IReadOnlyList<MonitorEntry> Entries() => Rows
+        .Select(r => r.Stats.Target)
+        .Select(t => new MonitorEntry { Address = t.Address, Name = t.Name, Method = t.Method, Port = t.Port, AdapterId = t.AdapterId, InterfaceName = t.InterfaceName })
+        .ToList();
+
+    /// <summary>Replaces the list with the devices of a site. Monitoring is not started.</summary>
+    public void Load(IReadOnlyList<MonitorEntry> entries)
+    {
+        foreach (var row in Rows.ToList())
+        {
+            _services.Monitor.Remove(row.Key);
+        }
+
+        Rows.Clear();
+        foreach (var entry in entries)
+        {
+            Add(new MonitorTarget(entry.Address, entry.Name, entry.Method, entry.Port, entry.AdapterId, entry.InterfaceName));
+        }
+
+        Message = null;
     }
 
     /// <summary>A monitored device stays tied to the interface that was selected when it was added.</summary>

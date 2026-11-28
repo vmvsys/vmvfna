@@ -106,6 +106,18 @@ internal static class Native
 
         [FieldOffset(48)]
         public uint NextHop;
+
+        [FieldOffset(84)]
+        public uint Metric;
+
+        [FieldOffset(88)]
+        public int Protocol;
+
+        [FieldOffset(92)]
+        public byte Loopback;
+
+        [FieldOffset(100)]
+        public int Origin;
     }
 
     /// <summary>The parts of MIB_IF_ROW2 that are used.</summary>
@@ -158,6 +170,9 @@ internal static class Native
 
         [FieldOffset(56)]
         public uint DadTransmits;
+
+        [FieldOffset(148)]
+        public uint Metric;
     }
 
     /// <summary>Converts between host order and the in-memory network order used by IN_ADDR.</summary>
@@ -281,6 +296,26 @@ internal static class Native
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetNamedPipeServerProcessId(SafePipeHandle pipe, out uint processId);
+
+    /// <summary>IP_OPTION_INFORMATION.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct IpOptions
+    {
+        public byte Ttl;
+        public byte Tos;
+        public byte Flags;
+        public byte OptionsSize;
+        public IntPtr OptionsData;
+    }
+
+    [DllImport("iphlpapi.dll")]
+    public static extern int GetAdaptersInfo(IntPtr buffer, ref uint size);
+
+    [DllImport("iphlpapi.dll")]
+    public static extern int GetInterfaceInfo(IntPtr table, ref uint size);
+
+    [DllImport("iphlpapi.dll")]
+    public static extern int IpRenewAddress(IntPtr adapterInfo);
 
     /// <summary>Reads the rows of a MIB table (ULONG count followed by 8-byte aligned rows) and frees it.</summary>
     public static List<T> ReadTable<T>(int status, IntPtr table, string operation)

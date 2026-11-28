@@ -20,6 +20,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FieldNetworkAssistant.Core/FieldNetworkAssistant.Core.csproj" />
+    <ProjectReference Include="../FieldNetworkAssistant.Reports/FieldNetworkAssistant.Reports.csproj" />
     <ProjectReference Include="../FieldNetworkAssistant.Windows/FieldNetworkAssistant.Windows.csproj" />
   </ItemGroup>
 </Project>

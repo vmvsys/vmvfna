@@ -4,8 +4,8 @@
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
              x:Class="FieldNetworkAssistant.App.Views.DevicesView"
              x:DataType="vm:DevicesViewModel">
-  <Grid Margin="20,16" RowDefinitions="Auto,Auto,Auto,*,Auto" ColumnDefinitions="*,12,340">
-    <TextBlock Classes="title" Text="{l:T 'Devices'}" Margin="0,0,0,10" />
+  <Grid Margin="20,16" RowDefinitions="Auto,Auto,Auto,*,Auto" ColumnDefinitions="*,12,310">
+    <TextBlock Classes="title" Text="{l:T 'Device inventory'}" Margin="0,0,0,10" />
 
     <WrapPanel Grid.Row="1" Grid.ColumnSpan="3">
       <WrapPanel.Styles>
@@ -18,6 +18,8 @@
       <Button Content="{l:T 'Add favorite'}" Command="{Binding AddDeviceCommand}" />
       <Button Content="{l:T 'Delete'}" Command="{Binding DeleteCommand}" />
       <Button Content="{l:T 'Clear non-favorites'}" Command="{Binding ClearCommand}" />
+      <Button Content="{l:T 'Identify all'}" Command="{Binding IdentifyAllCommand}" />
+      <Button Content="{l:T 'Stop identification'}" Command="{Binding CancelIdentificationCommand}" IsVisible="{Binding IsIdentifying}" />
     </WrapPanel>
 
     <Border Grid.Row="2" Grid.ColumnSpan="3" Classes="banner" Classes.error="{Binding IsError}" Margin="0,0,0,8"
@@ -48,6 +50,7 @@
           <DataGridTextColumn Header="{l:T 'Host name'}" Binding="{Binding HostName}" SortMemberPath="HostName" Width="110" x:DataType="vm:DeviceRow" />
           <DataGridTextColumn Header="{l:T 'Category'}" Binding="{Binding Category}" SortMemberPath="Category" Width="115" x:DataType="vm:DeviceRow" />
           <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description}" SortMemberPath="Description" Width="160" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'Type guess'}" Binding="{Binding Guess}" SortMemberPath="Guess" Width="230" x:DataType="vm:DeviceRow" />
           <DataGridTextColumn Header="{l:T 'Open ports'}" Binding="{Binding OpenPorts}" SortMemberPath="OpenPorts" Width="150" x:DataType="vm:DeviceRow" />
           <DataGridTextColumn Header="{l:T 'Seen on'}" Binding="{Binding Interface}" SortMemberPath="Interface" Width="110" x:DataType="vm:DeviceRow" />
           <DataGridTextColumn Header="{l:T 'Last seen'}" Binding="{Binding LastSeen}" SortMemberPath="LastSeen" Width="130" x:DataType="vm:DeviceRow" />

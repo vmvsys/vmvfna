@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.RoutesView"
+             x:DataType="vm:RoutesViewModel">
+  <Grid Margin="20,16" RowDefinitions="Auto,Auto,Auto,*,Auto">
+    <TextBlock Classes="title" Text="{l:T 'Route table'}" Margin="0,0,0,10" />
+    <WrapPanel Grid.Row="1">
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Interface'}" />
+          <ComboBox Width="270" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Filter'}" />
+          <TextBox Width="190" Text="{Binding Filter}" PlaceholderText="10.0.0.0" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <CheckBox Content="{l:T 'Selected interface only'}" IsChecked="{Binding SelectedInterfaceOnly}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <CheckBox Content="{l:T 'Default routes only'}" IsChecked="{Binding DefaultOnly}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <Button Classes="accent" Content="{l:T 'Refresh'}" Command="{Binding RefreshCommand}" />
+        </StackPanel>
+    </WrapPanel>
+    <StackPanel Grid.Row="2" Spacing="6" Margin="0,0,0,8">
+      <Border Classes="banner" Classes.error="{Binding IsError}"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
+      <TextBlock Text="{Binding CountText}" TextWrapping="Wrap" />
+    </StackPanel>
+    <Border Grid.Row="3" Classes="card" Padding="0">
+      <DataGrid ItemsSource="{Binding Rows}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True"
+                CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+        <DataGrid.Styles>
+          <Style Selector="DataGridRow:nth-child(n)"><Setter Property="FontWeight" Value="Normal" /></Style>
+        </DataGrid.Styles>
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="{l:T 'Destination'}" Binding="{Binding Destination}" SortMemberPath="DestinationSort" Width="130" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'Prefix'}" Binding="{Binding Prefix}" SortMemberPath="Prefix" Width="104" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'Netmask'}" Binding="{Binding Netmask}" Width="130" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'Gateway'}" Binding="{Binding Gateway}" SortMemberPath="Gateway" Width="120" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'Interface'}" Binding="{Binding Interface}" SortMemberPath="Interface" Width="150" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'Interface IP'}" Binding="{Binding InterfaceAddress}" Width="130" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'Metric'}" Binding="{Binding Metric}" SortMemberPath="Metric" Width="96" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'Route + interface'}" Binding="{Binding MetricDetail}" Width="188" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'Type'}" Binding="{Binding Kind}" SortMemberPath="Kind" Width="215" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'State'}" Binding="{Binding State}" SortMemberPath="State" Width="160" x:DataType="vm:RouteRow" />
+          <DataGridTextColumn Header="{l:T 'Source'}" Binding="{Binding Origin}" SortMemberPath="Origin" Width="120" x:DataType="vm:RouteRow" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+    <TextBlock Grid.Row="4" Classes="label" Margin="0,6,0,0" TextWrapping="Wrap"
+               Text="{l:T 'Read only: the program does not add, change or delete routes. Metric is the sum of the route and interface metrics; the lower one wins among routes to the same network.'}" />
+  </Grid>
+</UserControl>

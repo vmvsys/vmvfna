@@ -14,9 +14,31 @@ internal sealed class RecordingUi : IUserInterface
 {
     public List<string> Opened { get; } = [];
 
-    public Task<bool> ConfirmAsync(string title, string message, string confirmText) => Task.FromResult(true);
+    public List<string> Confirmations { get; } = [];
 
-    public Task SetClipboardAsync(string text) => Task.CompletedTask;
+    public bool Answer { get; set; } = true;
+
+    public string? SavePath { get; set; }
+
+    public string? OpenPath { get; set; }
+
+    public string? Clipboard { get; private set; }
+
+    public Task<bool> ConfirmAsync(string title, string message, string confirmText)
+    {
+        Confirmations.Add(title);
+        return Task.FromResult(Answer);
+    }
+
+    public Task<string?> PickSaveFileAsync(string title, string suggestedName, string typeName, string extension) => Task.FromResult(SavePath);
+
+    public Task<string?> PickOpenFileAsync(string title, string typeName, string extension) => Task.FromResult(OpenPath);
+
+    public Task SetClipboardAsync(string text)
+    {
+        Clipboard = text;
+        return Task.CompletedTask;
+    }
 
     public Task<IReadOnlyList<string>> PickCsvFilesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
 

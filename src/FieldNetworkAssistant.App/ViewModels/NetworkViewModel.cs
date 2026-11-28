@@ -168,7 +168,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         SyncProfiles();
     }
 
-    public override string Title => L.T("Network");
+    public override string Title => L.T("Network interfaces");
 
     public override string Icon => "M3,3H21V15H3Z M5,5V13H19V5Z M11,15H13V18H20V20H4V18H11Z";
 
@@ -430,6 +430,18 @@ public sealed partial class NetworkViewModel : PageViewModel
     }
 
     partial void OnShowAllAdaptersChanged(bool value) => UpdateAdapterList(Snapshot);
+
+    /// <summary>Selects the interface the activated site prefers, if it is present. Nothing is configured.</summary>
+    public void SelectPreferredAdapter()
+    {
+        var preferred = _services.Settings.Current.SelectedAdapterId;
+        if (Adapters.FirstOrDefault(a => string.Equals(a.Id, preferred, StringComparison.OrdinalIgnoreCase)) is { } choice)
+        {
+            SelectedAdapter = choice;
+        }
+
+        Message = null;
+    }
 
     private void SyncProfiles()
     {

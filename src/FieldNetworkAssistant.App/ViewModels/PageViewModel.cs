@@ -23,6 +23,11 @@ public abstract partial class PageViewModel : ObservableObject
         OnPropertyChanged(nameof(Title));
     }
 
+    /// <summary>Called when the page becomes the visible one.</summary>
+    public virtual void Activate()
+    {
+    }
+
     protected void Info(string? message)
     {
         IsError = false;

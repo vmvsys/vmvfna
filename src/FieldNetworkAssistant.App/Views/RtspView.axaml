@@ -1,0 +1,100 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.RtspView"
+             x:DataType="vm:RtspViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="20,16" Spacing="10">
+      <TextBlock Classes="title" Text="{l:T 'RTSP tester'}" />
+      <WrapPanel>
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Interface'}" />
+          <ComboBox Width="270" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'IP address or host name'}" />
+          <TextBox Width="220" Text="{Binding Host}" PlaceholderText="192.168.1.64" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'RTSP port'}" />
+          <NumericUpDown Value="{Binding Port}" Minimum="1" Maximum="65535" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Transport'}" />
+          <ComboBox Width="250" ItemsSource="{Binding TransportChoices}" SelectedItem="{Binding SelectedTransport}" />
+        </StackPanel>
+      </WrapPanel>
+      <StackPanel Spacing="3">
+        <TextBlock Classes="label" Text="{l:T 'RTSP address (this is what is tested)'}" />
+        <TextBox Text="{Binding Url}" PlaceholderText="rtsp://192.168.1.64:554/Streaming/Channels/101" />
+      </StackPanel>
+      <WrapPanel>
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'User name (optional)'}" />
+          <TextBox Width="180" Text="{Binding Credentials.UserName}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Password (optional)'}" />
+          <TextBox Width="180" Text="{Binding Credentials.Password}" PasswordChar="●" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <CheckBox Content="{l:T 'Remember in Windows'}" IsChecked="{Binding Credentials.Remember}" IsVisible="{Binding Credentials.CanRemember}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <CheckBox Content="{l:T 'Allow Basic authentication'}" IsChecked="{Binding AllowBasic}"
+                    ToolTip.Tip="{l:T 'Basic authentication sends the password in a readable form.'}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="accent" Content="{l:T 'Test'}" Command="{Binding StartCommand}" MinWidth="90" HorizontalContentAlignment="Center" />
+            <Button Content="{l:T 'Cancel'}" Command="{Binding CancelCommand}" />
+            <Button Content="{l:T 'Save to device list'}" Command="{Binding AddToInventoryCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </WrapPanel>
+      <Border Classes="banner" Classes.error="{Binding IsError}"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
+      <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <Border Classes="card">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="heading" Text="{l:T 'Steps'}" />
+          <ItemsControl ItemsSource="{Binding Steps}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RtspStepRow">
+                <Grid ColumnDefinitions="170,150,*" Margin="0,2">
+                  <TextBlock Text="{Binding Stage}" TextWrapping="Wrap" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="1" Text="{Binding Result}" Classes.good="{Binding IsGood}" Classes.bad="{Binding IsBad}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,0" />
+                  <SelectableTextBlock Grid.Column="2" Text="{Binding Explanation}" TextWrapping="Wrap" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="heading" Text="{l:T 'Findings'}" />
+          <ItemsControl ItemsSource="{Binding Facts}" />
+          <TextBlock Classes="label" Text="{l:T 'Session description (SDP)'}" IsVisible="{Binding Sdp, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBox Text="{Binding Sdp}" IsReadOnly="True" AcceptsReturn="True" MaxHeight="240" FontFamily="Consolas, Menlo, monospace"
+                   IsVisible="{Binding Sdp, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+      <TextBlock Classes="label" TextWrapping="Wrap"
+                 Text="{l:T 'The test connects, asks OPTIONS and DESCRIBE, and may negotiate a transport with SETUP, ending the session at once. No video is requested, played or saved, and passwords are never written to the log.'}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

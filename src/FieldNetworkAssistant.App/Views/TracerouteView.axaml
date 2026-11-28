@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.TracerouteView"
+             x:DataType="vm:TracerouteViewModel">
+  <Grid Margin="20,16" RowDefinitions="Auto,Auto,Auto,*,Auto">
+    <TextBlock Classes="title" Text="{l:T 'Traceroute'}" Margin="0,0,0,10" />
+    <WrapPanel Grid.Row="1">
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Interface'}" />
+          <ComboBox Width="270" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Destination (address or name)'}" />
+          <TextBox Width="220" Text="{Binding Target}" PlaceholderText="192.168.1.1" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Hop limit'}" />
+          <NumericUpDown Value="{Binding MaxHops}" Minimum="1" Maximum="64" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Timeout, ms'}" />
+          <NumericUpDown Value="{Binding TimeoutMs}" Minimum="100" Maximum="10000" Increment="100" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Probes per hop'}" />
+          <NumericUpDown Value="{Binding Probes}" Minimum="1" Maximum="5" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <CheckBox Content="{l:T 'Resolve host names'}" IsChecked="{Binding ResolveNames}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="accent" Content="{l:T 'Start'}" Command="{Binding StartCommand}" />
+            <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+          </StackPanel>
+        </StackPanel>
+    </WrapPanel>
+    <StackPanel Grid.Row="2" Spacing="6" Margin="0,0,0,8">
+      <Border Classes="banner" Classes.error="{Binding IsError}"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
+      <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+    </StackPanel>
+    <Border Grid.Row="3" Classes="card" Padding="0">
+      <DataGrid ItemsSource="{Binding Hops}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True"
+                SelectionMode="Single" GridLinesVisibility="Horizontal">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="{l:T 'Hop'}" Binding="{Binding Number}" Width="104" x:DataType="vm:HopRow" />
+          <DataGridTextColumn Header="{l:T 'Address'}" Binding="{Binding Address}" Width="170" x:DataType="vm:HopRow" />
+          <DataGridTextColumn Header="{l:T 'Host name'}" Binding="{Binding HostName}" Width="240" x:DataType="vm:HopRow" />
+          <DataGridTextColumn Header="{l:T 'Times, ms'}" Binding="{Binding Times}" Width="130" x:DataType="vm:HopRow" />
+          <DataGridTextColumn Header="{l:T 'Lost'}" Binding="{Binding Loss}" Width="90" x:DataType="vm:HopRow" />
+          <DataGridTextColumn Header="{l:T 'Result'}" Binding="{Binding Status}" Width="265" x:DataType="vm:HopRow" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+    <TextBlock Grid.Row="4" Classes="label" Margin="0,6,0,0" TextWrapping="Wrap"
+               Text="{l:T '* means no answer. Routers often do not answer or filter ICMP, so silence at one hop does not mean the path ends there. Names are looked up through the system DNS.'}" />
+  </Grid>
+</UserControl>

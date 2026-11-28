@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Logging;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -31,6 +32,11 @@ public sealed class DeviceRow(DeviceRecord record) : ObservableObject
     public string Category => Record.Category == DeviceCategory.Unknown ? string.Empty : Translate.Category(Record.Category);
 
     public string Description => Record.Description;
+
+    /// <summary>Set by the page: the automatic type guess as text.</summary>
+    public Func<DeviceRecord, string>? Guesser { get; init; }
+
+    public string Guess => Guesser?.Invoke(Record) ?? string.Empty;
 
     public void Relocalize() => OnPropertyChanged(string.Empty);
 
@@ -72,6 +78,13 @@ public sealed partial class DevicesViewModel : PageViewModel
     [ObservableProperty]
     private string _newAddress = string.Empty;
 
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(IdentifyAllCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelIdentificationCommand))]
+    private bool _isIdentifying;
+
+    private CancellationTokenSource? _identification;
+
     public DevicesViewModel(AppServices services, IUserInterface ui, DeviceActions actions)
     {
         _services = services;
@@ -83,7 +96,7 @@ public sealed partial class DevicesViewModel : PageViewModel
         Reload();
     }
 
-    public override string Title => L.T("Devices");
+    public override string Title => L.T("Device inventory");
 
     public override string Icon => "M4,5H20V9H4Z M4,11H20V15H4Z M4,17H20V21H4Z";
 
@@ -105,6 +118,80 @@ public sealed partial class DevicesViewModel : PageViewModel
 
         Reload();
         Details?.Relocalize();
+    }
+
+    private string Guess(DeviceRecord record) => record.Fingerprint is { TypeId: not Core.Fingerprinting.FingerprintEngine.Unknown } guess
+        ? $"{_services.Fingerprint.CategoryName(guess.TypeId)} ({Math.Round(guess.Confidence * 100)} %)"
+        : string.Empty;
+
+    private bool CanIdentify => !IsIdentifying;
+
+    /// <summary>Identifies every device in the list, a few at a time, through the selected interface.</summary>
+    [RelayCommand(CanExecute = nameof(CanIdentify))]
+    private async Task IdentifyAllAsync()
+    {
+        var targets = Rows.Select(r => r.Record.IpAddress).Distinct().ToList();
+        if (targets.Count == 0
+            || !await _ui.ConfirmAsync(
+                L.T("Identify devices"),
+                L.F("Connect to a few well-known ports of {0} device(s), read their start web pages and ask for RTSP options? No passwords are used.", targets.Count),
+                L.T("Identify")))
+        {
+            return;
+        }
+
+        IsIdentifying = true;
+        using var stop = new CancellationTokenSource();
+        _identification = stop;
+        var done = 0;
+        Info(L.F("Identifying: {0} of {1}", 0, targets.Count));
+        try
+        {
+            using var slots = new SemaphoreSlim(4);
+            await Task.WhenAll(targets.Select(async address =>
+            {
+                await slots.WaitAsync(stop.Token);
+                try
+                {
+                    await _actions.IdentifyAsync(address, stop.Token);
+                    Info(L.F("Identifying: {0} of {1}", ++done, targets.Count));
+                }
+                finally
+                {
+                    slots.Release();
+                }
+            }));
+            Info(L.F("Identification finished for {0} device(s).", done));
+        }
+        catch (OperationCanceledException)
+        {
+            Info(L.F("Identification stopped after {0} device(s).", done));
+        }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
+        {
+            _services.Log.Error("Identification failed", ex);
+            Fail(L.F("Identification failed: {0}", ex.Message));
+        }
+        finally
+        {
+            _identification = null;
+            IsIdentifying = false;
+            Details?.ShowFacts(Details.RecordId is { } id ? _services.Inventory.Find(id) : null);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsIdentifying))]
+    public void CancelIdentification() => _identification?.Cancel();
+
+    public void SiteChanged()
+    {
+        CancelIdentification();
+        Details = null;
+        SelectedRow = null;
+        Rows.Clear();
+        Search = string.Empty;
+        Message = null;
+        Reload();
     }
 
     private static List<Choice<DeviceCategory?>> CategoryChoices() =>
@@ -187,7 +274,7 @@ public sealed partial class DevicesViewModel : PageViewModel
         {
             if (!existing.TryGetValue(record.Id, out var row))
             {
-                Rows.Add(new DeviceRow(record));
+                Rows.Add(new DeviceRow(record) { Guesser = Guess });
             }
             else if (row.Record != record)
             {

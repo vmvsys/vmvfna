@@ -25,11 +25,12 @@ public sealed partial class MainWindow : Window, IUserInterface
     /// <summary>For the XAML previewer only.</summary>
     public MainWindow() => AvaloniaXamlLoader.Load(this);
 
-    public MainWindow(AppServices services)
+    /// <param name="ui">Replaces the window as the provider of dialogs; used by tests.</param>
+    public MainWindow(AppServices services, IUserInterface? ui = null)
         : this()
     {
         _services = services;
-        ViewModel = new MainViewModel(services, this);
+        ViewModel = new MainViewModel(services, ui ?? this);
         DataContext = ViewModel;
         L.Changed += OnLanguageChanged;
         Closed += (_, _) => L.Changed -= OnLanguageChanged;
@@ -69,6 +70,30 @@ public sealed partial class MainWindow : Window, IUserInterface
             FileTypeFilter = [new FilePickerFileType(L.T("IEEE registry (CSV)")) { Patterns = ["*.csv"] }],
         });
         return files.Select(f => f.TryGetLocalPath()).Where(p => p is not null).Select(p => p!).ToList();
+    }
+
+    public async Task<string?> PickSaveFileAsync(string title, string suggestedName, string typeName, string extension)
+    {
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedName,
+            DefaultExtension = extension,
+            ShowOverwritePrompt = true,
+            FileTypeChoices = [new FilePickerFileType(typeName) { Patterns = [$"*.{extension}"] }],
+        });
+        return file?.TryGetLocalPath();
+    }
+
+    public async Task<string?> PickOpenFileAsync(string title, string typeName, string extension)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType(typeName) { Patterns = [$"*.{extension}"] }],
+        });
+        return files.Count == 0 ? null : files[0].TryGetLocalPath();
     }
 
     public string? Open(string target)

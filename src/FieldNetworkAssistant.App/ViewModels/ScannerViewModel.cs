@@ -8,6 +8,8 @@ using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Scanning;
+using FieldNetworkAssistant.Core.Inventory;
+using FieldNetworkAssistant.Core.Sites;
 
 namespace FieldNetworkAssistant.App.ViewModels;
 
@@ -210,7 +212,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         LoadProfiles();
     }
 
-    public override string Title => L.T("Scanner");
+    public override string Title => L.T("Network scanner");
 
     public override string Icon => "M3,3H9V9H3Z M11,3H17V9H11Z M3,11H9V17H3Z M14,11A4,4 0 1 0 14.01,11Z M16.5,17.5L21,22L22,21L17.5,16.5Z";
 
@@ -405,6 +407,7 @@ public sealed partial class ScannerViewModel : PageViewModel
                 cancel.Token);
             Flush();
             Progress = 100;
+            SaveSnapshot(scan, scanned.Name);
             SetProgress(() => L.F("Finished in {0:0.0} s on '{1}' from {2}: {3} device(s) detected out of {4} addresses.", summary.Duration.TotalSeconds, scanned.Name, scan.Source, summary.Present, summary.Total));
             _notesContext = context;
             ShowNotes();
@@ -441,6 +444,57 @@ public sealed partial class ScannerViewModel : PageViewModel
 
     [RelayCommand(CanExecute = nameof(IsScanning))]
     private void Cancel() => _scan?.Cancel();
+
+    /// <summary>A completed scan is kept with the active site, to compare it with later ones.</summary>
+    private void SaveSnapshot(ScanRequest request, string interfaceName)
+    {
+        var snapshot = ScanSnapshot.Create(
+            request,
+            interfaceName,
+            _results.Values,
+            host => host.IsPresent && !host.IsLocal ? _services.Fingerprint.Evaluate(Observed(host), _services.Gateways()) : null);
+        if (_services.Sites.Scans(_services.Sites.Active.Id).Save(snapshot) is { } error)
+        {
+            Fail(error);
+        }
+    }
+
+    /// <summary>The device as the scan saw it, with the facts other tools have collected about it.</summary>
+    private DeviceRecord Observed(HostResult host)
+    {
+        var known = _services.Inventory.Find(host.Address, host.Mac) ?? new DeviceRecord { IpAddress = host.Address };
+        return known with
+        {
+            Vendor = host.Vendor ?? known.Vendor,
+            HostName = host.HostName ?? known.HostName,
+            OpenPorts = host.PortsScanned ? host.OpenPorts.Select(p => p.Port).ToList() : known.OpenPorts,
+            Banners = host.PortsScanned ? host.OpenPorts.Where(p => p.Banner is not null).Select(p => $"{p.Port}: {p.Banner}").ToList() : known.Banners,
+        };
+    }
+
+    /// <summary>Results shown belong to the previous site.</summary>
+    public void SiteChanged()
+    {
+        _scan?.Cancel();
+        _updates.Clear();
+        _results.Clear();
+        _scanned = null;
+        _notesContext = null;
+        Details = null;
+        Tiles.Clear();
+        Blocks = [];
+        HasBlocks = false;
+        Progress = 0;
+        SubnetText = string.Empty;
+        CustomPorts = string.Empty;
+        Fail(null);
+        CanAddSubnet = false;
+        SelectedMode = Modes.First(m => m.Value == _services.Settings.Current.Scanner.Mode);
+        SelectedPortProfile = null;
+        LoadProfiles();
+        UpdateCounts();
+        SetProgress(() => L.T("Choose a subnet and press Scan."));
+    }
 
     [RelayCommand]
     private async Task AddSubnetAsync()

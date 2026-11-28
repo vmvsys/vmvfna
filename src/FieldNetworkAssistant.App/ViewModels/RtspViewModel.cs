@@ -1,0 +1,430 @@
+using FieldNetworkAssistant.Core.Logging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core.Diagnostics;
+using FieldNetworkAssistant.Core.Inventory;
+using FieldNetworkAssistant.Core.Localization;
+using FieldNetworkAssistant.Core.Net;
+using FieldNetworkAssistant.Core.Rtsp;
+
+namespace FieldNetworkAssistant.App.ViewModels;
+
+public sealed class RtspStepRow(RtspStep step) : ObservableObject
+{
+    public RtspStep Step => step;
+
+    public string Stage => step.Stage switch
+    {
+        RtspStage.Tcp => L.T("TCP connection"),
+        RtspStage.Options => "OPTIONS",
+        RtspStage.Describe => "DESCRIBE",
+        RtspStage.Description => L.T("Stream description"),
+        RtspStage.SetupTcp => L.T("Transport over TCP"),
+        _ => L.T("Transport over UDP"),
+    };
+
+    public string Result => step.Outcome switch
+    {
+        RtspOutcome.Ok => L.T("OK"),
+        RtspOutcome.Failed => L.T("Failed"),
+        RtspOutcome.AuthenticationRequired => L.T("Sign-in required"),
+        _ => L.T("Skipped"),
+    };
+
+    public bool IsGood => step.Outcome == RtspOutcome.Ok;
+
+    public bool IsBad => step.Outcome is RtspOutcome.Failed or RtspOutcome.AuthenticationRequired;
+
+    public string Explanation
+    {
+        get
+        {
+            var reason = step.Reason switch
+            {
+                RtspReason.None => string.Empty,
+                RtspReason.ConnectionRefused => L.T("The device refused the connection: nothing listens on this port."),
+                RtspReason.ConnectionTimedOut => L.T("No answer: the address is unreachable or a firewall drops the packets."),
+                RtspReason.NetworkUnreachable => L.T("The network is unreachable from the selected interface."),
+                RtspReason.ConnectionError => L.T("The connection failed."),
+                RtspReason.NoAnswer => L.T("The service accepted the connection but did not answer in time."),
+                RtspReason.NotRtsp => L.T("The port is open, but the answer is not valid RTSP."),
+                RtspReason.StatusCode => L.F("The device answered {0}.", step.StatusCode),
+                RtspReason.CredentialsNeeded => L.T("A user name and password are needed."),
+                RtspReason.CredentialsRejected => L.T("The user name and password were not accepted. They were tried once."),
+                RtspReason.BasicNotAllowed => L.T("The device accepts only Basic authentication, which sends the password readably. Allow it below if that is acceptable."),
+                RtspReason.UnsupportedAuthentication => L.T("The device asks for an authentication method that is not supported."),
+                RtspReason.Redirected => L.T("The device redirects to another address; it was not followed."),
+                RtspReason.NoDescription => L.T("The answer contains no stream description."),
+                RtspReason.PreviousStageFailed => L.T("An earlier step did not succeed."),
+                RtspReason.NotRequested => L.T("Not requested."),
+                RtspReason.ForeignControlAddress => L.T("The description points to another host; it was not contacted."),
+                _ => L.T("The device does not offer this transport."),
+            };
+            var detail = step.Detail.Length > 0 && step.Reason != RtspReason.NotRtsp ? step.Detail : string.Empty;
+            var time = step.ElapsedMs > 0 ? L.F("{0} ms", step.ElapsedMs) : string.Empty;
+            return string.Join("  ", new[] { reason, detail, time }.Where(t => t.Length > 0));
+        }
+    }
+
+    public void Relocalize() => OnPropertyChanged(string.Empty);
+}
+
+/// <summary>Checks an RTSP service step by step. Nothing is played or recorded.</summary>
+public sealed partial class RtspViewModel : PageViewModel
+{
+    private readonly AppServices _services;
+    private readonly NetworkViewModel _network;
+    private CancellationTokenSource? _stop;
+    private Func<string>? _summaryText;
+    private bool _composing;
+
+    [ObservableProperty]
+    private string _host = string.Empty;
+
+    [ObservableProperty]
+    private decimal? _port = RtspUrl.DefaultPort;
+
+    [ObservableProperty]
+    private string _url = string.Empty;
+
+    [ObservableProperty]
+    private IReadOnlyList<Choice<RtspTransports>> _transportChoices = [];
+
+    [ObservableProperty]
+    private Choice<RtspTransports>? _selectedTransport;
+
+    [ObservableProperty]
+    private bool _allowBasic;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
+    private bool _isRunning;
+
+    [ObservableProperty]
+    private IReadOnlyList<RtspStepRow> _steps = [];
+
+    [ObservableProperty]
+    private IReadOnlyList<Field> _facts = [];
+
+    [ObservableProperty]
+    private string _sdp = string.Empty;
+
+    [ObservableProperty]
+    private string _summary = string.Empty;
+
+    public RtspViewModel(AppServices services, NetworkViewModel network)
+    {
+        _services = services;
+        _network = network;
+        Credentials = new CredentialInput(services.Platform.Credentials);
+        BuildTransports(RtspTransports.Both);
+        SetSummary(() => L.T("Enter the address of a camera or recorder and press Test."));
+    }
+
+    public override string Title => L.T("RTSP tester");
+
+    public override string Icon => "M3,6H15V18H3Z M16,10L21,7V17L16,14Z";
+
+    public NetworkViewModel Network => _network;
+
+    public CredentialInput Credentials { get; }
+
+    public RtspTestResult? Result { get; private set; }
+
+    private bool CanStart => !IsRunning;
+
+    public override void Relocalize()
+    {
+        base.Relocalize();
+        BuildTransports(SelectedTransport?.Value ?? RtspTransports.Both);
+        Summary = _summaryText?.Invoke() ?? string.Empty;
+        foreach (var step in Steps)
+        {
+            step.Relocalize();
+        }
+
+        ShowFacts();
+    }
+
+    /// <summary>Prepares a test of a device chosen elsewhere in the program.</summary>
+    public void Prepare(Ipv4Address address, RtspFacts? known)
+    {
+        if (IsRunning)
+        {
+            return;
+        }
+
+        if (known is not null && RtspUrl.TryParse(known.Url, out var url, out _) && !known.Url.Contains("***", StringComparison.Ordinal))
+        {
+            Url = url.RequestUrl;
+        }
+        else
+        {
+            Host = address.ToString();
+            Url = RtspUrl.Compose(Host, (int)(Port ?? RtspUrl.DefaultPort), null);
+        }
+
+        Steps = [];
+        Facts = [];
+        Sdp = string.Empty;
+        Result = null;
+        SetSummary(() => L.T("Enter the address of a camera or recorder and press Test."));
+    }
+
+    private void BuildTransports(RtspTransports selected)
+    {
+        TransportChoices =
+        [
+            new(RtspTransports.Both, L.T("Check TCP and UDP")),
+            new(RtspTransports.Tcp, L.T("Check TCP only")),
+            new(RtspTransports.Udp, L.T("Check UDP only")),
+            new(RtspTransports.None, L.T("Do not check transports")),
+        ];
+        SelectedTransport = TransportChoices.First(c => c.Value == selected);
+    }
+
+    // The address line is what is tested; host and port are a convenient way to edit it.
+    partial void OnHostChanged(string value) => Compose();
+
+    partial void OnPortChanged(decimal? value) => Compose();
+
+    partial void OnUrlChanged(string value)
+    {
+        if (!_composing && RtspUrl.TryParse(value, out var parsed, out _))
+        {
+            _composing = true;
+            Host = parsed.Host;
+            Port = parsed.Port;
+            _composing = false;
+            if (parsed.Embedded is { } embedded)
+            {
+                // A password typed into the address moves to the password field, where it is not shown.
+                Credentials.UserName = embedded.UserName;
+                Credentials.Password = embedded.Password;
+                _composing = true;
+                Url = parsed.RequestUrl;
+                _composing = false;
+            }
+        }
+
+        Credentials.SelectDevice(RtspUrl.TryParse(Url, out var current, out _) ? CredentialKey(current) : null);
+    }
+
+    private void Compose()
+    {
+        if (_composing || Host.Trim().Length == 0)
+        {
+            return;
+        }
+
+        var path = RtspUrl.TryParse(Url, out var current, out _) ? current.PathAndQuery : null;
+        _composing = true;
+        Url = RtspUrl.Compose(Host, (int)(Port ?? RtspUrl.DefaultPort), path);
+        _composing = false;
+        if (RtspUrl.TryParse(Url, out var composed, out _))
+        {
+            Credentials.SelectDevice(CredentialKey(composed));
+        }
+    }
+
+    private static string CredentialKey(RtspUrl url) => $"rtsp:{url.Host.ToLowerInvariant()}:{url.Port}";
+
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private async Task StartAsync()
+    {
+        Fail(null);
+        if (!RtspUrl.TryParse(Url, out var url, out var error))
+        {
+            Fail(error);
+            return;
+        }
+
+        IsRunning = true;
+        using var stop = new CancellationTokenSource();
+        _stop = stop;
+        Steps = [];
+        Facts = [];
+        Sdp = string.Empty;
+        Result = null;
+        try
+        {
+            SetSummary(() => L.T("Testing..."));
+            var addresses = await TracerouteRunner.ResolveTargetAsync(url.Host, stop.Token);
+            if (addresses.Count == 0)
+            {
+                SetSummary(() => L.T("Not started."));
+                Fail(L.F("'{0}' is not an IPv4 address and no address could be found for that name.", url.Host));
+                return;
+            }
+
+            var target = addresses[0];
+            var (choice, problem) = Interfaces.SourceFor(_services, _network, target);
+            if (problem is not null)
+            {
+                SetSummary(() => L.T("Not started."));
+                Fail(problem);
+                return;
+            }
+
+            var credential = Credentials.Value ?? url.Embedded;
+            var request = new RtspTestRequest
+            {
+                Url = url,
+                Target = target,
+                Source = choice.Source,
+                Credential = credential,
+                AllowBasic = AllowBasic,
+                Transports = SelectedTransport?.Value ?? RtspTransports.Both,
+            };
+            var result = await Task.Run(() => _services.Rtsp.RunAsync(request, step => OnUi(() => AddStep(step)), stop.Token), stop.Token);
+            Result = result;
+            Steps = result.Steps.Select(s => new RtspStepRow(s)).ToList();
+            Sdp = result.Sdp ?? string.Empty;
+            ShowFacts();
+            SetSummary(() => Describe(result));
+            Remember(result);
+            if (Credentials.Apply(CredentialKey(url), result.CredentialsAccepted) is { } storing)
+            {
+                Fail(storing);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            SetSummary(() => L.T("Test cancelled."));
+        }
+        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException)
+        {
+            _services.Log.Error("The RTSP test failed", ex);
+            SetSummary(() => L.T("Test failed."));
+            Fail(ex.Message);
+        }
+        finally
+        {
+            _stop = null;
+            IsRunning = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsRunning))]
+    public void Cancel() => _stop?.Cancel();
+
+    private void AddStep(RtspStep step)
+    {
+        if (IsRunning && Steps.All(s => s.Step.Stage != step.Stage))
+        {
+            Steps = [.. Steps, new RtspStepRow(step)];
+        }
+    }
+
+    private static string Describe(RtspTestResult result) =>
+        !result.TcpConnected ? L.T("No TCP connection.")
+        : !result.EndpointDetected ? L.T("The port is open, but no RTSP service was detected.")
+        : result.StreamInfoAvailable ? L.T("Stream information is available. Video itself was not played.")
+        : result.AuthenticationRequired && !result.CredentialsAccepted ? L.T("RTSP service detected; it requires authentication.")
+        : result.StreamUnavailable ? L.T("RTSP service detected; the stream is unavailable at this address.")
+        : L.T("RTSP service detected; no stream information was received.");
+
+    private void ShowFacts()
+    {
+        if (Result is not { } result)
+        {
+            return;
+        }
+
+        string YesNo(bool value) => value ? L.T("Yes") : L.T("No");
+        var facts = new List<Field>
+        {
+            new(L.T("Tested address"), result.Url),
+            new(L.T("TCP connection"), YesNo(result.TcpConnected)),
+            new(L.T("RTSP service"), YesNo(result.EndpointDetected)),
+            new(L.T("OPTIONS successful"), YesNo(result.OptionsSucceeded)),
+            new(L.T("DESCRIBE successful"), YesNo(result.DescribeSucceeded)),
+            new(L.T("Authentication required"), YesNo(result.AuthenticationRequired) + (result.AuthenticationScheme is null ? string.Empty : $" ({result.AuthenticationScheme})")),
+            new(L.T("Stream information"), YesNo(result.StreamInfoAvailable)),
+        };
+        if (result.Server is { Length: > 0 } server)
+        {
+            facts.Add(new(L.T("Server"), server));
+        }
+
+        if (result.PublicMethods is { Length: > 0 } methods)
+        {
+            facts.Add(new(L.T("Methods"), methods));
+        }
+
+        if (result.Media.Count > 0)
+        {
+            facts.Add(new(L.T("Media"), string.Join(Environment.NewLine, result.Media.Select(m => m.Summary))));
+        }
+
+        Facts = facts;
+    }
+
+    /// <summary>Keeps the result for reports and adds it to a device that is already in the list.</summary>
+    private void Remember(RtspTestResult result)
+    {
+        _services.RtspResults.RemoveAll(r => r.Url == result.Url);
+        _services.RtspResults.Add(result);
+        if (result.EndpointDetected && _services.Inventory.Find(result.Target, null) is not null)
+        {
+            Store(result);
+        }
+    }
+
+    private void Store(RtspTestResult result)
+    {
+        _services.Inventory.Enrich(result.Target, null, record => record with
+        {
+            Rtsp = new RtspFacts
+            {
+                Port = result.Port,
+                Url = result.Url,
+                EndpointDetected = result.EndpointDetected,
+                OptionsSucceeded = result.OptionsSucceeded,
+                DescribeSucceeded = result.DescribeSucceeded,
+                AuthenticationRequired = result.AuthenticationRequired,
+                Server = result.Server,
+                Media = result.Media.Select(m => m.Summary).ToList(),
+                Checked = result.Checked,
+            },
+            OpenPorts = result.TcpConnected ? record.OpenPorts.Union([result.Port]).Order().ToList() : record.OpenPorts,
+        });
+        if (_services.Inventory.Save() is { } error)
+        {
+            Fail(error);
+        }
+    }
+
+    [RelayCommand]
+    private void AddToInventory()
+    {
+        if (Result is { } result)
+        {
+            Store(result);
+            Info(L.T("The result is saved with the device."));
+        }
+        else
+        {
+            Info(L.T("Run a test first."));
+        }
+    }
+
+    public void Clear()
+    {
+        _stop?.Cancel();
+        _services.RtspResults.Clear();
+        Steps = [];
+        Facts = [];
+        Sdp = string.Empty;
+        Result = null;
+        SetSummary(() => L.T("Enter the address of a camera or recorder and press Test."));
+    }
+
+    private void SetSummary(Func<string> text)
+    {
+        _summaryText = text;
+        Summary = text();
+    }
+}

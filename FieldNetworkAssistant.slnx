@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/FieldNetworkAssistant.App/FieldNetworkAssistant.App.csproj" />
     <Project Path="src/FieldNetworkAssistant.Core/FieldNetworkAssistant.Core.csproj" />
+    <Project Path="src/FieldNetworkAssistant.Reports/FieldNetworkAssistant.Reports.csproj" />
     <Project Path="src/FieldNetworkAssistant.Windows/FieldNetworkAssistant.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">

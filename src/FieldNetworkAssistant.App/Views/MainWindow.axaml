@@ -6,20 +6,23 @@
         x:DataType="vm:MainViewModel"
         Title="{Binding WindowTitle, FallbackValue=VMVFNA}"
         Icon="/Assets/app.ico"
-        Width="1240" Height="800" MinWidth="960" MinHeight="620"
+        Width="1240" Height="800" MinWidth="880" MinHeight="500"
         Background="{DynamicResource PageBrush}"
         FontFamily="Segoe UI Variable Text, Segoe UI, $Default"
         WindowStartupLocation="CenterScreen">
   <Grid>
-    <Grid ColumnDefinitions="180,*" RowDefinitions="*,Auto">
-      <Border Background="{DynamicResource PaneBrush}" Padding="6,10">
+    <Grid ColumnDefinitions="208,*" RowDefinitions="*,Auto">
+      <Border Background="{DynamicResource PaneBrush}" Padding="6,6">
         <ListBox x:Name="Navigation" Background="Transparent"
                  ItemsSource="{Binding Pages}" SelectedItem="{Binding CurrentPage}">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem"><Setter Property="Padding" Value="10,4" /><Setter Property="MinHeight" Value="0" /></Style>
+          </ListBox.Styles>
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="vm:PageViewModel">
-              <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4">
-                <PathIcon Width="18" Height="18" Data="{Binding Icon}" />
-                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="14" />
+              <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,2">
+                <PathIcon Width="16" Height="16" Data="{Binding Icon}" />
+                <TextBlock Text="{Binding Title}" VerticalAlignment="Center" FontSize="13" />
               </StackPanel>
             </DataTemplate>
           </ListBox.ItemTemplate>

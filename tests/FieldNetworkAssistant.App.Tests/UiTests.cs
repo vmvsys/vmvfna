@@ -11,6 +11,8 @@ using FieldNetworkAssistant.App.ViewModels;
 using FieldNetworkAssistant.App.Views;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Diagnostics;
+using FieldNetworkAssistant.Core.Security;
 using FieldNetworkAssistant.Core.Inventory;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
@@ -49,24 +51,93 @@ internal sealed class FakeStartup : IStartupRegistration
     }
 }
 
+internal sealed class FakeDhcpInfo : IDhcpInfoProvider
+{
+    public DhcpLeaseDetails? Details { get; set; } = new()
+    {
+        Server = A("192.168.1.1"),
+        Obtained = DateTimeOffset.Now.AddHours(-2),
+        Expires = DateTimeOffset.Now.AddHours(22),
+        Renewal = DateTimeOffset.Now.AddHours(10),
+        Rebinding = DateTimeOffset.Now.AddHours(19),
+        DomainName = "site.example",
+    };
+
+    public DhcpLeaseDetails? Read(AdapterSnapshot adapter) => Details;
+}
+
+internal sealed class FakeRoutes : IRouteTableProvider
+{
+    public List<RouteRecord> Table { get; } =
+    [
+        new() { Destination = S("0.0.0.0/0"), NextHop = A("192.168.1.1"), InterfaceIndex = 10, InterfaceMetric = 25, Protocol = 3 },
+        new() { Destination = S("0.0.0.0/0"), NextHop = A("192.168.1.1"), InterfaceIndex = 20, InterfaceMetric = 50, Protocol = 19 },
+        new() { Destination = S("192.168.1.0/24"), InterfaceIndex = 10, RouteMetric = 256, InterfaceMetric = 25, Protocol = 2 },
+        new() { Destination = S("224.0.0.0/4"), InterfaceIndex = 10, RouteMetric = 256, InterfaceMetric = 25, Protocol = 2 },
+        new() { Destination = S("10.20.0.0/16"), NextHop = A("192.168.1.254"), InterfaceIndex = 10, RouteMetric = 10, InterfaceMetric = 25, Protocol = 10006 },
+    ];
+
+    public IReadOnlyList<RouteRecord> Read() => Table;
+}
+
+internal sealed class FakePath : ITtlProbe
+{
+    public TimeSpan Delay { get; set; }
+
+    public async Task<HopReply> ProbeAsync(Ipv4Address target, Ipv4Address? source, int ttl, int timeoutMs, CancellationToken cancellationToken = default)
+    {
+        await Task.Delay(Delay, cancellationToken);
+        return ttl switch
+        {
+            1 => new(HopStatus.Intermediate, A("192.168.1.1"), 1),
+            2 => new(HopStatus.TimedOut, null, 0),
+            _ => new(HopStatus.Destination, target, 12),
+        };
+    }
+}
+
+internal sealed class MemoryCredentials : ICredentialStore
+{
+    public Dictionary<string, DeviceCredential> Stored { get; } = [];
+
+    public bool IsAvailable => true;
+
+    public DeviceCredential? Read(string key) => Stored.GetValueOrDefault(key);
+
+    public bool Save(string key, DeviceCredential credential)
+    {
+        Stored[key] = credential;
+        return true;
+    }
+
+    public void Delete(string key) => Stored.Remove(key);
+}
+
 /// <summary>The real window and view models over a simulated network.</summary>
 internal sealed class Harness : IAsyncDisposable
 {
     private readonly bool _ownsDirectory;
 
-    public Harness(TempDirectory? directory = null, bool systemRussian = false)
+    public Harness(TempDirectory? directory = null, bool systemRussian = false, System.Net.IPEndPoint? discovery = null)
     {
         _ownsDirectory = directory is null;
         Directory = directory ?? new TempDirectory();
         Network = FakeNetwork.WithDhcpLan();
         var broker = new AddressBroker(Network, Network, new MemoryOwnedStore(), options: new AddressBrokerOptions { PollInterval = TimeSpan.FromMilliseconds(5) });
-        var platform = new PlatformServices(Network, broker, Network, Ping, Tcp, new FakeNames(), Startup, Wireless, systemRussian);
+        var platform = new PlatformServices(Network, broker, Network, Ping, Tcp, new FakeNames(), Startup, Wireless, systemRussian)
+        {
+            DhcpInfo = Dhcp,
+            Routes = Routes,
+            TtlProbe = Path,
+            Credentials = Credentials,
+            DiscoveryDestination = discovery,
+        };
         Services = new AppServices(
             Directory.Path,
             platform,
             NullLog.Instance,
             new AutoConfigurationOptions { Debounce = TimeSpan.FromMilliseconds(10), PollInterval = TimeSpan.FromMilliseconds(100) });
-        Window = new MainWindow(Services) { Width = 1280, Height = 820 };
+        Window = new MainWindow(Services, Ui) { Width = 1280, Height = 820 };
 
         AddHost("192.168.1.1", "00:00:0C:11:22:33", ping: 1);
         AddHost("192.168.1.23", "28:57:BE:10:20:30", ping: 4);
@@ -89,6 +160,16 @@ internal sealed class Harness : IAsyncDisposable
     public FakeStartup Startup { get; } = new();
 
     public FakeWireless Wireless { get; } = new();
+
+    public FakeDhcpInfo Dhcp { get; } = new();
+
+    public FakeRoutes Routes { get; } = new();
+
+    public FakePath Path { get; } = new();
+
+    public MemoryCredentials Credentials { get; } = new();
+
+    public RecordingUi Ui { get; } = new();
 
     public AppServices Services { get; }
 
@@ -153,7 +234,7 @@ internal sealed class Harness : IAsyncDisposable
         }
     }
 
-    private void AddHost(string ip, string mac, long? ping)
+    public void AddHost(string ip, string mac, long? ping)
     {
         Network.ArpResponders[A(ip)] = MacAddress.Parse(mac);
         if (ping is { } ms)

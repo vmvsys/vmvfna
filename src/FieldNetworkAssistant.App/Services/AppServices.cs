@@ -1,6 +1,12 @@
 using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Diagnostics;
+using FieldNetworkAssistant.Core.Fingerprinting;
+using FieldNetworkAssistant.Core.Onvif;
+using FieldNetworkAssistant.Core.Rtsp;
+using FieldNetworkAssistant.Core.Security;
+using FieldNetworkAssistant.Core.Sites;
 using FieldNetworkAssistant.Core.Inventory;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Monitoring;
@@ -22,7 +28,32 @@ public sealed record PlatformServices(
     IHostNameResolver Names,
     IStartupRegistration Startup,
     IWirelessInfoProvider Wireless,
-    bool SystemLanguageIsRussian = false);
+    bool SystemLanguageIsRussian = false)
+{
+    public IDhcpInfoProvider DhcpInfo { get; init; } = NoDiagnostics.Instance;
+
+    public IRouteTableProvider Routes { get; init; } = NoDiagnostics.Instance;
+
+    public ITtlProbe TtlProbe { get; init; } = NoDiagnostics.Instance;
+
+    public ICredentialStore Credentials { get; init; } = NoCredentialStore.Instance;
+
+    /// <summary>Where ONVIF probes go; null is the standard multicast group. Tests point it at a local responder.</summary>
+    public System.Net.IPEndPoint? DiscoveryDestination { get; init; }
+}
+
+/// <summary>Stands in where the operating system offers no diagnostics (design time and tests that need none).</summary>
+public sealed class NoDiagnostics : IDhcpInfoProvider, IRouteTableProvider, ITtlProbe
+{
+    public static readonly NoDiagnostics Instance = new();
+
+    DhcpLeaseDetails? IDhcpInfoProvider.Read(AdapterSnapshot adapter) => null;
+
+    IReadOnlyList<RouteRecord> IRouteTableProvider.Read() => [];
+
+    public Task<HopReply> ProbeAsync(Ipv4Address target, Ipv4Address? source, int ttl, int timeoutMs, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new HopReply(HopStatus.Error, null, 0, "Not available"));
+}
 
 /// <summary>Things the view models need from the window system.</summary>
 public interface IUserInterface
@@ -32,6 +63,12 @@ public interface IUserInterface
     Task SetClipboardAsync(string text);
 
     Task<IReadOnlyList<string>> PickCsvFilesAsync();
+
+    /// <summary>Asks where to write a file; null when the user cancelled.</summary>
+    Task<string?> PickSaveFileAsync(string title, string suggestedName, string typeName, string extension);
+
+    /// <summary>Asks for one file to read; null when the user cancelled.</summary>
+    Task<string?> PickOpenFileAsync(string title, string typeName, string extension);
 
     /// <summary>Opens a web page or a local folder with the shell. Returns an error message on failure.</summary>
     string? Open(string target);
@@ -57,7 +94,16 @@ public sealed class AppServices : IAsyncDisposable
         Settings = new SettingsService(Path.Combine(dataDirectory, "settings.json"), log);
         ApplyLanguage();
         Vendors = new VendorService(Path.Combine(dataDirectory, "oui.tsv.gz"), log);
-        Inventory = new DeviceInventory(Path.Combine(dataDirectory, "devices.json"), () => Settings.Current.RememberDiscoveredDevices, log);
+        Sites = new SiteManager(dataDirectory, Settings, log);
+        Inventory = new DeviceInventory(Sites.DevicesPath(Sites.Active.Id), () => Settings.Current.RememberDiscoveredDevices, log);
+        Sites.Attach(Inventory);
+        Fingerprint = new FingerprintEngine(FingerprintRuleSet.Load(Path.Combine(dataDirectory, FingerprintRuleSet.FileName), log));
+        Inventory.Classify = record => Fingerprint.Evaluate(record, Gateways());
+        Identifier = new DeviceIdentifier(platform.Tcp, log);
+        Traceroute = new TracerouteRunner(platform.TtlProbe, platform.Names);
+        Discovery = new OnvifDiscovery(log);
+        Onvif = new OnvifClient(log);
+        Rtsp = new RtspTester(log);
         Configuration = new AutoConfigurationService(platform.Environment, platform.Broker, platform.Arp, Settings, log, configurationOptions, platform.Wireless);
         Scanner = new SubnetScanner(platform.Ping, platform.Arp, platform.Tcp, platform.Names, VendorName, log);
         Monitor = new DeviceMonitor(platform.Ping, platform.Tcp, log, SelectMonitorSource);
@@ -73,9 +119,8 @@ public sealed class AppServices : IAsyncDisposable
     private (long Read, NetworkSnapshot Snapshot) _recent = (long.MinValue, NetworkSnapshot.Empty);
 
     /// <summary>A snapshot at most one second old, so that many monitored devices do not each read the whole stack.</summary>
-    private SourceChoice SelectMonitorSource(MonitorTarget target)
+    private NetworkSnapshot RecentSnapshot()
     {
-        NetworkSnapshot snapshot;
         lock (_snapshotGate)
         {
             if (Environment.TickCount64 - 1000 > _recent.Read)
@@ -83,11 +128,15 @@ public sealed class AppServices : IAsyncDisposable
                 _recent = (Environment.TickCount64, Platform.Environment.Capture());
             }
 
-            snapshot = _recent.Snapshot;
+            return _recent.Snapshot;
         }
-
-        return SourceChoice.For(snapshot, target.AdapterId, target.Address);
     }
+
+    private SourceChoice SelectMonitorSource(MonitorTarget target) =>
+        SourceChoice.For(RecentSnapshot(), target.AdapterId, target.Address);
+
+    /// <summary>Gateways of the local interfaces, which help to recognise a router.</summary>
+    public IReadOnlySet<Ipv4Address> Gateways() => RecentSnapshot().Adapters.SelectMany(a => a.Gateways).ToHashSet();
 
     /// <summary>Takes effect immediately: the language is observed by everything that shows text.</summary>
     private void ApplyLanguage() => L.Apply(Settings.Current.Language, Platform.SystemLanguageIsRussian);
@@ -131,6 +180,30 @@ public sealed class AppServices : IAsyncDisposable
 
     public DeviceMonitor Monitor { get; }
 
+    public SiteManager Sites { get; }
+
+    public FingerprintEngine Fingerprint { get; }
+
+    public DeviceIdentifier Identifier { get; }
+
+    public TracerouteRunner Traceroute { get; }
+
+    public OnvifDiscovery Discovery { get; }
+
+    public OnvifClient Onvif { get; }
+
+    public RtspTester Rtsp { get; }
+
+    /// <summary>Results of this session that a report can include.</summary>
+    public TraceResult? LastTrace { get; set; }
+
+    public List<RtspTestResult> RtspResults { get; } = [];
+
+    /// <summary>Set by the monitor page so that the list can be stored with the site.</summary>
+    public Func<IReadOnlyList<MonitorEntry>>? MonitorList { get; set; }
+
+    /// <summary>Stores the live settings and the monitored devices with the active site.</summary>
+    public string? SaveActiveSite() => Sites.CaptureActive(MonitorList?.Invoke());
     public string? VendorName(MacAddress mac) => Vendors.Lookup(mac).Display;
 
     /// <summary>Stops all network activity and saves data. Returns problems the user should know about.</summary>
@@ -159,6 +232,11 @@ public sealed class AppServices : IAsyncDisposable
         if (Inventory.Save() is { } error)
         {
             problems.Add(error);
+        }
+
+        if (SaveActiveSite() is { } siteError)
+        {
+            problems.Add(siteError);
         }
 
         return problems.Count == 0 ? null : string.Join(Environment.NewLine, problems);

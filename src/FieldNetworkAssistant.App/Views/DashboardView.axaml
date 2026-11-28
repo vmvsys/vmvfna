@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="20,16" Spacing="12">
+      <TextBlock Classes="title" Text="{l:T 'Dashboard'}" />
+      <Border Classes="banner" Classes.error="{Binding IsError}"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
+      <WrapPanel>
+        <WrapPanel.Styles>
+          <Style Selector="Button"><Setter Property="Margin" Value="0,0,8,8" /></Style>
+        </WrapPanel.Styles>
+        <Button Classes="accent" Content="{l:T 'Scan network'}" Command="{Binding ScanCommand}" />
+        <Button Content="{l:T 'Network interfaces'}" Command="{Binding OpenNetworkCommand}" />
+        <Button Content="{l:T 'DHCP inspector'}" Command="{Binding OpenDhcpCommand}" />
+        <Button Content="{l:T 'ONVIF discovery'}" Command="{Binding OpenOnvifCommand}" />
+        <Button Content="{l:T 'Site profiles'}" Command="{Binding OpenSitesCommand}" />
+        <Button Content="{l:T 'Reports'}" Command="{Binding OpenReportsCommand}" />
+      </WrapPanel>
+      <Grid ColumnDefinitions="*,12,*" RowDefinitions="Auto,12,Auto">
+        <Border Classes="card">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="heading" Text="{l:T 'Connection'}" />
+            <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+            <ItemsControl ItemsSource="{Binding Connection}" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Column="2" Classes="card">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="heading" Text="{l:T 'Current site'}" />
+            <ItemsControl ItemsSource="{Binding Site}" />
+            <TextBlock Classes="heading" Text="{l:T 'Automatic configuration'}" Margin="0,10,0,4" />
+            <TextBlock Text="{Binding ConfigurationText}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Row="2" Classes="card">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="heading" Text="{l:T 'Device inventory'}" />
+            <ItemsControl ItemsSource="{Binding Inventory}" />
+          </StackPanel>
+        </Border>
+        <Border Grid.Row="2" Grid.Column="2" Classes="card">
+          <StackPanel Spacing="4">
+            <TextBlock Classes="heading" Text="{l:T 'Last scan'}" />
+            <ItemsControl ItemsSource="{Binding LastScan}" />
+          </StackPanel>
+        </Border>
+      </Grid>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

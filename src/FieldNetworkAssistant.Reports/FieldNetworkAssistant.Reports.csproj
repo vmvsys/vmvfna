@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>FieldNetworkAssistant.Reports</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="PDFsharp-MigraDoc" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FieldNetworkAssistant.Core/FieldNetworkAssistant.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Embedded so that Cyrillic reports look the same on every computer. SIL Open Font License 1.1. -->
+    <EmbeddedResource Include="../../data/fonts/NotoSans-Regular.ttf" LogicalName="NotoSans-Regular.ttf" />
+    <EmbeddedResource Include="../../data/fonts/NotoSans-Bold.ttf" LogicalName="NotoSans-Bold.ttf" />
+  </ItemGroup>
+</Project>

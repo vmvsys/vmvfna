@@ -8,7 +8,7 @@
              x:Name="Root">
   <ScrollViewer>
     <StackPanel Margin="20,16" Spacing="12">
-      <TextBlock Classes="title" Text="{l:T 'Network'}" />
+      <TextBlock Classes="title" Text="{l:T 'Network interfaces'}" />
 
       <Border Classes="banner" Classes.error="{Binding IsError}"
               IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -86,7 +86,7 @@
       <Border Classes="card">
         <StackPanel Spacing="6">
           <TextBlock Classes="heading" Text="{l:T 'Additional subnets'}" />
-          <Grid ColumnDefinitions="44,140,130,3*,3*,120" Margin="0,0,0,2">
+          <Grid ColumnDefinitions="44,132,122,3*,3*,112" Margin="0,0,0,2">
             <TextBlock Grid.Column="1" Classes="label" Text="{l:T 'Subnet'}" />
             <TextBlock Grid.Column="2" Classes="label" Text="{l:T 'Preferred address'}" />
             <TextBlock Grid.Column="3" Classes="label" Text="{l:T 'Description'}" />
@@ -95,7 +95,7 @@
           <ItemsControl ItemsSource="{Binding Profiles}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ProfileRow">
-                <Grid ColumnDefinitions="44,140,130,3*,3*,120" MinHeight="34">
+                <Grid ColumnDefinitions="44,132,122,3*,3*,112" MinHeight="34">
                   <CheckBox IsChecked="{Binding IsEnabled}" MinWidth="0" />
                   <TextBlock Grid.Column="1" Text="{Binding Subnet}" VerticalAlignment="Center" FontWeight="SemiBold" />
                   <TextBlock Grid.Column="2" Text="{Binding PreferredHost}" VerticalAlignment="Center" />

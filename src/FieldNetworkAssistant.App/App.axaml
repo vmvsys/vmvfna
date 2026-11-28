@@ -59,6 +59,36 @@
     <DataTemplate DataType="vm:SettingsViewModel">
       <views:SettingsView />
     </DataTemplate>
+    <DataTemplate DataType="vm:DashboardViewModel">
+      <views:DashboardView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:DhcpViewModel">
+      <views:DhcpView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:TracerouteViewModel">
+      <views:TracerouteView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:RoutesViewModel">
+      <views:RoutesView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:OnvifViewModel">
+      <views:OnvifView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:RtspViewModel">
+      <views:RtspView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SitesViewModel">
+      <views:SitesView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:ReportsViewModel">
+      <views:ReportsView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:Field">
+      <Grid ColumnDefinitions="2*,12,3*" Margin="0,2">
+        <TextBlock Classes="label" Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Top" />
+        <SelectableTextBlock Grid.Column="2" Classes="value" Text="{Binding Value}" />
+      </Grid>
+    </DataTemplate>
     <DataTemplate DataType="vm:DeviceDetailsViewModel">
       <views:DeviceDetailsView />
     </DataTemplate>

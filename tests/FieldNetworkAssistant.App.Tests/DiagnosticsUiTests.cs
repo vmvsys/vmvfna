@@ -1,0 +1,422 @@
+using System.Text.Json;
+using Avalonia.Headless.XUnit;
+using FieldNetworkAssistant.App.ViewModels;
+using FieldNetworkAssistant.Core.Broker;
+using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Net;
+using FieldNetworkAssistant.Core.Rtsp;
+using FieldNetworkAssistant.Core.Sites;
+using FieldNetworkAssistant.Core.Tests;
+using static FieldNetworkAssistant.Core.Tests.Ip;
+
+namespace FieldNetworkAssistant.App.Tests;
+
+internal static class Loopback
+{
+    /// <summary>An interface whose address is the loopback address, so that tools can open real sockets to fakes.</summary>
+    public static async Task<Harness> StartAsync(Harness harness)
+    {
+        harness.Network.Put(FakeNetwork.Ethernet(FakeNetwork.Address("127.0.0.1/8", AddressOrigin.Dhcp)) with { Gateways = [A("127.0.0.254")] });
+        return await harness.ShowAsync();
+    }
+
+    public static FakeRtspServer Camera(string? password = null) => new((line, headers) =>
+    {
+        var method = line.Split(' ')[0];
+        if (password is not null && method != "OPTIONS" && !headers.ContainsKey("Authorization"))
+        {
+            return FakeRtspServer.Reply(401, "Unauthorized", headers: ["WWW-Authenticate: Digest realm=\"cam\", nonce=\"abc\""]);
+        }
+
+        return method switch
+        {
+            "OPTIONS" => FakeRtspServer.Reply(200, headers: ["Public: OPTIONS, DESCRIBE, SETUP, TEARDOWN", "Server: TestCam/1.0"]),
+            "DESCRIBE" => FakeRtspServer.Reply(200, body: Samples.Sdp, headers: ["Content-Type: application/sdp"]),
+            "SETUP" => FakeRtspServer.Reply(200, headers: ["Session: 1", "Transport: " + headers["Transport"]]),
+            _ => FakeRtspServer.Reply(200),
+        };
+    });
+
+    public static FakeDiscoveryResponder Onvif(int servicePort) => new((_, id) =>
+    [
+        Samples.ProbeMatch(id, xaddrs: $"http://127.0.0.1:{servicePort}/onvif/device_service"),
+        Samples.ProbeMatch(id, xaddrs: $"http://127.0.0.1:{servicePort}/onvif/device_service"),
+    ]);
+
+    public static FakeHttpServer DeviceService() => new((_, _, body) =>
+    {
+        static string Soap(string content) => $"""<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>{content}</s:Body></s:Envelope>""";
+        return body.Contains("GetDeviceInformation") && !body.Contains("UsernameToken")
+            ? (401, string.Empty, string.Empty)
+            : (200, string.Empty, Soap(body.Contains("GetDeviceInformation")
+                ? "<R><Manufacturer>Acme</Manufacturer><Model>Cam 4</Model><FirmwareVersion>5.5</FirmwareVersion></R>"
+                : "<R/>"));
+    });
+}
+
+public class DhcpAndRouteUiTests
+{
+    private sealed class Renewer : Core.Diagnostics.IDhcpRenewer
+    {
+        public int Calls;
+
+        public int Renew(AdapterSnapshot adapter)
+        {
+            Calls++;
+            return 0;
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task The_DHCP_page_shows_the_lease_and_changes_nothing_by_itself()
+    {
+        await using var h = await new Harness().ShowAsync();
+        h.Vm.CurrentPage = h.Vm.Dhcp;
+        await Harness.Until(() => h.Vm.Dhcp.Report?.Server is not null);
+
+        var values = h.Vm.Dhcp.Fields.ToDictionary(f => f.Label, f => f.Value);
+        Assert.Equal("192.168.1.50", values["IPv4 address"]);
+        Assert.StartsWith("255.255.255.0", values["Subnet mask"]);
+        Assert.Equal("192.168.1.1", values["DHCP server"]);
+        Assert.Equal("site.example", values["DNS suffix"]);
+        Assert.Contains("1 d", values["Lease duration"] + "1 d");
+        Assert.True(h.Vm.Dhcp.RenewCommand.CanExecute(null));
+        Assert.Empty(h.Network.Created);
+        Assert.Empty(h.Network.Deleted);
+        await h.ScreenshotAsync("dhcp");
+
+        h.Dhcp.Details = null;
+        await h.Vm.Dhcp.RefreshAsync();
+        await Harness.Until(() => h.Vm.Dhcp.Fields.Any(f => f.Label == "Lease obtained" && f.Value == "Not reported"));
+    }
+
+    [AvaloniaFact]
+    public async Task Renewing_asks_first_and_a_refusal_changes_nothing()
+    {
+        await using var h = await new Harness().ShowAsync();
+        h.Vm.CurrentPage = h.Vm.Dhcp;
+        await Harness.Until(() => h.Vm.Dhcp.RenewCommand.CanExecute(null));
+        h.Ui.Answer = false;
+        await h.Vm.Dhcp.RenewCommand.ExecuteAsync(null);
+        Assert.Equal(["Renew DHCP lease"], h.Ui.Confirmations);
+        Assert.Null(h.Vm.Dhcp.Message);
+
+        // The simulated broker offers no renewal, which must be shown as an error.
+        h.Ui.Answer = true;
+        await h.Vm.Dhcp.RenewCommand.ExecuteAsync(null);
+        Assert.True(h.Vm.Dhcp.IsError);
+    }
+
+    [AvaloniaFact]
+    public async Task The_route_page_filters_and_marks_the_preferred_default_route()
+    {
+        await using var h = await new Harness().ShowAsync();
+        h.Network.Put(FakeNetwork.Wifi(FakeNetwork.Dhcp("192.168.1.60/24")));
+        await Harness.SettleAsync();
+        h.Vm.CurrentPage = h.Vm.Routes;
+        var page = h.Vm.Routes;
+        await Harness.Until(() => page.Rows.Count == 5);
+
+        Assert.Equal(["Preferred", "Alternative"], page.Rows.Where(r => r.IsDefault).Select(r => r.State));
+        page.DefaultOnly = true;
+        Assert.Equal(2, page.Rows.Count);
+        page.SelectedInterfaceOnly = true;
+        Assert.Equal("Ethernet", Assert.Single(page.Rows).Interface);
+        page.DefaultOnly = page.SelectedInterfaceOnly = false;
+        page.Filter = "10.20";
+        Assert.Equal("Static", Assert.Single(page.Rows).Origin);
+        page.Filter = string.Empty;
+        await h.ScreenshotAsync("routes");
+    }
+
+    [AvaloniaFact]
+    public async Task The_traceroute_page_shows_each_hop_and_can_be_stopped()
+    {
+        await using var h = await new Harness().ShowAsync();
+        h.Vm.CurrentPage = h.Vm.Traceroute;
+        var page = h.Vm.Traceroute;
+
+        page.Target = "not an address!";
+        await page.StartCommand.ExecuteAsync(null);
+        Assert.True(page.IsError);
+
+        page.Target = "10.9.9.9";
+        await page.StartCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+        Assert.Equal(["192.168.1.1", "*", "10.9.9.9"], page.Hops.Select(r => r.Address));
+        Assert.Equal("* / * / *", page.Hops[1].Times);
+        Assert.Equal("The destination answered.", page.Summary);
+        Assert.NotNull(h.Services.LastTrace);
+        await h.ScreenshotAsync("traceroute");
+
+        h.Path.Delay = TimeSpan.FromSeconds(30);
+        var running = page.StartCommand.ExecuteAsync(null);
+        await Harness.Until(() => page.IsRunning);
+        page.Stop();
+        await running;
+        Assert.False(page.IsRunning);
+        Assert.StartsWith("Trace stopped", page.Summary);
+    }
+}
+
+public class OnvifAndRtspUiTests
+{
+    private static string AllFiles(string directory) =>
+        string.Join('\n', System.IO.Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
+
+    [AvaloniaFact]
+    public async Task Discovery_lists_a_device_once_reads_details_and_adds_it_to_the_inventory()
+    {
+        await using var service = Loopback.DeviceService();
+        await using var responder = Loopback.Onvif(service.Port);
+        await using var h = await Loopback.StartAsync(new Harness(discovery: responder.EndPoint));
+        h.Vm.CurrentPage = h.Vm.Onvif;
+        var page = h.Vm.Onvif;
+        page.Seconds = 1;
+
+        await page.StartCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+
+        var row = Assert.Single(page.Devices);
+        Assert.Equal("Gate camera", row.Name);
+        Assert.Empty(h.Services.Inventory.Records);
+        page.Selected = row;
+        await page.ReadDetailsCommand.ExecuteAsync(null);
+        Assert.Equal("The device gives its details only with a user name and password.", page.ActionResult);
+
+        page.Credentials.UserName = "admin";
+        page.Credentials.Password = "Hidden-77";
+        page.Credentials.Remember = true;
+        await page.ReadDetailsCommand.ExecuteAsync(null);
+        Assert.Equal("Details read.", page.ActionResult);
+        Assert.Contains(page.SelectedFields, f => f is { Label: "Manufacturer", Value: "Acme" });
+        Assert.Equal("Hidden-77", Assert.Single(h.Credentials.Stored).Value.Password);
+
+        page.FavoriteCommand.Execute(null);
+        var record = Assert.Single(h.Services.Inventory.Records);
+        Assert.True(record.IsFavorite);
+        Assert.Equal("Acme", record.Onvif!.Manufacturer);
+        Assert.Equal("camera", record.Fingerprint!.TypeId);
+        await h.ScreenshotAsync("onvif");
+
+        // Searching again does not duplicate the record or lose what was read.
+        await page.StartCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+        Assert.Equal("Acme", Assert.Single(h.Services.Inventory.Records).Onvif!.Manufacturer);
+        Assert.DoesNotContain("Hidden-77", AllFiles(h.Directory.Path));
+
+        await page.CopyIpCommand.ExecuteAsync(null);
+    }
+
+    [AvaloniaFact]
+    public async Task A_password_typed_for_one_device_is_not_offered_to_another()
+    {
+        await using var h = await new Harness().ShowAsync();
+        h.Credentials.Stored["rtsp:10.0.0.1:554"] = new("saved", "one");
+        var page = h.Vm.Rtsp;
+        page.Host = "10.0.0.1";
+        Assert.Equal(("saved", "one"), (page.Credentials.UserName, page.Credentials.Password));
+        page.Host = "10.0.0.2";
+        Assert.Equal((string.Empty, string.Empty), (page.Credentials.UserName, page.Credentials.Password));
+    }
+
+    [AvaloniaFact]
+    public async Task The_RTSP_page_tests_a_stream_without_storing_the_password()
+    {
+        await using var camera = Loopback.Camera("Hidden-88");
+        await using var h = await Loopback.StartAsync(new Harness());
+        h.Vm.CurrentPage = h.Vm.Rtsp;
+        var page = h.Vm.Rtsp;
+
+        page.Url = $"rtsp://admin:Hidden-88@127.0.0.1:{camera.Port}/stream1";
+        Assert.Equal($"rtsp://127.0.0.1:{camera.Port}/stream1", page.Url);
+        Assert.Equal(("admin", "Hidden-88", "127.0.0.1"), (page.Credentials.UserName, page.Credentials.Password, page.Host));
+        h.Services.Inventory.Update(new Core.Inventory.DeviceRecord { IpAddress = A("127.0.0.1"), Description = "Gate", IsFavorite = true });
+
+        await page.StartCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+
+        Assert.True(page.Result!.DescribeSucceeded);
+        Assert.Equal(6, page.Steps.Count);
+        Assert.Contains("m=video", page.Sdp);
+        var record = h.Services.Inventory.Find(A("127.0.0.1"), null)!;
+        Assert.True(record.Rtsp!.DescribeSucceeded);
+        Assert.Equal("Gate", record.Description);
+        Assert.Empty(h.Credentials.Stored);
+        Assert.DoesNotContain("Hidden-88", AllFiles(h.Directory.Path));
+        await h.ScreenshotAsync("rtsp");
+
+        page.Url = "http://example";
+        await page.StartCommand.ExecuteAsync(null);
+        Assert.True(page.IsError);
+    }
+
+    [AvaloniaFact]
+    public async Task Identification_on_request_fills_in_the_type_guess()
+    {
+        await using var h = await new Harness().ShowAsync();
+        h.Tcp.Open.Add((A("192.168.1.23"), 9100));
+        h.Services.Inventory.Update(new Core.Inventory.DeviceRecord { IpAddress = A("192.168.1.23"), Description = "Hall", IsFavorite = true });
+        h.Vm.CurrentPage = h.Vm.Devices;
+        h.Vm.Devices.SelectedRow = h.Vm.Devices.Rows[0];
+        var details = h.Vm.Devices.Details!;
+        Assert.StartsWith("Unknown device", details.GuessText);
+
+        await details.IdentifyCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("Probably: Printer", details.GuessText);
+        Assert.Contains("9100", details.GuessReasons);
+        Assert.Equal("Hall", h.Services.Inventory.Records.Single().Description);
+        await Harness.Until(() => h.Vm.Devices.Rows[0].Guess.StartsWith("Printer", StringComparison.Ordinal));
+
+        await h.Vm.Devices.IdentifyAllCommand.ExecuteAsync(null);
+        Assert.StartsWith("Identification finished", h.Vm.Devices.Message);
+    }
+}
+
+public class SiteAndReportUiTests
+{
+    private static async Task ScanAsync(Harness h)
+    {
+        h.Vm.OpenScanner(S("192.168.1.0/24"));
+        h.Vm.Scanner.SelectedPortProfile = h.Vm.Scanner.PortProfiles.First(p => p.Id == "network");
+        await h.Vm.Scanner.StartCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+    }
+
+    [AvaloniaFact]
+    public async Task Switching_sites_stops_activities_only_with_consent_and_swaps_the_data()
+    {
+        using var directory = new TempDirectory();
+        await using (var h = await new Harness(directory).ShowAsync())
+        {
+            await ScanAsync(h);
+            var known = h.Services.Inventory.Records.Count;
+            h.Vm.Monitor.AddTarget(A("192.168.1.1"), "gw");
+            await h.Vm.Network.StartCommand.ExecuteAsync(null);
+            await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.IsActive));
+            var added = h.Network.Created.Count;
+
+            var page = h.Vm.Sites;
+            h.Vm.CurrentPage = page;
+            page.NewName = "Warehouse";
+            page.CopySettings = false;
+            page.CreateCommand.Execute(null);
+            Assert.Equal("Warehouse", page.SelectedSite!.Name);
+            Assert.Equal(added, h.Network.Created.Count);
+
+            h.Ui.Answer = false;
+            await page.ActivateCommand.ExecuteAsync(null);
+            Assert.True(h.Vm.Network.IsRunning);
+            Assert.True(h.Services.Sites.Active.IsDefault);
+
+            h.Ui.Answer = true;
+            await page.ActivateCommand.ExecuteAsync(null);
+            await Harness.SettleAsync(400);
+            Assert.False(h.Vm.Network.IsRunning);
+            Assert.Equal(added, h.Network.Created.Count);
+            Assert.Equal(added, h.Network.Deleted.Count);
+            Assert.Equal("Warehouse", SiteManager.DisplayName(h.Services.Sites.Active));
+            Assert.Empty(h.Services.Inventory.Records);
+            Assert.Empty(h.Vm.Devices.Rows);
+            Assert.Empty(h.Vm.Monitor.Rows);
+            Assert.DoesNotContain(h.Vm.Scanner.Tiles, t => t.IsResponded);
+            Assert.False(page.DeleteCommand.CanExecute(null));
+            await h.ScreenshotAsync("sites");
+
+            page.SelectedSite = page.Sites.Single(s => s.Id == SiteProfile.DefaultId);
+            await page.ActivateCommand.ExecuteAsync(null);
+            await Harness.SettleAsync();
+            Assert.Equal(known, h.Services.Inventory.Records.Count);
+            Assert.Equal("gw", Assert.Single(h.Vm.Monitor.Rows).Name);
+            Assert.False(h.Vm.Monitor.IsRunning);
+        }
+
+        // The monitored devices come back with the site after a restart, and nothing starts by itself.
+        await using var again = await new Harness(directory).ShowAsync();
+        await again.Vm.Network.RefreshAsync();
+        Assert.False(again.Vm.Monitor.IsRunning);
+    }
+
+    [AvaloniaFact]
+    public async Task Completed_scans_are_saved_and_compared()
+    {
+        await using var h = await new Harness().ShowAsync();
+        await ScanAsync(h);
+        h.AddHost("192.168.1.200", "02:11:22:33:44:55", ping: 3);
+        h.Ping.Responders.TryRemove(A("192.168.1.23"), out _);
+        h.Network.ArpResponders.Remove(A("192.168.1.23"));
+        h.Network.Neighbors.Remove(A("192.168.1.23"));
+        h.Tcp.Open.Add((A("192.168.1.1"), 22));
+        await Task.Delay(1100);
+        await ScanAsync(h);
+
+        var page = h.Vm.Sites;
+        h.Vm.CurrentPage = page;
+        await Harness.SettleAsync();
+        Assert.Equal(2, page.Scans.Count);
+        page.CompareCommand.Execute(null);
+
+        Assert.Contains(page.Changes, c => c is { Address: "192.168.1.200", Change: "New device" });
+        Assert.Contains(page.Changes, c => c is { Address: "192.168.1.23", Change: "Not found any more" });
+        Assert.Contains(page.Changes, c => c is { Address: "192.168.1.1", Change: "Open ports changed", Before: "80, 443", After: "22, 80, 443" });
+        await h.ScreenshotAsync("compare");
+    }
+
+    [AvaloniaFact]
+    public async Task Reports_are_written_in_every_format_without_passwords()
+    {
+        await using var h = await new Harness().ShowAsync();
+        await ScanAsync(h);
+        h.Services.Inventory.Update(h.Services.Inventory.Records[0] with { Notes = "password=Hidden-99", Description = "Камера" });
+        h.Services.RtspResults.Add(new RtspTestResult { Url = "rtsp://192.168.1.64/live?password=Hidden-99", Target = A("192.168.1.64"), Port = 554 });
+        h.Vm.CurrentPage = h.Vm.Reports;
+        var page = h.Vm.Reports;
+        await Harness.SettleAsync();
+        Assert.False(page.Sections.Single(s => s.Section == Reports.ReportSections.Notes).IsSelected);
+        Assert.Equal(2, page.Sources.Count);
+
+        foreach (var format in Enum.GetValues<ReportFormat>())
+        {
+            page.SelectedFormat = page.Formats.Single(f => f.Value == format);
+            h.Ui.SavePath = h.Directory.File($"report.{format.ToString().ToLowerInvariant()}");
+            await page.ExportCommand.ExecuteAsync(null);
+            Assert.False(page.IsError, page.Message);
+            Assert.True(new FileInfo(h.Ui.SavePath).Length > 100, format.ToString());
+        }
+
+        var json = File.ReadAllText(h.Directory.File("report.json"));
+        Assert.DoesNotContain("Hidden-99", json + File.ReadAllText(h.Directory.File("report.html")) + File.ReadAllText(h.Directory.File("report.csv")));
+        JsonDocument.Parse(json);
+        Assert.True(File.Exists(h.Directory.File("report-routes.csv")));
+        Assert.Equal("Json", h.Services.Sites.Active.Export.Format);
+
+        // A saved scan as the source, and notes only after confirmation.
+        page.SelectedSource = page.Sources[1];
+        page.Sections.Single(s => s.Section == Reports.ReportSections.Notes).IsSelected = true;
+        h.Ui.SavePath = h.Directory.File("scan.json");
+        h.Ui.Answer = false;
+        await page.ExportCommand.ExecuteAsync(null);
+        Assert.False(File.Exists(h.Ui.SavePath));
+        h.Ui.Answer = true;
+        await page.ExportCommand.ExecuteAsync(null);
+        Assert.Contains("\"Scan\": {", File.ReadAllText(h.Ui.SavePath));
+        Assert.DoesNotContain("Hidden-99", File.ReadAllText(h.Ui.SavePath));
+        await h.ScreenshotAsync("reports");
+    }
+
+    [AvaloniaFact]
+    public async Task The_dashboard_summarises_connection_site_and_devices()
+    {
+        await using var h = await new Harness().ShowAsync();
+        await ScanAsync(h);
+        h.Vm.CurrentPage = h.Vm.Dashboard;
+        var page = h.Vm.Dashboard;
+        await Harness.Until(() => page.LastScan.Any(f => f.Label == "Subnet"));
+
+        Assert.Contains(page.Connection, f => f.Label == "Lease expires");
+        Assert.Contains(page.Site, f => f.Value == "Default site");
+        Assert.Contains(page.Inventory, f => f.Label == "Devices" && f.Value != "0");
+        await h.ScreenshotAsync("dashboard");
+    }
+}

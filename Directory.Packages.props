@@ -12,6 +12,10 @@
     <PackageVersion Include="Avalonia.Skia" Version="12.1.6" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.1" />
+    <!-- Keep on 6.2.x: version 6.5 changed the license from MIT to AGPL-3.0. -->
+    <PackageVersion Include="PDFsharp-MigraDoc" Version="[6.2.4]" />
+    <!-- Replaces the 8.0.1 that PDFsharp asks for, which has published vulnerabilities. -->
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.15" />
     <PackageVersion Include="xunit.v3" Version="3.2.2" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="3.1.5" />
   </ItemGroup>

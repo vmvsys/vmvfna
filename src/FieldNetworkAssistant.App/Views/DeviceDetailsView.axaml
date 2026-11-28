@@ -47,6 +47,20 @@
       <TextBlock Text="{Binding ActionResult}" TextWrapping="Wrap"
                  IsVisible="{Binding ActionResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
+      <TextBlock Classes="heading" Text="{l:T 'Device type'}" Margin="0,8,0,0" />
+      <SelectableTextBlock Classes="value" Text="{Binding GuessText}" />
+      <SelectableTextBlock Classes="value" Text="{Binding GuessReasons}" FontSize="12"
+                           IsVisible="{Binding GuessReasons, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      <WrapPanel>
+        <WrapPanel.Styles>
+          <Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style>
+        </WrapPanel.Styles>
+        <Button Content="{l:T 'Identify'}" Command="{Binding IdentifyCommand}"
+                ToolTip.Tip="{l:T 'Connects to well-known ports, reads the start web page and asks for RTSP options. No passwords are used.'}" />
+        <Button Content="{l:T 'Test RTSP'}" Command="{Binding TestRtspCommand}" />
+      </WrapPanel>
+      <ItemsControl ItemsSource="{Binding FoundFacts}" />
+
       <TextBlock Classes="heading" Text="{l:T 'TCP ports'}" Margin="0,8,0,0" />
       <TextBlock Classes="label" Text="{Binding PortsNote}" TextWrapping="Wrap"
                  IsVisible="{Binding PortsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

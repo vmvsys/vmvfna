@@ -10,6 +10,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/FieldNetworkAssistant.Core/FieldNetworkAssistant.Core.csproj" />
+    <ProjectReference Include="../../src/FieldNetworkAssistant.Reports/FieldNetworkAssistant.Reports.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

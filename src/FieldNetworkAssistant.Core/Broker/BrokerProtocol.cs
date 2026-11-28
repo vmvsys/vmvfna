@@ -25,6 +25,7 @@ public static class BrokerProtocol
     public const string Cancel = "cancel";
     public const string Options = "options";
     public const string Shutdown = "shutdown";
+    public const string RenewDhcp = "renewDhcp";
 
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -253,6 +254,11 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
                 case BrokerProtocol.RemoveAll:
                     result = await broker.RemoveAllAsync(cancellationToken).ConfigureAwait(false);
                     break;
+                case BrokerProtocol.RenewDhcp:
+                    result = string.IsNullOrWhiteSpace(request.AdapterId)
+                        ? new(BrokerStatus.Rejected, L.T("Invalid adapter or address."))
+                        : await broker.RenewDhcpAsync(request.AdapterId, cancellationToken).ConfigureAwait(false);
+                    break;
                 case BrokerProtocol.Add or BrokerProtocol.Remove:
                     if (string.IsNullOrWhiteSpace(request.AdapterId) || !Ipv4Address.TryParse(request.Address, out var address))
                     {
@@ -357,6 +363,10 @@ public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
     public async Task<BrokerResult> RemoveAllAsync(CancellationToken cancellationToken = default) =>
         ToResult(await SendAsync(new() { Op = BrokerProtocol.RemoveAll }, cancellationToken).ConfigureAwait(false));
 
+    // Windows waits up to about a minute for a DHCP server before giving up.
+    public async Task<BrokerResult> RenewDhcpAsync(string adapterId, CancellationToken cancellationToken = default) =>
+        ToResult(await SendAsync(new() { Op = BrokerProtocol.RenewDhcp, AdapterId = adapterId }, cancellationToken, TimeSpan.FromSeconds(150)).ConfigureAwait(false));
+
     public async Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default)
     {
         var response = await SendAsync(new() { Op = BrokerProtocol.Owned }, cancellationToken).ConfigureAwait(false);
@@ -393,7 +403,7 @@ public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
     private static BrokerProtocol.Response Lost(long id) =>
         new() { Id = id, Status = BrokerStatus.Failed, Message = L.T("The connection to the elevated helper was lost.") };
 
-    private async Task<BrokerProtocol.Response> SendAsync(BrokerProtocol.Request request, CancellationToken cancellationToken)
+    private async Task<BrokerProtocol.Response> SendAsync(BrokerProtocol.Request request, CancellationToken cancellationToken, TimeSpan? limit = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var id = Interlocked.Increment(ref _nextId);
@@ -408,7 +418,7 @@ public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
 
             await BrokerProtocol.WriteAsync(_stream, _writeGate, request with { Id = id }, CancellationToken.None).ConfigureAwait(false);
             await using var registration = cancellationToken.Register(() => _ = SendCancelAsync(id)).ConfigureAwait(false);
-            return await completion.Task.WaitAsync(TimeSpan.FromSeconds(60), CancellationToken.None).ConfigureAwait(false);
+            return await completion.Task.WaitAsync(limit ?? TimeSpan.FromSeconds(60), CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or TimeoutException or InvalidOperationException)
         {

@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.ReportsView"
+             x:DataType="vm:ReportsViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="20,16" Spacing="10">
+      <TextBlock Classes="title" Text="{l:T 'Reports'}" />
+      <Border Classes="banner" Classes.error="{Binding IsError}"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
+      <TextBlock Text="{Binding SiteText}" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="heading" Text="{l:T 'Data'}" />
+          <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" />
+          <TextBlock Classes="label" Text="{l:T 'Interface for the connection and DHCP sections'}" TextWrapping="Wrap" />
+          <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="heading" Text="{l:T 'Sections'}" />
+          <ItemsControl ItemsSource="{Binding Sections}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SectionChoice">
+                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" Width="230" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+      <WrapPanel>
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Format'}" />
+          <ComboBox Width="300" ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}" />
+        </StackPanel>
+        <StackPanel IsVisible="{Binding IsCsv}">
+          <TextBlock Classes="label" Text="{l:T 'CSV separator'}" />
+          <ComboBox Width="210" ItemsSource="{Binding Separators}" SelectedItem="{Binding SelectedSeparator}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="accent" Content="{l:T 'Save report...'}" Command="{Binding ExportCommand}" />
+            <Button Content="{l:T 'Open folder'}" Command="{Binding OpenFolderCommand}" IsVisible="{Binding HasFile}" />
+          </StackPanel>
+        </StackPanel>
+      </WrapPanel>
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsWorking}" />
+      <TextBlock Classes="label" TextWrapping="Wrap"
+                 Text="{l:T 'Reports never contain stored passwords. Notes are left out unless you select them, because the program cannot recognise every secret in free text.'}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

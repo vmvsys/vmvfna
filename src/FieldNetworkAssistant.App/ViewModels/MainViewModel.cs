@@ -42,8 +42,18 @@ public sealed partial class MainViewModel : ObservableObject
         Devices = new DevicesViewModel(services, ui, actions);
         Monitor = new MonitorViewModel(services, Network);
         Settings = new SettingsViewModel(services, ui, Network);
-        Pages = [Network, Scanner, Devices, Monitor, Settings];
-        _currentPage = Network;
+        Dhcp = new DhcpViewModel(services, ui, Network);
+        Traceroute = new TracerouteViewModel(services, Network);
+        Routes = new RoutesViewModel(services, Network);
+        Onvif = new OnvifViewModel(services, actions, Network);
+        Rtsp = new RtspViewModel(services, Network);
+        Sites = new SitesViewModel(services, ui, this);
+        Reports = new ReportsViewModel(services, ui, Network, this);
+        Dashboard = new DashboardViewModel(services, this);
+        Pages = [Dashboard, Network, Dhcp, Scanner, Traceroute, Routes, Onvif, Rtsp, Devices, Monitor, Sites, Reports, Settings];
+        _currentPage = Dashboard;
+        services.MonitorList = Monitor.Entries;
+        Monitor.Load(services.Sites.Active.Settings.Monitors);
 
         services.Configuration.StatusChanged += (_, status) =>
             Dispatcher.UIThread.Post(() => ConfigurationSummary = status.Message);
@@ -51,11 +61,79 @@ public sealed partial class MainViewModel : ObservableObject
         ConfigurationSummary = services.Configuration.Status.Message;
         UpdateDeviceSummary();
 
-        var warnings = new[] { services.Settings.LoadWarning, services.Inventory.LoadWarning }.Where(w => w is not null).ToList();
+        var warnings = new[] { services.Settings.LoadWarning, services.Inventory.LoadWarning, services.Fingerprint.Rules.Warning }
+            .Concat(services.Sites.Warnings)
+            .Where(w => w is not null)
+            .ToList();
         if (warnings.Count > 0)
         {
             Network.Warn(string.Join(" ", warnings));
+            _currentPage = Network;
         }
+    }
+
+    public DashboardViewModel Dashboard { get; }
+
+    public DhcpViewModel Dhcp { get; }
+
+    public TracerouteViewModel Traceroute { get; }
+
+    public RoutesViewModel Routes { get; }
+
+    public OnvifViewModel Onvif { get; }
+
+    public RtspViewModel Rtsp { get; }
+
+    public SitesViewModel Sites { get; }
+
+    public ReportsViewModel Reports { get; }
+
+    partial void OnCurrentPageChanged(PageViewModel value)
+    {
+        Routes.IsShown = value == Routes;
+        value.Activate();
+    }
+
+    public void OpenRtsp(Ipv4Address address, Core.Inventory.RtspFacts? known)
+    {
+        Rtsp.Prepare(address, known);
+        CurrentPage = Rtsp;
+    }
+
+    /// <summary>Stops everything that is running, removing added addresses. False when they could not be removed.</summary>
+    public async Task<bool> StopActivitiesAsync()
+    {
+        Scanner.CancelCommand.Execute(null);
+        Traceroute.Stop();
+        Onvif.Stop();
+        Rtsp.Cancel();
+        Devices.CancelIdentification();
+        if (Monitor.IsRunning)
+        {
+            await Monitor.StopCommand.ExecuteAsync(null);
+        }
+
+        if (Network.IsRunning)
+        {
+            await Network.StopCommand.ExecuteAsync(null);
+            return Network.ConfigurationError is null;
+        }
+
+        return true;
+    }
+
+    /// <summary>Replaces everything on screen that belongs to the previous site.</summary>
+    public void SiteChanged()
+    {
+        Devices.SiteChanged();
+        Scanner.SiteChanged();
+        Monitor.Load(_services.Sites.Active.Settings.Monitors);
+        Onvif.Clear();
+        Rtsp.Clear();
+        _services.LastTrace = null;
+        Reports.Load();
+        UpdateDeviceSummary();
+        Network.SelectPreferredAdapter();
     }
 
     public string WindowTitle { get; } = BuildInfo.Display;
@@ -92,6 +170,7 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task InitializeAsync()
     {
         await Network.RefreshAsync();
+        CurrentPage.Activate();
         if (_services.Settings.Current.Startup.StartConfigurationOnLaunch && Network.IsSelectionChosenByUser && Network.StartCommand.CanExecute(null))
         {
             await Network.StartCommand.ExecuteAsync(null);
