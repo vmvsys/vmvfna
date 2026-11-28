@@ -122,6 +122,11 @@ public class LayoutTests
         h.Vm.Monitor.StartCommand.Execute(null);
         await Harness.Until(() => h.Vm.Monitor.Rows.All(r => r.Stats.Sent >= 1));
         await h.Vm.Monitor.StopCommand.ExecuteAsync(null);
+
+        // The longest values the table can show after a week of checks every second.
+        var rows = h.Vm.Monitor.Rows;
+        rows[0].Update(rows[0].Stats with { Sent = 604800, Received = 604800, TotalMs = 604800L * 4000, CurrentMs = 4000 });
+        rows[1].Update(rows[1].Stats with { Sent = 604800, Received = 0 });
         return h;
     }
 
@@ -130,6 +135,9 @@ public class LayoutTests
     [InlineData(true, 1240, 800)]
     [InlineData(false, 960, 620)]
     [InlineData(false, 1240, 800)]
+    // Wide enough to lay out every table column; columns scrolled out of view are not measured.
+    [InlineData(true, 2200, 800)]
+    [InlineData(false, 2200, 800)]
     public async Task Every_text_fits_and_nothing_stays_untranslated(bool russian, double width, double height)
     {
         await using var h = await PopulatedAsync(russian, width, height);

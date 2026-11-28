@@ -58,7 +58,7 @@
           </DataGridTemplateColumn>
           <DataGridTextColumn Header="{l:T 'Latency'}" Binding="{Binding Current}" Width="112" x:DataType="vm:MonitorRow" />
           <DataGridTextColumn Header="{l:T 'Average'}" Binding="{Binding Average}" Width="104" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Loss'}" Binding="{Binding Loss}" Width="110" x:DataType="vm:MonitorRow" />
+          <DataGridTextColumn Header="{l:T 'Loss'}" Binding="{Binding Loss}" Width="182" x:DataType="vm:MonitorRow" />
           <DataGridTextColumn Header="{l:T 'Last OK'}" Binding="{Binding LastSuccess}" Width="92" x:DataType="vm:MonitorRow" />
           <DataGridTextColumn Header="{l:T 'Last fail'}" Binding="{Binding LastFailure}" Width="92" x:DataType="vm:MonitorRow" />
           <DataGridTextColumn Header="{l:T 'Uptime'}" Binding="{Binding Uptime}" Width="118" x:DataType="vm:MonitorRow" />
