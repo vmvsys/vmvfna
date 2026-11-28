@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Writes THIRD-PARTY-NOTICES.txt from the license files of the packages that end up in the executable.
 
-Run after `dotnet publish` (the packages must be in the NuGet cache):  python3 scripts/build-notices.py release
+Run after `dotnet publish` (the packages must be in the NuGet cache):
+    python3 scripts/build-notices.py <output folder> [win-x64 | win-arm64]
 """
 import json
 import pathlib
@@ -28,7 +29,8 @@ def main():
     output = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "release")
     assets = json.loads((ROOT / "src/FieldNetworkAssistant.App/obj/project.assets.json").read_text(encoding="utf-8"))
     cache = pathlib.Path(next(iter(assets["packageFolders"])))
-    target = next(v for k, v in assets["targets"].items() if k.endswith("/win-x64"))
+    runtime = sys.argv[2] if len(sys.argv) > 2 else "win-x64"
+    target = next(v for k, v in assets["targets"].items() if k.endswith("/" + runtime))
 
     packages = []
     for key, value in sorted(target.items()):
@@ -37,7 +39,7 @@ def main():
             packages.append(tuple(key.split("/")))
     for framework in assets["project"]["frameworks"].values():
         for dependency in framework.get("downloadDependencies", []):
-            if dependency["name"] == "Microsoft.NETCore.App.Runtime.win-x64":
+            if dependency["name"] == f"Microsoft.NETCore.App.Runtime.{runtime}":
                 packages.append((dependency["name"], dependency["version"].strip("[]").split(",")[0]))
 
     parts = ["VMVFNA includes the following third-party components.\n"]
@@ -70,6 +72,8 @@ def main():
         "Compiled from the public listings of the IEEE Registration Authority (MA-L, MA-M, MA-S, IAB),\n"
         "https://standards-oui.ieee.org/. Organisation names belong to their owners.\n"
     )
+    font_license = (ROOT / "data/fonts/OFL.txt").read_text(encoding="utf-8").replace("\r\n", "\n").strip()
+    parts.append("=" * 100 + "\nNoto Sans fonts (used in PDF reports)\n\n" + font_license + "\n")
     output.mkdir(parents=True, exist_ok=True)
     target_file = output / "THIRD-PARTY-NOTICES.txt"
     with open(target_file, "w", encoding="utf-8", newline="\r\n") as handle:

@@ -9,6 +9,14 @@
   #error SourceDir (folder with VMVFNA.exe) is required
 #endif
 
+; "x64compatible" (also installs on Windows on ARM under emulation) or "arm64" for the native ARM64 build.
+#ifndef Arch
+  #define Arch "x64compatible"
+#endif
+#ifndef Suffix
+  #define Suffix ""
+#endif
+
 #define Name "VMVFNA"
 
 [Setup]
@@ -25,12 +33,12 @@ DefaultGroupName={#Name}
 DisableProgramGroupPage=yes
 UninstallDisplayName={#Name}
 UninstallDisplayIcon={app}\{#Name}.exe
-OutputBaseFilename={#Name}-Setup-{#BuildNumber}
+OutputBaseFilename={#Name}-Setup-{#BuildNumber}{#Suffix}
 SetupIconFile=..\src\FieldNetworkAssistant.App\Assets\app.ico
 ; Program Files is writable by administrators only, which also protects the elevated helper (the same file).
 PrivilegesRequired=admin
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed={#Arch}
+ArchitecturesInstallIn64BitMode={#Arch}
 MinVersion=10.0.19041
 Compression=lzma2
 SolidCompression=yes

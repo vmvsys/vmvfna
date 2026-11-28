@@ -18,7 +18,7 @@ namespace FieldNetworkAssistant.App.Diagnostics;
 /// Wi-Fi, or the one named with --adapter) and removes them.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class SelfTest(string directory, string? adapterName, bool forceHelper)
+public sealed partial class SelfTest(string directory, string? adapterName, bool forceHelper)
 {
     private static readonly Ipv4Subnet[] TestSubnets = [Ipv4Subnet.Parse("172.31.253.0/24"), Ipv4Subnet.Parse("192.168.253.0/24")];
 
@@ -148,6 +148,9 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
         // --- Scanner --------------------------------------------------------------------------------------------
         await ScanAsync(services, original.Id, added[0]);
         await ScanLocalAsync(services, original.Id, primary);
+
+        // --- Diagnostic tools and reports (read only) -----------------------------------------------------------
+        await DiagnosticsAsync(services, original, added);
 
         // --- Vendor lookup --------------------------------------------------------------------------------------
         var vendor = original.Mac is { } mac ? services.Vendors.Lookup(mac) : null;

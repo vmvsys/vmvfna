@@ -71,7 +71,7 @@ public sealed class TcpPortProbe : ITcpPortProbe
     /// By default Windows repeats the SYN after a refusal, so a closed port takes about two seconds to report. One
     /// retransmission keeps tolerance for a lost packet while letting refusals arrive well inside the timeout.
     /// </summary>
-    private static void LimitSynRetries(Socket socket)
+    internal static void LimitSynRetries(Socket socket)
     {
         if (!OperatingSystem.IsWindows())
         {

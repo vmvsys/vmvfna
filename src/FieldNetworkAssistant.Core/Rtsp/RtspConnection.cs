@@ -34,6 +34,8 @@ public sealed class RtspConnection : IAsyncDisposable
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
+            // So that a refusal is reported as a refusal well inside the time limit.
+            Scanning.TcpPortProbe.LimitSynRetries(socket);
             if (source is { } from)
             {
                 socket.Bind(new IPEndPoint(from.ToIPAddress(), 0));

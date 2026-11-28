@@ -48,7 +48,8 @@ public static class LayoutAudit
                 // A wrapped text must get its full height, and no single word may be wider than the space.
                 var word = text.Split([' ', '\n'], StringSplitOptions.RemoveEmptyEntries)
                     .Max(w => Measure(w, typeface, block.FontSize, double.PositiveInfinity).Width);
-                if (word > available + Tolerance)
+                // Selectable values (addresses, names from devices) are broken anywhere by wrapping.
+                if (word > available + Tolerance && block is not SelectableTextBlock)
                 {
                     problems.Add(new("Word wider than its place", text, word, available));
                     continue;

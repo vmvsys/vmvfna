@@ -12,12 +12,14 @@ permissions:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # The released version that an upgrade must keep the data of.
+  PREVIOUS_RELEASE: "2811261854"
 
 jobs:
   x64:
     name: Windows Server 2025 x64 (build, test, package, verify)
     runs-on: windows-2025
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -77,6 +79,27 @@ jobs:
           name: VMVFNA-win-x64
           path: out/
           retention-days: 14
+      - name: Publish the native ARM64 executable and installer
+        if: ${{ !cancelled() }}
+        run: |
+          $build = (Get-Content out/BUILD.txt).Trim()
+          ./scripts/publish.ps1 -Output "$pwd/out-arm64" -Runtime win-arm64 -BuildNumber $build
+          Set-Content -Path out-arm64/BUILD.txt -Value $build
+          python scripts/build-notices.py out-arm64 win-arm64
+          if ($LASTEXITCODE -ne 0) { throw "third-party notices failed" }
+          ./scripts/installer.ps1 -SourceDir "$pwd/out-arm64" -BuildNumber $build -Runtime win-arm64
+          # The portable ARM64 file is released as VMVFNA-<build>-arm64.exe.
+          $lines = @(
+            "$((Get-FileHash out-arm64/VMVFNA.exe -Algorithm SHA256).Hash.ToLower())  VMVFNA-$build-arm64.exe",
+            "$((Get-FileHash "out-arm64/VMVFNA-Setup-$build-arm64.exe" -Algorithm SHA256).Hash.ToLower())  VMVFNA-Setup-$build-arm64.exe")
+          Set-Content -Path out-arm64/SHA256-arm64.txt -Value $lines
+          Get-Content out-arm64/SHA256-arm64.txt
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: VMVFNA-win-arm64
+          path: out-arm64/
+          retention-days: 14
       - name: Self-test of the executable (administrator, direct)
         if: ${{ !cancelled() }}
         run: |
@@ -113,6 +136,14 @@ jobs:
       - name: Installer - install, run, uninstall
         if: ${{ !cancelled() }}
         run: ./scripts/test-installer.ps1 -Folder "$pwd/out" -Reports "$pwd/reports/installer"
+      - name: Upgrade from the previous release
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:PREVIOUS_RELEASE --pattern "VMVFNA-Setup-$env:PREVIOUS_RELEASE.exe" --dir "$pwd\previous"
+          if ($LASTEXITCODE -ne 0) { throw "the previous release could not be downloaded" }
+          ./scripts/test-upgrade.ps1 -Previous "$pwd\previous\VMVFNA-Setup-$env:PREVIOUS_RELEASE.exe" -Folder "$pwd\out" -Reports "$pwd\reports\upgrade"
       - name: Logs
         if: ${{ !cancelled() }}
         run: Get-ChildItem reports -Recurse -Filter app.log | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName }
@@ -124,14 +155,15 @@ jobs:
             reports/**/*.txt
             reports/**/*.png
             reports/**/*.log
+            reports/**/sample-report.*
           retention-days: 14
 
   arm64:
-    name: Windows 11 (ARM64 runner, x64 executable under emulation)
+    name: Windows 11 ARM64 (native ARM64 build, and x64 under emulation)
     needs: x64
     if: ${{ !cancelled() }}
     runs-on: windows-11-arm
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
@@ -180,9 +212,32 @@ jobs:
       - name: UI check without administrator rights
         if: ${{ !cancelled() }}
         run: ./scripts/ui-check-unelevated.ps1 -Exe "$pwd\out\VMVFNA.exe" -Folder "$pwd\reports\ui-user"
-      - name: Installer - install, run, uninstall
+      - name: Installer - install, run, uninstall (x64 under emulation)
         if: ${{ !cancelled() }}
         run: ./scripts/test-installer.ps1 -Folder "$pwd/out" -Reports "$pwd/reports/installer"
+
+      # --- The native ARM64 build -------------------------------------------------------------------------------
+      - uses: actions/download-artifact@v8
+        with:
+          name: VMVFNA-win-arm64
+          path: out-arm64
+      - name: ARM64 self-test through the helper process
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out-arm64/VMVFNA.exe" -Arguments "--verify", "$pwd\reports\arm64-helper", "--force-helper"
+          $code = $LASTEXITCODE
+          Get-Content reports/arm64-helper/verify.txt
+          exit $code
+      - name: ARM64 UI check
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out-arm64/VMVFNA.exe" -Arguments "--ui-check", "$pwd\reports\arm64-ui"
+          $code = $LASTEXITCODE
+          Get-Content reports/arm64-ui/ui-check.txt
+          exit $code
+      - name: ARM64 installer - install, run, uninstall
+        if: ${{ !cancelled() }}
+        run: ./scripts/test-installer.ps1 -Folder "$pwd/out-arm64" -Reports "$pwd/reports/arm64-installer" -Suffix "-arm64"
       - name: Logs
         if: ${{ !cancelled() }}
         run: Get-ChildItem reports -Recurse -Filter app.log | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName }
@@ -194,4 +249,5 @@ jobs:
             reports/**/*.txt
             reports/**/*.png
             reports/**/*.log
+            reports/**/sample-report.*
           retention-days: 14

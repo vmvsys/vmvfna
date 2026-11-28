@@ -46,7 +46,7 @@ public sealed class WindowsDhcpInfoProvider(IAppLog? log = null) : IDhcpInfoProv
         };
     }
 
-    private DhcpLeaseDetails? ReadApi(string adapterId)
+    internal DhcpLeaseDetails? ReadApi(string adapterId)
     {
         uint size = 0;
         var status = Native.GetAdaptersInfo(IntPtr.Zero, ref size);

@@ -1,0 +1,192 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using FieldNetworkAssistant.App.Localization;
+using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core.Diagnostics;
+using FieldNetworkAssistant.Core.Net;
+using FieldNetworkAssistant.Core.Onvif;
+using FieldNetworkAssistant.Core.Rtsp;
+using FieldNetworkAssistant.Core.Security;
+using FieldNetworkAssistant.Core.Sites;
+using FieldNetworkAssistant.Reports;
+
+namespace FieldNetworkAssistant.App.Diagnostics;
+
+public sealed partial class SelfTest
+{
+    private async Task DiagnosticsAsync(AppServices services, AdapterSnapshot original, IReadOnlyList<AdapterAddress> added)
+    {
+        var environment = services.Platform.Environment;
+        var current = environment.Capture().FindAdapter(original.Id)!;
+        var primary = original.Addresses.First(a => a.Origin == AddressOrigin.Dhcp);
+
+        // DHCP inspector
+        var lease = services.Platform.DhcpInfo.Read(current);
+        var dhcp = DhcpInspector.Inspect(current, lease, DateTimeOffset.Now, await services.Platform.Broker.GetOwnedAsync());
+        _report.Line(string.Empty);
+        _report.Line($"DHCP: {dhcp.Status} server={dhcp.Server} obtained={dhcp.LeaseObtained:O} expires={dhcp.LeaseExpires:O} T1={dhcp.Renewal:O} T2={dhcp.Rebinding:O} suffix={dhcp.DomainName}");
+        _report.Check(
+            "The DHCP inspector reports the leased address and server",
+            dhcp.Status == DhcpStatus.Bound && dhcp.Address?.Address == primary.Address && dhcp.Server is { } server && current.DhcpServers.Contains(server),
+            $"{dhcp.Status}, {dhcp.Address?.Address}, server {dhcp.Server}");
+        _report.Check(
+            "The lease times are read and plausible",
+            dhcp.LeaseObtained <= DateTimeOffset.Now.AddMinutes(2) && dhcp.LeaseExpires > DateTimeOffset.Now && dhcp.LeaseDuration > TimeSpan.FromMinutes(1),
+            $"{dhcp.LeaseObtained} - {dhcp.LeaseExpires}");
+
+        // Route table
+        var routes = RouteAnalysis.Build(services.Platform.Routes.Read(), environment.Capture());
+        _report.Line($"Routes: {routes.Count}");
+        foreach (var route in routes.Take(30))
+        {
+            _report.Line($"  {route.Route.Destination} via {route.Route.NextHop} {route.InterfaceName} {route.InterfaceAddress} metric {route.Route.RouteMetric}+{route.Route.InterfaceMetric} {route.Kind} protocol {route.Route.Protocol}");
+        }
+
+        _report.Check(
+            "The route table shows the default route through the DHCP gateway",
+            routes.Any(r => r.Kind == RouteKind.Default && r.InterfaceId == original.Id && original.Gateways.Contains(r.Route.NextHop) && r.Route.InterfaceMetric is not null),
+            string.Join("; ", routes.Where(r => r.Kind == RouteKind.Default).Select(r => $"{r.Route.NextHop} on {r.InterfaceName}")));
+        _report.Check(
+            "Added subnets appear as on-link routes",
+            added.All(a => routes.Any(r => r.Route.Destination == a.Subnet && r.Kind == RouteKind.OnLink && r.InterfaceId == original.Id)),
+            string.Join(", ", added.Select(a => a.Subnet.ToString())));
+
+        // Traceroute
+        var own = await services.Traceroute.RunAsync(new TraceRequest { Target = added[0].Address, Source = added[0].Address, MaxHops = 3, ResolveNames = false });
+        _report.Check("Traceroute reaches an address of this computer in one hop", own.Outcome == TraceOutcome.Reached && own.Hops.Count == 1, $"{own.Outcome}, {own.Hops.Count} hop(s)");
+        var outside = await services.Traceroute.RunAsync(new TraceRequest { Target = Ipv4Address.Parse("1.1.1.1"), Source = primary.Address, MaxHops = 6, TimeoutMs = 700, ResolveNames = false });
+        foreach (var hop in outside.Hops)
+        {
+            _report.Line($"  hop {hop.Ttl}: {hop.Status} {string.Join(',', hop.Addresses)} {string.Join('/', hop.Times.Select(t => t?.ToString() ?? "*"))} {hop.Error}");
+        }
+
+        _report.Check("Traceroute to the internet sends probes with a hop limit (routers may stay silent)", outside.Outcome != TraceOutcome.Failed && outside.Hops.Count > 0, outside.Outcome.ToString());
+
+        // ONVIF discovery: there is normally no camera here, so only the exchange itself is checked.
+        var discovery = await services.Discovery.DiscoverAsync(new DiscoveryOptions { Source = primary.Address, Duration = TimeSpan.FromSeconds(3) });
+        _report.Check("ONVIF discovery sends its probes and finishes", !discovery.Cancelled, $"{discovery.Devices.Count} device(s), {discovery.Datagrams} datagram(s) in {discovery.Elapsed.TotalSeconds:0.0} s");
+
+        // RTSP against a closed port and against a listener that speaks it.
+        RtspUrl.TryParse($"rtsp://{added[0].Address}:9/", out var closed, out _);
+        var refused = await services.Rtsp.RunAsync(new RtspTestRequest { Url = closed, Target = added[0].Address, Source = added[0].Address, Timeout = TimeSpan.FromSeconds(4) });
+        _report.Check("RTSP reports a closed port as no connection", !refused.TcpConnected && !refused.EndpointDetected, refused.Steps[0].Reason.ToString());
+        await RtspLoopAsync(services, added[0].Address);
+
+        // Type guess for the DHCP gateway from what is known about it.
+        var gateway = services.Inventory.Records.FirstOrDefault(r => original.Gateways.Contains(r.IpAddress))
+                      ?? new Core.Inventory.DeviceRecord { IpAddress = original.Gateways.FirstOrDefault() };
+        var guess = services.Fingerprint.Evaluate(gateway, original.Gateways.ToHashSet());
+        _report.Check("The default gateway is recognised as a router, with its reason", guess.TypeId == "router" && guess.Evidence.Any(e => e.RuleId == "is-gateway"), $"{guess.TypeId} {guess.Confidence}");
+
+        Reports(services, current, dhcp, routes, outside);
+        Sites(services);
+        Credentials(services);
+    }
+
+    /// <summary>A minimal RTSP answer over the real network stack, bound to an added address.</summary>
+    private async Task RtspLoopAsync(AppServices services, Ipv4Address address)
+    {
+        var listener = new TcpListener(address.ToIPAddress(), 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        var serving = Task.Run(async () =>
+        {
+            using var client = await listener.AcceptTcpClientAsync();
+            var stream = client.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII);
+            while (await reader.ReadLineAsync() is { Length: > 0 } line)
+            {
+                var sequence = "1";
+                while (await reader.ReadLineAsync() is { Length: > 0 } header)
+                {
+                    if (header.StartsWith("CSeq:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sequence = header[5..].Trim();
+                    }
+                }
+
+                const string Sdp = "v=0\r\ns=test\r\nm=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\n";
+                var body = line.StartsWith("DESCRIBE", StringComparison.Ordinal) ? Sdp : string.Empty;
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"RTSP/1.0 200 OK\r\nCSeq: {sequence}\r\nContent-Length: {body.Length}\r\n\r\n{body}"));
+            }
+        });
+        try
+        {
+            RtspUrl.TryParse($"rtsp://{address}:{port}/test", out var url, out _);
+            var result = await services.Rtsp.RunAsync(new RtspTestRequest { Url = url, Target = address, Source = address, Transports = RtspTransports.None, Timeout = TimeSpan.FromSeconds(5) });
+            _report.Check("RTSP stages succeed against a responder on this computer", result is { OptionsSucceeded: true, StreamInfoAvailable: true }, string.Join(", ", result.Steps.Select(s => $"{s.Stage}={s.Outcome}")));
+            await serving.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    private void Reports(AppServices services, AdapterSnapshot adapter, DhcpReport dhcp, IReadOnlyList<RouteView> routes, TraceResult trace)
+    {
+        var data = new ReportData
+        {
+            SiteName = "Self-test — самопроверка",
+            Interface = adapter,
+            Dhcp = dhcp,
+            Routes = routes,
+            Traceroute = trace,
+            Devices = services.Inventory.Records,
+            Monitoring = services.Monitor.Stats,
+        };
+        var builder = new ReportBuilder(services.Fingerprint, Translate.Category);
+        try
+        {
+            var document = builder.Build(data, ReportSections.Default);
+            var pdf = PdfExport.Write(document);
+            File.WriteAllBytes(Path.Combine(directory, "sample-report.pdf"), pdf);
+            var html = HtmlExport.Write(document, "en");
+            File.WriteAllText(Path.Combine(directory, "sample-report.html"), html);
+            var csv = CsvExport.Write(document, ',');
+            File.WriteAllBytes(Path.Combine(directory, "sample-report.csv"), CsvExport.Encode(csv.First(f => f.Suffix.Length == 0).Content));
+            var json = JsonExport.Write(data, ReportSections.Default);
+            File.WriteAllText(Path.Combine(directory, "sample-report.json"), json);
+            using var parsed = JsonDocument.Parse(json);
+            _report.Check(
+                "PDF, HTML, CSV and JSON reports are written from live data",
+                pdf.Length > 20_000 && html.Contains(adapter.Name, StringComparison.Ordinal) && csv.Count >= 3,
+                $"PDF {pdf.Length} bytes, {document.Sections.Count} sections");
+        }
+        catch (Exception ex)
+        {
+            _report.Check("PDF, HTML, CSV and JSON reports are written from live data", false, ex.ToString());
+        }
+    }
+
+    private void Sites(AppServices services)
+    {
+        var devices = services.Inventory.Records.Count;
+        var (site, error) = services.Sites.Create("Self-test site", string.Empty, copyCurrentSettings: false);
+        var switched = site is not null && services.Sites.Activate(site.Id, []) is null && services.Inventory.Records.Count == 0;
+        var back = services.Sites.Activate(SiteProfile.DefaultId, []) is null && services.Inventory.Records.Count == devices;
+        var removed = site is not null && services.Sites.Delete(site.Id) is null;
+        _report.Check("A site can be created, activated, left and deleted", switched && back && removed, error ?? $"{devices} device(s) kept");
+    }
+
+    private void Credentials(AppServices services)
+    {
+        const string Key = "selftest:credential";
+        var store = services.Platform.Credentials;
+        try
+        {
+            var saved = store.Save(Key, new DeviceCredential("selftest", "пароль-Test-1"));
+            var read = store.Read(Key);
+            store.Delete(Key);
+            _report.Check(
+                "A password can be stored in the Windows Credential Manager and removed",
+                saved && read is { UserName: "selftest", Password: "пароль-Test-1" } && store.Read(Key) is null);
+        }
+        catch (System.ComponentModel.Win32Exception ex)
+        {
+            _report.Check("A password can be stored in the Windows Credential Manager and removed", false, ex.Message);
+        }
+    }
+}

@@ -1,4 +1,4 @@
-# Builds the portable, self-contained Windows x64 VMVFNA.exe into .\release
+# Builds the portable, self-contained VMVFNA.exe for Windows (x64 by default, or win-arm64) into .\release
 param(
     [string]$Output = "$PSScriptRoot\..\release",
     [string]$Runtime = "win-x64",

@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.Core;
+using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Sites;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Windows;
 using FieldNetworkAssistant.Windows.Elevation;
@@ -42,6 +44,12 @@ public static class CommandLine
             return true;
         }
 
+        if (Value(args, "--check-data") is { } report)
+        {
+            exitCode = CheckData(Path.GetFullPath(report));
+            return true;
+        }
+
         if (Value(args, "--verify-hold") is { } hold)
         {
             exitCode = SelfTest.HoldAsync(hold, Value(args, "--adapter") ?? string.Empty, args.Contains("--direct")).GetAwaiter().GetResult();
@@ -49,6 +57,37 @@ public static class CommandLine
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// <c>--check-data &lt;file&gt;</c>: reads the settings, sites, devices and saved scans of this user and writes
+    /// what was found. Changes nothing; used to confirm that data survived an upgrade.
+    /// </summary>
+    private static int CheckData(string reportPath)
+    {
+        var log = Core.Logging.NullLog.Instance;
+        var data = AppPaths.DataDirectory;
+        var lines = new List<string> { $"{BuildInfo.Display} data check", $"Folder: {data}" };
+        var settings = new SettingsService(Path.Combine(data, "settings.json"), log);
+        var sites = new SiteManager(data, settings, log);
+        var problems = new List<string?> { settings.LoadWarning }.Concat(sites.Warnings).Where(w => w is not null).ToList();
+        lines.Add($"Subnet profiles: {settings.Current.Profiles.Count} (selected: {settings.Current.Profiles.Count(p => p.Enabled)})");
+        foreach (var site in sites.Sites)
+        {
+            var inventory = new Core.Inventory.DeviceInventory(sites.DevicesPath(site.Id), log: log);
+            if (inventory.LoadWarning is { } warning)
+            {
+                problems.Add(warning);
+            }
+
+            lines.Add($"Site {site.Id}: devices={inventory.Records.Count} favorites={inventory.Records.Count(r => r.IsFavorite)} scans={sites.Scans(site.Id).LoadAll().Count} active={site.Id == sites.Active.Id}");
+        }
+
+        lines.AddRange(problems.Select(p => "Problem: " + p));
+        lines.Add(problems.Count == 0 ? "RESULT: data read" : "RESULT: problems");
+        Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
+        File.WriteAllLines(reportPath, lines);
+        return problems.Count == 0 ? 0 : 1;
     }
 
     /// <summary>Removes every address the application added. Useful if the user interface cannot be started.</summary>

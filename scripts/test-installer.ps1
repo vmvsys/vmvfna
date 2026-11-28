@@ -1,6 +1,6 @@
 # CI check: silent install, run the installed program, uninstall with an added address still present.
 # Requires an elevated console on a disposable machine with a DHCP-configured Ethernet adapter.
-param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Reports)
+param([Parameter(Mandatory)][string]$Folder, [Parameter(Mandatory)][string]$Reports, [string]$Suffix = "")
 $ErrorActionPreference = "Stop"
 $script:failures = 0
 New-Item -ItemType Directory -Force $Reports | Out-Null
@@ -23,7 +23,7 @@ function Wait-Until([scriptblock]$condition, [int]$seconds) {
 }
 
 $build = (Get-Content (Join-Path $Folder "BUILD.txt")).Trim()
-$setup = (Resolve-Path (Join-Path $Folder "VMVFNA-Setup-$build.exe")).Path
+$setup = (Resolve-Path (Join-Path $Folder "VMVFNA-Setup-$build$Suffix.exe")).Path
 $app = Join-Path $env:ProgramFiles "VMVFNA"
 $exe = Join-Path $app "VMVFNA.exe"
 $data = Join-Path $env:ProgramData "VMVFNA"

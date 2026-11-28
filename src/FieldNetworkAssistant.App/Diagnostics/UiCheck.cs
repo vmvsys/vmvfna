@@ -14,7 +14,7 @@ namespace FieldNetworkAssistant.App.Diagnostics;
 /// measuring how long the interface thread is ever blocked, saves screenshots and closes the application.
 /// It changes no network settings.
 /// </summary>
-public sealed class UiCheck(string directory)
+public sealed partial class UiCheck(string directory)
 {
     private const int MaximumStallMs = 1000;
 
@@ -61,6 +61,8 @@ public sealed class UiCheck(string directory)
             await Task.Delay(4500);
             _report.Check("Monitoring updates the table", vm.Monitor.Rows.All(r => r.Stats.Sent >= 2), string.Join("; ", vm.Monitor.Rows.Select(r => $"{r.Address} {r.State} {r.Loss}")));
             Capture(window, "4-monitor");
+
+            await DiagnosticsAsync(window, vm);
 
             vm.CurrentPage = vm.Settings;
             await Task.Delay(700);
@@ -130,6 +132,7 @@ public sealed class UiCheck(string directory)
     /// <summary>Adapter names, vendor names and other values that may be shortened.</summary>
     private static bool IsData(string text) =>
         text.StartsWith('[') || text.Contains("Hyper-V", StringComparison.Ordinal) || System.Net.IPAddress.TryParse(text, out _)
+        || text.Contains("://", StringComparison.Ordinal) || text.StartsWith('★')
         || text.StartsWith("Unknown (locally", StringComparison.Ordinal) || text.StartsWith("\u041d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u0435\u043d (", StringComparison.Ordinal);
 
     private async Task ScanAsync(MainWindow window, MainViewModel vm)
