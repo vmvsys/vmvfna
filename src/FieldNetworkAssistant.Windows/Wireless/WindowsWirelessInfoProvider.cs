@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Wireless;
 
@@ -94,7 +95,7 @@ public sealed class WindowsWirelessInfoProvider : IWirelessInfoProvider, IDispos
             catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
             {
                 _log.Error("Wi-Fi information from the driver could not be decoded", ex);
-                return WirelessInfo.Unavailable(adapterId, "The wireless driver returned data that could not be read.");
+                return WirelessInfo.Unavailable(adapterId, L.T("The wireless driver returned data that could not be read."));
             }
         }
     }
@@ -127,7 +128,7 @@ public sealed class WindowsWirelessInfoProvider : IWirelessInfoProvider, IDispos
     {
         if (_disposed)
         {
-            _openFailure = "Wi-Fi information is no longer available.";
+            _openFailure = L.T("Wi-Fi information is no longer available.");
             return false;
         }
 
@@ -152,14 +153,14 @@ public sealed class WindowsWirelessInfoProvider : IWirelessInfoProvider, IDispos
             }
 
             _openFailure = status == ErrorServiceNotActive
-                ? "The WLAN AutoConfig service is not running, so Windows provides no Wi-Fi information."
-                : $"Windows did not open the Wi-Fi interface (error {status}).";
+                ? L.T("The WLAN AutoConfig service is not running, so Windows provides no Wi-Fi information.")
+                : L.F("Windows did not open the Wi-Fi interface (error {0}).", status);
             return false;
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
         {
             _opened = true;
-            _openFailure = "The Windows Wireless LAN component is not installed on this system.";
+            _openFailure = L.T("The Windows Wireless LAN component is not installed on this system.");
             _log.Warn("Wi-Fi information is not available", ("reason", ex.Message));
             return false;
         }
@@ -170,7 +171,7 @@ public sealed class WindowsWirelessInfoProvider : IWirelessInfoProvider, IDispos
         var status = WlanNative.WlanEnumInterfaces(_handle, IntPtr.Zero, out var listPointer);
         if (status != 0)
         {
-            return WirelessInfo.Unavailable(adapterId, $"Windows could not list Wi-Fi interfaces (error {status}).");
+            return WirelessInfo.Unavailable(adapterId, L.F("Windows could not list Wi-Fi interfaces (error {0}).", status));
         }
 
         byte[] list;
@@ -187,7 +188,7 @@ public sealed class WindowsWirelessInfoProvider : IWirelessInfoProvider, IDispos
         var entry = Guid.TryParse(adapterId, out var id) ? WlanData.ParseInterfaces(list).FirstOrDefault(i => i.Id == id) : null;
         if (entry is null)
         {
-            return WirelessInfo.Unavailable(adapterId, "Windows provides no Wi-Fi information for this adapter (the driver may not support it).");
+            return WirelessInfo.Unavailable(adapterId, L.T("Windows provides no Wi-Fi information for this adapter (the driver may not support it)."));
         }
 
         var info = new WirelessInfo

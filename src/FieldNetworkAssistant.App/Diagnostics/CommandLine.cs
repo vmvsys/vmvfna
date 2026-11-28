@@ -5,6 +5,7 @@ using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Windows;
 using FieldNetworkAssistant.Windows.Elevation;
+using FieldNetworkAssistant.Core.Localization;
 
 namespace FieldNetworkAssistant.App.Diagnostics;
 
@@ -56,13 +57,14 @@ public static class CommandLine
         var log = new JsonFileLog(Path.Combine(AppPaths.DataDirectory, "logs", "app.log"));
         using var environment = new WindowsNetworkEnvironment(log);
         await using var broker = new ElevatingAddressBroker(environment, log);
+        WindowsPlatform.ApplyLanguage(AppPaths.DataDirectory);
         var result = await broker.RemoveAllAsync();
         if (broker.UsesHelper)
         {
             await broker.ShutdownAsync(removeAddresses: false);
         }
 
-        var text = result.IsSuccess ? $"All addresses added by {BuildInfo.ProductName} have been removed." : result.Message;
+        var text = result.IsSuccess ? L.F("All addresses added by {0} have been removed.", BuildInfo.ProductName) : result.Message;
         log.Info("Command line clean-up", ("result", result.Status), ("message", text));
         if (!quiet)
         {

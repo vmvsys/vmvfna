@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 
@@ -51,6 +52,9 @@ public static class BrokerProtocol
 
         /// <summary>Whether the user allowed addresses on virtual adapters.</summary>
         public bool AllowVirtualAdapters { get; init; }
+
+        /// <summary>Language of the messages returned to the user.</summary>
+        public bool Russian { get; init; }
     }
 
     public sealed record Response
@@ -124,7 +128,7 @@ public static class BrokerProtocol
 }
 
 /// <summary>Serves broker requests on an already authenticated stream.</summary>
-public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Action<AdapterPolicy>? applyPolicy = null)
+public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Action<BrokerSettings>? applySettings = null)
 {
     private const int MaxConcurrentRequests = 32;
     private readonly IAppLog _log = log ?? NullLog.Instance;
@@ -239,7 +243,7 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
                     break;
                 case BrokerProtocol.Options:
                     CleanupOnExit = request.CleanupOnExit;
-                    applyPolicy?.Invoke(new AdapterPolicy(request.AllowVirtualAdapters));
+                    applySettings?.Invoke(new BrokerSettings(request.CleanupOnExit, request.AllowVirtualAdapters, request.Russian));
                     result = BrokerResult.Ok;
                     break;
                 case BrokerProtocol.Owned:
@@ -252,7 +256,7 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
                 case BrokerProtocol.Add or BrokerProtocol.Remove:
                     if (string.IsNullOrWhiteSpace(request.AdapterId) || !Ipv4Address.TryParse(request.Address, out var address))
                     {
-                        result = new(BrokerStatus.Rejected, "Invalid adapter or address.");
+                        result = new(BrokerStatus.Rejected, L.T("Invalid adapter or address."));
                     }
                     else if (request.Op == BrokerProtocol.Add)
                     {
@@ -265,13 +269,13 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
 
                     break;
                 default:
-                    result = new(BrokerStatus.Rejected, "Unknown operation.");
+                    result = new(BrokerStatus.Rejected, L.T("Unknown operation."));
                     break;
             }
         }
         catch (OperationCanceledException)
         {
-            result = new(BrokerStatus.Failed, "Cancelled.");
+            result = new(BrokerStatus.Failed, L.T("Cancelled."));
         }
         catch (Exception ex)
         {
@@ -363,7 +367,13 @@ public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
 
     public async Task<BrokerResult> SetOptionsAsync(BrokerSettings settings, CancellationToken cancellationToken = default) =>
         ToResult(await SendAsync(
-            new() { Op = BrokerProtocol.Options, CleanupOnExit = settings.CleanupOnExit, AllowVirtualAdapters = settings.AllowVirtualAdapters },
+            new()
+            {
+                Op = BrokerProtocol.Options,
+                CleanupOnExit = settings.CleanupOnExit,
+                AllowVirtualAdapters = settings.AllowVirtualAdapters,
+                Russian = settings.Russian,
+            },
             cancellationToken).ConfigureAwait(false));
 
     public async Task<BrokerResult> ShutdownAsync(bool cleanup, CancellationToken cancellationToken = default) =>
@@ -381,7 +391,7 @@ public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
     private static BrokerResult ToResult(BrokerProtocol.Response response) => new(response.Status, response.Message);
 
     private static BrokerProtocol.Response Lost(long id) =>
-        new() { Id = id, Status = BrokerStatus.Failed, Message = "The connection to the elevated helper was lost." };
+        new() { Id = id, Status = BrokerStatus.Failed, Message = L.T("The connection to the elevated helper was lost.") };
 
     private async Task<BrokerProtocol.Response> SendAsync(BrokerProtocol.Request request, CancellationToken cancellationToken)
     {

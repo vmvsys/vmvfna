@@ -6,6 +6,7 @@ using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Windows.Elevation;
+using FieldNetworkAssistant.Core.Localization;
 
 namespace FieldNetworkAssistant.App;
 
@@ -20,7 +21,7 @@ public static class Program
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
         {
-            Console.Error.WriteLine($"{BuildInfo.ProductName} requires Windows 10 version 2004 or Windows 11.");
+            Console.Error.WriteLine(L.F("{0} requires Windows 10 version 2004 or Windows 11.", BuildInfo.ProductName));
             return 1;
         }
 
@@ -36,10 +37,11 @@ public static class Program
         }
 
         var uiCheck = CommandLine.Value(args, "--ui-check");
+        WindowsPlatform.ApplyLanguage(AppPaths.DataDirectory);
         using var instance = new Mutex(initiallyOwned: true, InstanceName, out var first);
         if (!first)
         {
-            NativeMessage($"{BuildInfo.ProductName} is already running.");
+            NativeMessage(L.F("{0} is already running.", BuildInfo.ProductName));
             return 0;
         }
 
@@ -65,7 +67,7 @@ public static class Program
             check?.Abort(ex);
             if (check is null)
             {
-                NativeMessage($"{BuildInfo.ProductName} stopped unexpectedly:\n{ex.Message}\n\nSee the log in {dataDirectory}.");
+                NativeMessage(L.F("{0} stopped unexpectedly:\n{1}\n\nSee the log in {2}.", BuildInfo.ProductName, ex.Message, dataDirectory));
             }
 
             return 1;

@@ -3,6 +3,7 @@ using System.Security.Principal;
 using System.Text.Json;
 using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Persistence;
 
@@ -35,7 +36,7 @@ public static class SecureStorage
         {
             if (info.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
-                throw new UnauthorizedAccessException($"'{path}' is a link; remove it and try again.");
+                throw new UnauthorizedAccessException(L.F("'{0}' is a link; remove it and try again.", path));
             }
 
             // Any user can create folders in ProgramData. One that somebody else created is not trusted, nor its files.

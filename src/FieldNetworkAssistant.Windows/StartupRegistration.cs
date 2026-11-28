@@ -1,6 +1,7 @@
 using System.Security;
 using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Localization;
 using Microsoft.Win32;
 
 namespace FieldNetworkAssistant.Windows;
@@ -29,7 +30,7 @@ public sealed class StartupRegistration : IStartupRegistration
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException)
         {
-            return $"The sign-in setting could not be changed: {ex.Message}";
+            return L.F("The sign-in setting could not be changed: {0}", ex.Message);
         }
     }
 }

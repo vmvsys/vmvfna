@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
              x:Class="FieldNetworkAssistant.App.Views.WirelessView"
              x:DataType="vm:WirelessViewModel">
@@ -9,35 +10,35 @@
       <Border Classes="banner warning" IsVisible="{Binding Notice, Converter={x:Static ObjectConverters.IsNotNull}}">
         <TextBlock Text="{Binding Notice}" TextWrapping="Wrap" />
       </Border>
-      <Grid IsVisible="{Binding IsAvailable}" ColumnDefinitions="110,*,110,*" RowDefinitions="Auto,Auto,Auto,Auto">
+      <Grid IsVisible="{Binding IsAvailable}" ColumnDefinitions="130,*,130,*" RowDefinitions="Auto,Auto,Auto,Auto">
         <Grid.Styles>
           <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,3" /><Setter Property="VerticalAlignment" Value="Top" /></Style>
           <Style Selector="SelectableTextBlock"><Setter Property="Margin" Value="0,3,12,3" /></Style>
         </Grid.Styles>
-        <TextBlock Classes="label" Text="State" />
+        <TextBlock Classes="label" Text="{l:T 'State'}" />
         <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding State}" FontWeight="SemiBold" />
-        <TextBlock Grid.Row="1" Classes="label" Text="Network (SSID)" />
+        <TextBlock Grid.Row="1" Classes="label" Text="{l:T 'Network (SSID)'}" />
         <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="value" Text="{Binding Network}" />
-        <TextBlock Grid.Row="2" Classes="label" Text="Access point" />
+        <TextBlock Grid.Row="2" Classes="label" Text="{l:T 'Access point'}" />
         <SelectableTextBlock Grid.Row="2" Grid.Column="1" Classes="value" Text="{Binding AccessPoint}" />
-        <TextBlock Grid.Row="3" Classes="label" Text="Security" />
+        <TextBlock Grid.Row="3" Classes="label" Text="{l:T 'Security'}" />
         <SelectableTextBlock Grid.Row="3" Grid.Column="1" Classes="value" Text="{Binding Security}" />
-        <TextBlock Grid.Column="2" Classes="label" Text="Signal" />
+        <TextBlock Grid.Column="2" Classes="label" Text="{l:T 'Signal'}" />
         <SelectableTextBlock Grid.Column="3" Classes="value" Text="{Binding Signal}" />
-        <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" Text="Radio" />
+        <TextBlock Grid.Row="1" Grid.Column="2" Classes="label" Text="{l:T 'Radio'}" />
         <SelectableTextBlock Grid.Row="1" Grid.Column="3" Classes="value" Text="{Binding RadioChannel}" />
-        <TextBlock Grid.Row="2" Grid.Column="2" Classes="label" Text="Link" />
+        <TextBlock Grid.Row="2" Grid.Column="2" Classes="label" Text="{l:T 'Link'}" />
         <SelectableTextBlock Grid.Row="2" Grid.Column="3" Classes="value" Text="{Binding LinkSpeed}" />
-        <TextBlock Grid.Row="3" Grid.Column="2" Classes="label" Text="Recent events" />
+        <TextBlock Grid.Row="3" Grid.Column="2" Classes="label" Text="{l:T 'Recent events'}" />
         <SelectableTextBlock Grid.Row="3" Grid.Column="3" Classes="value" Text="{Binding Events}" />
       </Grid>
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Content="Show network name and access point" Command="{Binding ShowNetworkNameCommand}" IsVisible="{Binding CanRequestName}" />
-        <Button Content="Stop reading network name" Command="{Binding HideNetworkNameCommand}" IsVisible="{Binding CanStopReadingName}" />
-        <Button Content="Open Location settings" Command="{Binding OpenLocationSettingsCommand}" IsVisible="{Binding IsNameDenied}" />
+        <Button Content="{l:T 'Show network name and access point'}" Command="{Binding ShowNetworkNameCommand}" IsVisible="{Binding CanRequestName}" />
+        <Button Content="{l:T 'Stop reading network name'}" Command="{Binding HideNetworkNameCommand}" IsVisible="{Binding CanStopReadingName}" />
+        <Button Content="{l:T 'Open Location settings'}" Command="{Binding OpenLocationSettingsCommand}" IsVisible="{Binding IsNameDenied}" />
       </StackPanel>
       <TextBlock Classes="label" TextWrapping="Wrap"
-                 Text="The application only reads Wi-Fi information. It never connects, disconnects or changes Wi-Fi profiles, passwords or preferences. Client isolation, firewall rules or wireless policies can prevent access to other devices." />
+                 Text="{l:T 'The application only reads Wi-Fi information. It never connects, disconnects or changes Wi-Fi profiles, passwords or preferences. Client isolation, firewall rules or wireless policies can prevent access to other devices.'}" />
     </StackPanel>
   </Border>
 </UserControl>

@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Monitoring;
 using FieldNetworkAssistant.Core.Net;
 
@@ -19,13 +20,15 @@ public sealed class MonitorRow(MonitorStats stats) : ObservableObject
 
     public string Name => Stats.Target.Name;
 
+    public void Relocalize() => OnPropertyChanged(string.Empty);
+
     public string Check => Stats.Target.Method == MonitorMethod.Tcp ? $"TCP {Stats.Target.Port}" : "ICMP";
 
     public string State => Stats.State switch
     {
         MonitorState.Unknown => "-",
-        MonitorState.Unavailable => "No interface",
-        _ => Stats.State.ToString(),
+        MonitorState.Unavailable => L.T("No interface"),
+        _ => L.T(Stats.State.ToString()),
     };
 
     public string Interface => Stats.Target.InterfaceName;
@@ -36,9 +39,9 @@ public sealed class MonitorRow(MonitorStats stats) : ObservableObject
 
     public bool IsOffline => Stats.State == MonitorState.Offline;
 
-    public string Current => Stats.CurrentMs is { } ms ? $"{ms} ms" : "-";
+    public string Current => Stats.CurrentMs is { } ms ? L.F("{0} ms", ms) : "-";
 
-    public string Average => Stats.AverageMs is { } ms ? $"{ms:0.0} ms" : "-";
+    public string Average => Stats.AverageMs is { } ms ? L.F("{0:0.0} ms", ms) : "-";
 
     public string Loss => Stats.LossPercent is { } loss ? $"{loss:0.0} % ({Stats.Sent - Stats.Received}/{Stats.Sent})" : "-";
 
@@ -47,7 +50,7 @@ public sealed class MonitorRow(MonitorStats stats) : ObservableObject
     public string LastFailure => Stats.LastFailure?.ToString("HH:mm:ss") ?? "-";
 
     public string Uptime => Stats.UptimePercent is { } uptime ? $"{uptime:0.0} %"
-        : Stats.Sent == 0 ? "-" : "collecting";
+        : Stats.Sent == 0 ? "-" : L.T("collecting");
 
     public void Update(MonitorStats value)
     {
@@ -68,7 +71,7 @@ public sealed partial class MonitorViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTcp))]
-    private Choice<MonitorMethod> _selectedMethod;
+    private Choice<MonitorMethod> _selectedMethod = null!;
 
     [ObservableProperty]
     private decimal? _newPort = 80;
@@ -85,7 +88,7 @@ public sealed partial class MonitorViewModel : PageViewModel
     private MonitorRow? _selectedRow;
 
     [ObservableProperty]
-    private string _statusText = "Monitoring is off.";
+    private string _statusText = L.T("Monitoring is off.");
 
     private readonly NetworkViewModel _network;
 
@@ -93,18 +96,38 @@ public sealed partial class MonitorViewModel : PageViewModel
     {
         _services = services;
         _network = network;
-        Methods = [new(MonitorMethod.Icmp, "ICMP ping"), new(MonitorMethod.Tcp, "TCP port")];
-        _selectedMethod = Methods[0];
+        BuildMethods(MonitorMethod.Icmp);
         _intervalSeconds = services.Settings.Current.Monitoring.IntervalSeconds;
         services.Monitor.Sampled += (_, stats) => OnUi(() => Rows.FirstOrDefault(r => r.Key == stats.Target.Key)?.Update(stats));
         services.Settings.Changed += (_, _) => OnUi(() => IntervalSeconds = _services.Settings.Current.Monitoring.IntervalSeconds);
     }
 
-    public override string Title => "Monitor";
+    public override string Title => L.T("Monitor");
 
     public override string Icon => "M2,12H7L9,5L13,19L16,10L17.5,12H22V14H16.5L16,13L13,22L9,10L8.5,14H2Z";
 
-    public IReadOnlyList<Choice<MonitorMethod>> Methods { get; }
+    public IReadOnlyList<Choice<MonitorMethod>> Methods { get; private set; } = [];
+
+    public override void Relocalize()
+    {
+        base.Relocalize();
+        BuildMethods(SelectedMethod.Value);
+        foreach (var row in Rows)
+        {
+            row.Relocalize();
+        }
+
+        StatusText = IsRunning
+            ? L.F("Monitoring every {0} s.", _services.Settings.Current.Monitoring.IntervalSeconds)
+            : L.T("Monitoring is off.");
+    }
+
+    private void BuildMethods(MonitorMethod selected)
+    {
+        Methods = [new(MonitorMethod.Icmp, L.T("ICMP ping")), new(MonitorMethod.Tcp, L.T("TCP port"))];
+        OnPropertyChanged(nameof(Methods));
+        SelectedMethod = Methods.First(m => m.Value == selected);
+    }
 
     public bool IsTcp => SelectedMethod.Value == MonitorMethod.Tcp;
 
@@ -122,7 +145,7 @@ public sealed partial class MonitorViewModel : PageViewModel
     {
         if (!Ipv4Address.TryParse(NewAddress, out var address) || !address.IsAssignableUnicast)
         {
-            Fail("Enter a valid IPv4 host address.");
+            Fail(L.T("Enter a valid IPv4 host address."));
             return;
         }
 
@@ -131,7 +154,7 @@ public sealed partial class MonitorViewModel : PageViewModel
         {
             if (NewPort is not { } value || value < 1 || value > 65535)
             {
-                Fail("Enter a TCP port from 1 to 65535.");
+                Fail(L.T("Enter a TCP port from 1 to 65535."));
                 return;
             }
 
@@ -151,7 +174,7 @@ public sealed partial class MonitorViewModel : PageViewModel
             Add(Bind(new MonitorTarget(record.IpAddress, record.Description)));
         }
 
-        Info(favorites.Count == 0 ? "There are no favorites yet." : $"{favorites.Count} favorite(s) are in the list.");
+        Info(favorites.Count == 0 ? L.T("There are no favorites yet.") : L.F("{0} favorite(s) are in the list.", favorites.Count));
     }
 
     [RelayCommand]
@@ -169,7 +192,7 @@ public sealed partial class MonitorViewModel : PageViewModel
     {
         if (Rows.Count == 0)
         {
-            Fail("Add at least one device to monitor.");
+            Fail(L.T("Add at least one device to monitor."));
             return;
         }
 
@@ -177,7 +200,7 @@ public sealed partial class MonitorViewModel : PageViewModel
         Fail(_services.Settings.Update(s => s.Monitoring.IntervalSeconds = interval));
         _services.Monitor.Start(new MonitorOptions(TimeSpan.FromSeconds(interval), _services.Settings.Current.Monitoring.TimeoutMs));
         IsRunning = true;
-        StatusText = $"Monitoring every {interval} s.";
+        StatusText = L.F("Monitoring every {0} s.", interval);
     }
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
@@ -185,7 +208,7 @@ public sealed partial class MonitorViewModel : PageViewModel
     {
         await _services.Monitor.StopAsync();
         IsRunning = false;
-        StatusText = "Monitoring is off.";
+        StatusText = L.T("Monitoring is off.");
     }
 
     [RelayCommand]
@@ -212,7 +235,7 @@ public sealed partial class MonitorViewModel : PageViewModel
         }
         else
         {
-            Info($"{target.Address} is already monitored on this interface.");
+            Info(L.F("{0} is already monitored on this interface.", target.Address));
         }
     }
 }

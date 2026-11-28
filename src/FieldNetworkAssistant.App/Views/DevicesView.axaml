@@ -1,22 +1,23 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
              x:Class="FieldNetworkAssistant.App.Views.DevicesView"
              x:DataType="vm:DevicesViewModel">
   <Grid Margin="20,16" RowDefinitions="Auto,Auto,Auto,*,Auto" ColumnDefinitions="*,12,340">
-    <TextBlock Classes="title" Text="Devices" Margin="0,0,0,10" />
+    <TextBlock Classes="title" Text="{l:T 'Devices'}" Margin="0,0,0,10" />
 
     <WrapPanel Grid.Row="1" Grid.ColumnSpan="3">
       <WrapPanel.Styles>
         <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,8,8" /></Style>
       </WrapPanel.Styles>
-      <TextBox Width="240" Text="{Binding Search}" PlaceholderText="Search IP, MAC, vendor, text" />
+      <TextBox Width="290" Text="{Binding Search}" PlaceholderText="{l:T 'Search IP, MAC, vendor, text'}" />
       <ComboBox Width="180" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" />
-      <CheckBox Content="Favorites only" IsChecked="{Binding FavoritesOnly}" />
-      <TextBox Width="140" Text="{Binding NewAddress}" PlaceholderText="IP to add" />
-      <Button Content="Add favorite" Command="{Binding AddDeviceCommand}" />
-      <Button Content="Delete" Command="{Binding DeleteCommand}" />
-      <Button Content="Clear non-favorites" Command="{Binding ClearCommand}" />
+      <CheckBox Content="{l:T 'Favorites only'}" IsChecked="{Binding FavoritesOnly}" />
+      <TextBox Width="140" Text="{Binding NewAddress}" PlaceholderText="{l:T 'IP to add'}" />
+      <Button Content="{l:T 'Add favorite'}" Command="{Binding AddDeviceCommand}" />
+      <Button Content="{l:T 'Delete'}" Command="{Binding DeleteCommand}" />
+      <Button Content="{l:T 'Clear non-favorites'}" Command="{Binding ClearCommand}" />
     </WrapPanel>
 
     <Border Grid.Row="2" Grid.ColumnSpan="3" Classes="banner" Classes.error="{Binding IsError}" Margin="0,0,0,8"
@@ -30,33 +31,33 @@
                 SelectionMode="Single" GridLinesVisibility="Horizontal">
         <DataGrid.ContextMenu>
           <ContextMenu>
-            <MenuItem Header="Copy IP" Command="{Binding Details.CopyIpCommand}" />
-            <MenuItem Header="Copy MAC" Command="{Binding Details.CopyMacCommand}" />
-            <MenuItem Header="Open HTTP" Command="{Binding Details.OpenHttpCommand}" />
-            <MenuItem Header="Open HTTPS" Command="{Binding Details.OpenHttpsCommand}" />
+            <MenuItem Header="{l:T 'Copy IP'}" Command="{Binding Details.CopyIpCommand}" />
+            <MenuItem Header="{l:T 'Copy MAC'}" Command="{Binding Details.CopyMacCommand}" />
+            <MenuItem Header="{l:T 'Open HTTP'}" Command="{Binding Details.OpenHttpCommand}" />
+            <MenuItem Header="{l:T 'Open HTTPS'}" Command="{Binding Details.OpenHttpsCommand}" />
             <MenuItem Header="Ping" Command="{Binding Details.PingCommand}" />
-            <MenuItem Header="Rescan" Command="{Binding Details.RescanCommand}" />
-            <MenuItem Header="Monitor" Command="{Binding Details.MonitorCommand}" />
+            <MenuItem Header="{l:T 'Rescan'}" Command="{Binding Details.RescanCommand}" />
+            <MenuItem Header="{l:T 'Add to monitor'}" Command="{Binding Details.MonitorCommand}" />
           </ContextMenu>
         </DataGrid.ContextMenu>
         <DataGrid.Columns>
-          <DataGridTextColumn Header="Fav" Binding="{Binding Star}" Width="62" x:DataType="vm:DeviceRow" />
-          <DataGridTextColumn Header="IP address" Binding="{Binding Ip}" SortMemberPath="IpSort" Width="125" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'Fav'}" Binding="{Binding Star}" Width="82" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Ip}" SortMemberPath="IpSort" Width="125" x:DataType="vm:DeviceRow" />
           <DataGridTextColumn Header="MAC" Binding="{Binding Mac}" SortMemberPath="Mac" Width="155" x:DataType="vm:DeviceRow" />
-          <DataGridTextColumn Header="Vendor" Binding="{Binding Vendor}" SortMemberPath="Vendor" Width="170" x:DataType="vm:DeviceRow" />
-          <DataGridTextColumn Header="Host name" Binding="{Binding HostName}" SortMemberPath="HostName" Width="110" x:DataType="vm:DeviceRow" />
-          <DataGridTextColumn Header="Category" Binding="{Binding Category}" SortMemberPath="Category" Width="105" x:DataType="vm:DeviceRow" />
-          <DataGridTextColumn Header="Description" Binding="{Binding Description}" SortMemberPath="Description" Width="160" x:DataType="vm:DeviceRow" />
-          <DataGridTextColumn Header="Open ports" Binding="{Binding OpenPorts}" SortMemberPath="OpenPorts" Width="110" x:DataType="vm:DeviceRow" />
-          <DataGridTextColumn Header="Seen on" Binding="{Binding Interface}" SortMemberPath="Interface" Width="110" x:DataType="vm:DeviceRow" />
-          <DataGridTextColumn Header="Last seen" Binding="{Binding LastSeen}" SortMemberPath="LastSeen" Width="130" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'Vendor'}" Binding="{Binding Vendor}" SortMemberPath="Vendor" Width="170" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'Host name'}" Binding="{Binding HostName}" SortMemberPath="HostName" Width="110" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'Category'}" Binding="{Binding Category}" SortMemberPath="Category" Width="115" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description}" SortMemberPath="Description" Width="160" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'Open ports'}" Binding="{Binding OpenPorts}" SortMemberPath="OpenPorts" Width="150" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'Seen on'}" Binding="{Binding Interface}" SortMemberPath="Interface" Width="110" x:DataType="vm:DeviceRow" />
+          <DataGridTextColumn Header="{l:T 'Last seen'}" Binding="{Binding LastSeen}" SortMemberPath="LastSeen" Width="130" x:DataType="vm:DeviceRow" />
         </DataGrid.Columns>
       </DataGrid>
     </Border>
 
     <Border Grid.Row="3" Grid.Column="2" Classes="card" Padding="0">
       <Panel>
-        <TextBlock Classes="label" Text="Select a device to see details and actions." TextWrapping="Wrap" Margin="16"
+        <TextBlock Classes="label" Text="{l:T 'Select a device to see details and actions.'}" TextWrapping="Wrap" Margin="16"
                    IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNull}}" />
         <ContentControl Content="{Binding Details}" />
       </Panel>

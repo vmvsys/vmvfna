@@ -4,6 +4,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.App.Views;
+using FieldNetworkAssistant.Core.Localization;
 
 namespace FieldNetworkAssistant.App;
 
@@ -29,7 +30,7 @@ public sealed class App : Application
             Dispatcher.UIThread.UnhandledException += (_, e) =>
             {
                 services.Log.Write(Core.Logging.LogLevel.Error, "Unhandled error in the user interface", e.Exception);
-                window.ReportError($"Unexpected error: {e.Exception.Message} (details are in the log).");
+                window.ReportError(L.F("Unexpected error: {0} (details are in the log).", e.Exception.Message));
                 e.Handled = true;
             };
 

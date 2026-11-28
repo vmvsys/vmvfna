@@ -111,6 +111,9 @@
     <Style Selector="SelectableTextBlock.value">
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
+    <Style Selector="ListBox.stretch ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
     <Style Selector="DataGridCell">
       <Setter Property="FontSize" Value="13" />
     </Style>

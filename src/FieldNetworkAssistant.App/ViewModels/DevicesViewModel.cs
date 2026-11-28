@@ -3,7 +3,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.Core.Inventory;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Net;
+using FieldNetworkAssistant.App.Localization;
 
 namespace FieldNetworkAssistant.App.ViewModels;
 
@@ -20,15 +22,17 @@ public sealed class DeviceRow(DeviceRecord record) : ObservableObject
 
     public string Mac => Record.Mac?.ToString() ?? string.Empty;
 
-    public string Vendor => Record.Vendor ?? string.Empty;
+    public string Vendor => L.T(Record.Vendor ?? string.Empty);
 
     public string HostName => Record.HostName ?? string.Empty;
 
     public string Interface => Record.Interface ?? string.Empty;
 
-    public string Category => Record.Category == DeviceCategory.Unknown ? string.Empty : Record.Category.ToString();
+    public string Category => Record.Category == DeviceCategory.Unknown ? string.Empty : Translate.Category(Record.Category);
 
     public string Description => Record.Description;
+
+    public void Relocalize() => OnPropertyChanged(string.Empty);
 
     public string OpenPorts => string.Join(", ", Record.OpenPorts);
 
@@ -73,25 +77,47 @@ public sealed partial class DevicesViewModel : PageViewModel
         _services = services;
         _ui = ui;
         _actions = actions;
-        Categories = [new(null, "All categories"), .. Enum.GetValues<DeviceCategory>().Select(c => new Choice<DeviceCategory?>(c, c.ToString()))];
+        Categories = CategoryChoices();
         _selectedCategory = Categories[0];
         services.Inventory.Changed += (_, _) => OnUi(Reload);
         Reload();
     }
 
-    public override string Title => "Devices";
+    public override string Title => L.T("Devices");
 
     public override string Icon => "M4,5H20V9H4Z M4,11H20V15H4Z M4,17H20V21H4Z";
 
     public ObservableCollection<DeviceRow> Rows { get; } = [];
 
-    public IReadOnlyList<Choice<DeviceCategory?>> Categories { get; }
+    public IReadOnlyList<Choice<DeviceCategory?>> Categories { get; private set; }
+
+    public override void Relocalize()
+    {
+        base.Relocalize();
+        var selected = SelectedCategory.Value;
+        Categories = CategoryChoices();
+        OnPropertyChanged(nameof(Categories));
+        SelectedCategory = Categories.First(c => c.Value == selected);
+        foreach (var row in Rows)
+        {
+            row.Relocalize();
+        }
+
+        Reload();
+        Details?.Relocalize();
+    }
+
+    private static List<Choice<DeviceCategory?>> CategoryChoices() =>
+    [
+        new(null, L.T("All categories")),
+        .. Enum.GetValues<DeviceCategory>().Select(c => new Choice<DeviceCategory?>(c, Translate.Category(c))),
+    ];
 
     [RelayCommand]
     private async Task DeleteAsync()
     {
         if (SelectedRow is not { } row
-            || !await _ui.ConfirmAsync("Delete device", $"Delete {row.Ip} from the device list, including its notes?", "Delete"))
+            || !await _ui.ConfirmAsync(L.T("Delete device"), L.F("Delete {0} from the device list, including its notes?", row.Ip), L.T("Delete")))
         {
             return;
         }
@@ -103,7 +129,7 @@ public sealed partial class DevicesViewModel : PageViewModel
     [RelayCommand]
     private async Task ClearAsync()
     {
-        if (await _ui.ConfirmAsync("Clear device list", "Remove every device that is not a favorite?", "Remove"))
+        if (await _ui.ConfirmAsync(L.T("Clear device list"), L.T("Remove every device that is not a favorite?"), L.T("Remove")))
         {
             Details = null;
             Fail(_services.Inventory.ClearNonFavorites());
@@ -115,7 +141,7 @@ public sealed partial class DevicesViewModel : PageViewModel
     {
         if (!Ipv4Address.TryParse(NewAddress, out var address) || !address.IsAssignableUnicast)
         {
-            Fail("Enter a valid IPv4 host address.");
+            Fail(L.T("Enter a valid IPv4 host address."));
             return;
         }
 
@@ -169,6 +195,6 @@ public sealed partial class DevicesViewModel : PageViewModel
             }
         }
 
-        CountText = Rows.Count == all.Count ? $"{all.Count} device(s)" : $"{Rows.Count} of {all.Count} device(s)";
+        CountText = Rows.Count == all.Count ? L.F("{0} device(s)", all.Count) : L.F("{0} of {1} device(s)", Rows.Count, all.Count);
     }
 }

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 
@@ -55,8 +56,7 @@ public static class ScanAnalysis
             .FirstOrDefault();
         return largest is null || largest.Count() < SharedMacThreshold
             ? null
-            : $"{largest.Count()} addresses answer ARP with the same MAC {largest.Key}. A router or switch is probably "
-              + "replying on their behalf (proxy ARP), so these may not be separate devices.";
+            : L.F("{0} addresses answer ARP with the same MAC {1}. A router or switch is probably replying on their behalf (proxy ARP), so these may not be separate devices.", largest.Count(), largest.Key);
     }
 }
 
@@ -77,18 +77,16 @@ public static class ScanLimitations
         if (others.Count == 0)
         {
             notes.Add(context.PrimarySubnet
-                ? "No other device was detected."
-                : $"No device in {context.Subnet} was detected. An additional address does not give access to another VLAN or "
-                  + "a routed network: the devices must be on the same Layer 2 network as this interface.");
+                ? L.T("No other device was detected.")
+                : L.F("No device in {0} was detected. An additional address does not give access to another VLAN or a routed network: the devices must be on the same Layer 2 network as this interface.", context.Subnet));
             if (context.Wireless)
             {
-                notes.Add("On Wi-Fi this can also be caused by client isolation on the access point, ARP filtering or a wireless network policy.");
+                notes.Add(L.T("On Wi-Fi this can also be caused by client isolation on the access point, ARP filtering or a wireless network policy."));
             }
         }
         else if (context.Wireless && onlyGateway)
         {
-            notes.Add("Only the gateway was detected. This is typical of Wi-Fi client (AP) isolation, common on guest networks, "
-                      + "but it cannot be proven from this computer.");
+            notes.Add(L.T("Only the gateway was detected. This is typical of Wi-Fi client (AP) isolation, common on guest networks, but it cannot be proven from this computer."));
         }
 
         if (ScanAnalysis.DescribeSharedMac(results) is { } shared)
@@ -97,7 +95,7 @@ public static class ScanLimitations
         }
         else if (others.Any(r => r is { State: HostState.ArpOnly, Arp: ArpEvidence.Fresh }))
         {
-            notes.Add("Some devices answer ARP but not ping: they are present, and a firewall or device setting probably blocks ICMP.");
+            notes.Add(L.T("Some devices answer ARP but not ping: they are present, and a firewall or device setting probably blocks ICMP."));
         }
 
         return notes;
@@ -173,19 +171,19 @@ public sealed class SubnetScanner(
         var adapter = snapshot.FindAdapter(adapterId);
         if (adapter is null)
         {
-            error = "Select a network adapter that is present and enabled.";
+            error = L.T("Select a network adapter that is present and enabled.");
             return false;
         }
 
         if (!adapter.IsLinkUp)
         {
-            error = $"'{adapter.Name}' has no link. Connect the cable first.";
+            error = L.F("'{0}' has no link. Connect the cable first.", adapter.Name);
             return false;
         }
 
         if (subnet.PrefixLength is < MinPrefixLength or > 30)
         {
-            error = $"The scanner handles ranges from /{MinPrefixLength} to /30. Enter a smaller part of {subnet}.";
+            error = L.F("The scanner handles ranges from /{0} to /30. Enter a smaller part of {1}.", MinPrefixLength, subnet);
             return false;
         }
 
@@ -195,20 +193,20 @@ public sealed class SubnetScanner(
             .FirstOrDefault();
         if (source is null)
         {
-            error = $"'{adapter.Name}' has no address in {subnet}. Add the subnet on the Network page and start configuration.";
+            error = L.F("'{0}' has no address in {1}. Add the subnet on the Network page and start configuration.", adapter.Name, subnet);
             return false;
         }
 
         // A range wider than the adapter's own prefix would partly go through a router.
         if (subnet.PrefixLength < source.PrefixLength)
         {
-            error = $"{subnet} is wider than the adapter's local network {source.Subnet}. Scan {source.Subnet} instead.";
+            error = L.F("{0} is wider than the adapter's local network {1}. Scan {1} instead.", subnet, source.Subnet);
             return false;
         }
 
         if (!source.Subnet.Contains(subnet.Network))
         {
-            error = $"{subnet} is not part of the adapter's local network.";
+            error = L.F("{0} is not part of the adapter's local network.", subnet);
             return false;
         }
 

@@ -1,5 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="using:FieldNetworkAssistant.App.Localization"
         xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
         x:Class="FieldNetworkAssistant.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
@@ -40,7 +41,7 @@
     <Border IsVisible="{Binding IsClosing}" Background="#B0000000">
       <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12">
         <ProgressBar IsIndeterminate="True" Width="260" />
-        <TextBlock Text="Stopping network operations and cleaning up..." Foreground="White" />
+        <TextBlock Text="{l:T 'Stopping network operations and cleaning up...'}" Foreground="White" />
       </StackPanel>
     </Border>
   </Grid>

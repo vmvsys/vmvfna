@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
              xmlns:cfg="using:FieldNetworkAssistant.Core.Configuration"
              xmlns:scan="using:FieldNetworkAssistant.Core.Scanning"
@@ -7,7 +8,7 @@
              x:DataType="vm:SettingsViewModel">
   <DockPanel Margin="20,16">
     <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,10">
-      <TextBlock Classes="title" Text="Settings" />
+      <TextBlock Classes="title" Text="{l:T 'Settings'}" />
       <Border Classes="banner" Classes.error="{Binding IsError}"
               IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
         <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
@@ -18,33 +19,40 @@
       <StackPanel Spacing="12">
         <Border Classes="card">
           <StackPanel>
-            <TextBlock Classes="heading" Text="Subnet profiles" />
-            <Grid ColumnDefinitions="*,16,360">
-              <ListBox Height="230" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}">
+            <TextBlock Classes="heading" Text="{l:T 'Language'}" />
+            <ComboBox Width="320" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel>
+            <TextBlock Classes="heading" Text="{l:T 'Subnet profiles'}" />
+            <Grid ColumnDefinitions="*,16,300">
+              <ListBox Classes="stretch" Height="230" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="cfg:SubnetProfile">
-                    <Grid ColumnDefinitions="150,130,*">
+                    <Grid ColumnDefinitions="118,108,*">
                       <TextBlock Text="{Binding Subnet}" FontWeight="SemiBold" />
                       <TextBlock Grid.Column="1" Text="{Binding PreferredAddress}" />
-                      <TextBlock Grid.Column="2" Classes="label" Text="{Binding Description}" />
+                      <TextBlock Grid.Column="2" Classes="label" Text="{Binding Description, Converter={x:Static l:Translate.Instance}}" TextWrapping="Wrap" />
                     </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
               <StackPanel Grid.Column="2" Spacing="6">
                 <Grid ColumnDefinitions="*,8,80">
-                  <TextBox Text="{Binding ProfileNetwork}" PlaceholderText="Subnet address" />
-                  <TextBox Grid.Column="2" Text="{Binding ProfilePrefix}" PlaceholderText="Prefix" />
+                  <TextBox Text="{Binding ProfileNetwork}" PlaceholderText="{l:T 'Subnet address'}" />
+                  <TextBox Grid.Column="2" Text="{Binding ProfilePrefix}" PlaceholderText="{l:T 'Prefix'}" />
                 </Grid>
-                <TextBox Text="{Binding ProfileHost}" PlaceholderText="Preferred host: address or number (249)" />
-                <TextBox Text="{Binding ProfileDescription}" PlaceholderText="Description" />
-                <CheckBox Content="Enabled" IsChecked="{Binding ProfileEnabled}" />
+                <TextBox Text="{Binding ProfileHost}" PlaceholderText="{l:T 'Preferred host: address or number (249)'}" />
+                <TextBox Text="{Binding ProfileDescription}" PlaceholderText="{l:T 'Description'}" />
+                <CheckBox Content="{l:T 'Enabled'}" IsChecked="{Binding ProfileEnabled}" />
                 <WrapPanel>
                   <WrapPanel.Styles><Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style></WrapPanel.Styles>
-                  <Button Content="Save subnet" Command="{Binding SaveProfileCommand}" />
-                  <Button Content="New" Command="{Binding NewProfileCommand}" />
-                  <Button Content="Delete" Command="{Binding DeleteProfileCommand}" />
-                  <Button Content="Reset to defaults" Command="{Binding ResetProfilesCommand}" />
+                  <Button Content="{l:T 'Save subnet'}" Command="{Binding SaveProfileCommand}" />
+                  <Button Content="{l:T 'New'}" Command="{Binding NewProfileCommand}" />
+                  <Button Content="{l:T 'Delete'}" Command="{Binding DeleteProfileCommand}" />
+                  <Button Content="{l:T 'Reset to defaults'}" Command="{Binding ResetProfilesCommand}" />
                 </WrapPanel>
               </StackPanel>
             </Grid>
@@ -53,29 +61,29 @@
 
         <Border Classes="card">
           <StackPanel>
-            <TextBlock Classes="heading" Text="TCP port profiles" />
-            <Grid ColumnDefinitions="*,16,360">
-              <ListBox Height="170" ItemsSource="{Binding PortProfiles}" SelectedItem="{Binding SelectedPortProfile}">
+            <TextBlock Classes="heading" Text="{l:T 'TCP port profiles'}" />
+            <Grid ColumnDefinitions="*,16,300">
+              <ListBox Classes="stretch" Height="190" ItemsSource="{Binding PortProfiles}" SelectedItem="{Binding SelectedPortProfile}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate x:DataType="scan:PortProfile">
-                    <Grid ColumnDefinitions="250,*">
-                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                      <TextBlock Grid.Column="1" Classes="label" Text="{Binding Ports}" />
+                    <Grid ColumnDefinitions="2*,12,3*">
+                      <TextBlock Text="{Binding Name, Converter={x:Static l:Translate.Instance}}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="2" Classes="label" Text="{Binding Ports}" TextWrapping="Wrap" />
                     </Grid>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
               <StackPanel Grid.Column="2" Spacing="6">
-                <TextBox Text="{Binding PortProfileName}" PlaceholderText="Profile name" />
+                <TextBox Text="{Binding PortProfileName}" PlaceholderText="{l:T 'Profile name'}" />
                 <TextBox Text="{Binding PortProfilePorts}" PlaceholderText="22, 80, 8000-8010" TextWrapping="Wrap" />
                 <WrapPanel>
                   <WrapPanel.Styles><Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style></WrapPanel.Styles>
-                  <Button Content="Save profile" Command="{Binding SavePortProfileCommand}" />
-                  <Button Content="New" Command="{Binding NewPortProfileCommand}" />
-                  <Button Content="Delete" Command="{Binding DeletePortProfileCommand}" />
-                  <Button Content="Reset to defaults" Command="{Binding ResetPortProfilesCommand}" />
+                  <Button Content="{l:T 'Save profile'}" Command="{Binding SavePortProfileCommand}" />
+                  <Button Content="{l:T 'New'}" Command="{Binding NewPortProfileCommand}" />
+                  <Button Content="{l:T 'Delete'}" Command="{Binding DeletePortProfileCommand}" />
+                  <Button Content="{l:T 'Reset to defaults'}" Command="{Binding ResetPortProfilesCommand}" />
                 </WrapPanel>
-                <TextBlock Classes="label" TextWrapping="Wrap" Text="Only TCP is probed. SNMP (161) and WS-Discovery (3702) normally use UDP, so 'closed' there is expected." />
+                <TextBlock Classes="label" TextWrapping="Wrap" Text="{l:T 'Only TCP is probed. SNMP (161) and WS-Discovery (3702) normally use UDP, so \'closed\' there is expected.'}" />
               </StackPanel>
             </Grid>
           </StackPanel>
@@ -83,66 +91,66 @@
 
         <Border Classes="card">
           <StackPanel Spacing="10">
-            <TextBlock Classes="heading" Text="Address configuration and conflict detection" Margin="0" />
+            <TextBlock Classes="heading" Text="{l:T 'Address configuration and conflict detection'}" Margin="0" />
             <WrapPanel>
               <WrapPanel.Styles><Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,20,6" /><Setter Property="Spacing" Value="3" /></Style></WrapPanel.Styles>
-              <StackPanel><TextBlock Classes="label" Text="Wait for DHCP, s" /><NumericUpDown Value="{Binding DhcpWaitSeconds}" Minimum="3" Maximum="120" /></StackPanel>
-              <StackPanel><TextBlock Classes="label" Text="Conflict check timeout, s" /><NumericUpDown Value="{Binding DadTimeoutSeconds}" Minimum="4" Maximum="30" /></StackPanel>
-              <StackPanel><TextBlock Classes="label" Text="Host addresses to try" /><NumericUpDown Value="{Binding MaxCandidates}" Minimum="1" Maximum="64" /></StackPanel>
-              <StackPanel><TextBlock Classes="label" Text=" " /><CheckBox Content="Skip addresses present in the ARP cache" IsChecked="{Binding CheckNeighborCache}" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text="{l:T 'Wait for DHCP, s'}" /><NumericUpDown Value="{Binding DhcpWaitSeconds}" Minimum="3" Maximum="120" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text="{l:T 'Conflict check timeout, s'}" /><NumericUpDown Value="{Binding DadTimeoutSeconds}" Minimum="4" Maximum="30" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text="{l:T 'Host addresses to try'}" /><NumericUpDown Value="{Binding MaxCandidates}" Minimum="1" Maximum="64" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text=" " /><CheckBox Content="{l:T 'Skip addresses present in the ARP cache'}" IsChecked="{Binding CheckNeighborCache}" /></StackPanel>
             </WrapPanel>
-            <TextBlock Classes="label" TextWrapping="Wrap" Text="Every added address is verified by Windows duplicate address detection (ARP probes). A device that is powered off or disconnected during the check cannot be detected." />
+            <TextBlock Classes="label" TextWrapping="Wrap" Text="{l:T 'Every added address is verified by Windows duplicate address detection (ARP probes). A device that is powered off or disconnected during the check cannot be detected.'}" />
 
-            <TextBlock Classes="heading" Text="Scanner" Margin="0" />
+            <TextBlock Classes="heading" Text="{l:T 'Scanner'}" Margin="0" />
             <WrapPanel>
               <WrapPanel.Styles><Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,20,6" /><Setter Property="Spacing" Value="3" /></Style></WrapPanel.Styles>
-              <StackPanel><TextBlock Classes="label" Text="Parallel hosts" /><NumericUpDown Value="{Binding Concurrency}" Minimum="1" Maximum="128" /></StackPanel>
-              <StackPanel><TextBlock Classes="label" Text="ICMP timeout, ms" /><NumericUpDown Value="{Binding IcmpTimeoutMs}" Minimum="100" Maximum="10000" Increment="100" /></StackPanel>
-              <StackPanel><TextBlock Classes="label" Text="TCP timeout, ms" /><NumericUpDown Value="{Binding TcpTimeoutMs}" Minimum="200" Maximum="15000" Increment="100" /></StackPanel>
-              <StackPanel><TextBlock Classes="label" Text="Parallel TCP connections" /><NumericUpDown Value="{Binding TcpConcurrency}" Minimum="1" Maximum="256" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text="{l:T 'Parallel hosts'}" /><NumericUpDown Value="{Binding Concurrency}" Minimum="1" Maximum="128" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text="{l:T 'ICMP timeout, ms'}" /><NumericUpDown Value="{Binding IcmpTimeoutMs}" Minimum="100" Maximum="10000" Increment="100" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text="{l:T 'TCP timeout, ms'}" /><NumericUpDown Value="{Binding TcpTimeoutMs}" Minimum="200" Maximum="15000" Increment="100" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text="{l:T 'Parallel TCP connections'}" /><NumericUpDown Value="{Binding TcpConcurrency}" Minimum="1" Maximum="256" /></StackPanel>
             </WrapPanel>
 
-            <TextBlock Classes="heading" Text="Monitoring" Margin="0" />
+            <TextBlock Classes="heading" Text="{l:T 'Monitoring'}" Margin="0" />
             <WrapPanel>
               <WrapPanel.Styles><Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,20,6" /><Setter Property="Spacing" Value="3" /></Style></WrapPanel.Styles>
-              <StackPanel><TextBlock Classes="label" Text="Interval, s" /><NumericUpDown Value="{Binding MonitorIntervalSeconds}" Minimum="1" Maximum="3600" /></StackPanel>
-              <StackPanel><TextBlock Classes="label" Text="Timeout, ms" /><NumericUpDown Value="{Binding MonitorTimeoutMs}" Minimum="100" Maximum="10000" Increment="100" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text="{l:T 'Interval, s'}" /><NumericUpDown Value="{Binding MonitorIntervalSeconds}" Minimum="1" Maximum="3600" /></StackPanel>
+              <StackPanel><TextBlock Classes="label" Text="{l:T 'Timeout, ms'}" /><NumericUpDown Value="{Binding MonitorTimeoutMs}" Minimum="100" Maximum="10000" Increment="100" /></StackPanel>
             </WrapPanel>
 
-            <TextBlock Classes="heading" Text="Network interfaces" Margin="0" />
-            <CheckBox Content="Allow adding addresses to virtual adapters (Hyper-V, VMware, VirtualBox). VPN adapters are never changed." IsChecked="{Binding AllowVirtualAdapters}" />
-            <CheckBox Content="Read the Wi-Fi network name and access point (Windows may ask for Location access)" IsChecked="{Binding ReadWirelessNetworkName}" />
+            <TextBlock Classes="heading" Text="{l:T 'Network interfaces'}" Margin="0" />
+            <CheckBox Content="{l:T 'Allow adding addresses to virtual adapters (Hyper-V, VMware, VirtualBox). VPN adapters are never changed.'}" IsChecked="{Binding AllowVirtualAdapters}" />
+            <CheckBox Content="{l:T 'Read the Wi-Fi network name and access point (Windows may ask for Location access)'}" IsChecked="{Binding ReadWirelessNetworkName}" />
 
-            <TextBlock Classes="heading" Text="Application behavior" Margin="0" />
-            <CheckBox Content="Start automatic configuration when the application opens (shows the permission prompt)" IsChecked="{Binding StartConfigurationOnLaunch}" />
-            <CheckBox Content="Remove added addresses when the application closes" IsChecked="{Binding RemoveAddressesOnExit}" />
-            <CheckBox Content="Open the application when I sign in to Windows" IsChecked="{Binding LaunchAtSignIn}" />
-            <CheckBox Content="Remember discovered devices (otherwise only favorites and edited records are saved)" IsChecked="{Binding RememberDiscoveredDevices}" />
-            <Button Classes="accent" Content="Save settings" Command="{Binding SaveCommand}" />
+            <TextBlock Classes="heading" Text="{l:T 'Application behavior'}" Margin="0" />
+            <CheckBox Content="{l:T 'Start automatic configuration when the application opens (shows the permission prompt)'}" IsChecked="{Binding StartConfigurationOnLaunch}" />
+            <CheckBox Content="{l:T 'Remove added addresses when the application closes'}" IsChecked="{Binding RemoveAddressesOnExit}" />
+            <CheckBox Content="{l:T 'Open the application when I sign in to Windows'}" IsChecked="{Binding LaunchAtSignIn}" />
+            <CheckBox Content="{l:T 'Remember discovered devices (otherwise only favorites and edited records are saved)'}" IsChecked="{Binding RememberDiscoveredDevices}" />
+            <Button Classes="accent" Content="{l:T 'Save settings'}" Command="{Binding SaveCommand}" />
           </StackPanel>
         </Border>
 
         <Border Classes="card">
           <StackPanel Spacing="8">
-            <TextBlock Classes="heading" Text="MAC vendor database" Margin="0" />
+            <TextBlock Classes="heading" Text="{l:T 'MAC vendor database'}" Margin="0" />
             <TextBlock Text="{Binding VendorInfo}" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="Update from IEEE (internet)" Command="{Binding UpdateVendorsCommand}" IsEnabled="{Binding !IsUpdatingVendors}" />
-              <Button Content="Import CSV files" Command="{Binding ImportVendorsCommand}" />
-              <Button Content="Use built-in database" Command="{Binding RevertVendorsCommand}" />
+              <Button Content="{l:T 'Update from IEEE (internet)'}" Command="{Binding UpdateVendorsCommand}" IsEnabled="{Binding !IsUpdatingVendors}" />
+              <Button Content="{l:T 'Import CSV files'}" Command="{Binding ImportVendorsCommand}" />
+              <Button Content="{l:T 'Use built-in database'}" Command="{Binding RevertVendorsCommand}" />
             </StackPanel>
           </StackPanel>
         </Border>
 
         <Border Classes="card">
           <StackPanel Spacing="8">
-            <TextBlock Classes="heading" Text="Maintenance" Margin="0" />
+            <TextBlock Classes="heading" Text="{l:T 'Maintenance'}" Margin="0" />
             <SelectableTextBlock Classes="value" Text="{Binding VersionText}" />
             <SelectableTextBlock Classes="value" Text="{Binding DataDirectory}" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="Open data folder" Command="{Binding OpenDataFolderCommand}" />
-              <Button Content="Remove added addresses" Command="{Binding RemoveAddressesCommand}" />
-              <Button Content="Reset all settings" Command="{Binding ResetAllCommand}" />
+              <Button Content="{l:T 'Open data folder'}" Command="{Binding OpenDataFolderCommand}" />
+              <Button Content="{l:T 'Remove added addresses'}" Command="{Binding RemoveAddressesCommand}" />
+              <Button Content="{l:T 'Reset all settings'}" Command="{Binding ResetAllCommand}" />
             </StackPanel>
           </StackPanel>
         </Border>

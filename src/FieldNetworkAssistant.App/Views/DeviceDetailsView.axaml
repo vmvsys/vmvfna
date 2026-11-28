@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
              x:Class="FieldNetworkAssistant.App.Views.DeviceDetailsView"
              x:DataType="vm:DeviceDetailsViewModel">
@@ -8,24 +9,24 @@
       <SelectableTextBlock Text="{Binding IpText}" FontSize="20" FontWeight="SemiBold" />
       <TextBlock Text="{Binding StateText}" TextWrapping="Wrap" />
 
-      <Grid ColumnDefinitions="76,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="108,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
         <Grid.Styles>
           <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,2" /><Setter Property="VerticalAlignment" Value="Top" /></Style>
           <Style Selector="SelectableTextBlock"><Setter Property="Margin" Value="0,2" /></Style>
         </Grid.Styles>
         <TextBlock Classes="label" Text="MAC" />
         <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding MacText}" />
-        <TextBlock Grid.Row="1" Classes="label" Text="Vendor" />
+        <TextBlock Grid.Row="1" Classes="label" Text="{l:T 'Vendor'}" />
         <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="value" Text="{Binding VendorText}" />
-        <TextBlock Grid.Row="2" Classes="label" Text="Host name" />
+        <TextBlock Grid.Row="2" Classes="label" Text="{l:T 'Host name'}" />
         <SelectableTextBlock Grid.Row="2" Grid.Column="1" Classes="value" Text="{Binding HostNameText}" />
         <TextBlock Grid.Row="3" Classes="label" Text="Ping" />
         <SelectableTextBlock Grid.Row="3" Grid.Column="1" Classes="value" Text="{Binding PingText}" />
         <TextBlock Grid.Row="4" Classes="label" Text="ARP" />
         <SelectableTextBlock Grid.Row="4" Grid.Column="1" Classes="value" Text="{Binding ArpText}" />
-        <TextBlock Grid.Row="5" Classes="label" Text="Last seen" />
+        <TextBlock Grid.Row="5" Classes="label" Text="{l:T 'Last seen'}" />
         <SelectableTextBlock Grid.Row="5" Grid.Column="1" Classes="value" Text="{Binding LastSeenText}" />
-        <TextBlock Grid.Row="6" Classes="label" Text="Seen on" />
+        <TextBlock Grid.Row="6" Classes="label" Text="{l:T 'Seen on'}" />
         <SelectableTextBlock Grid.Row="6" Grid.Column="1" Classes="value" Text="{Binding InterfaceText}" />
       </Grid>
 
@@ -33,20 +34,20 @@
         <WrapPanel.Styles>
           <Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style>
         </WrapPanel.Styles>
-        <Button Content="Open HTTP" Command="{Binding OpenHttpCommand}" />
-        <Button Content="Open HTTPS" Command="{Binding OpenHttpsCommand}" />
+        <Button Content="{l:T 'Open HTTP'}" Command="{Binding OpenHttpCommand}" />
+        <Button Content="{l:T 'Open HTTPS'}" Command="{Binding OpenHttpsCommand}" />
         <Button Content="Ping" Command="{Binding PingCommand}" />
-        <Button Content="Rescan" Command="{Binding RescanCommand}" />
-        <Button Content="Copy IP" Command="{Binding CopyIpCommand}" />
-        <Button Content="Copy MAC" Command="{Binding CopyMacCommand}" />
-        <Button Content="Monitor" Command="{Binding MonitorCommand}" />
+        <Button Content="{l:T 'Rescan'}" Command="{Binding RescanCommand}" />
+        <Button Content="{l:T 'Copy IP'}" Command="{Binding CopyIpCommand}" />
+        <Button Content="{l:T 'Copy MAC'}" Command="{Binding CopyMacCommand}" />
+        <Button Content="{l:T 'Add to monitor'}" Command="{Binding MonitorCommand}" />
         <Button Content="{Binding FavoriteText}" Command="{Binding ToggleFavoriteCommand}" />
       </WrapPanel>
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsWorking}" />
       <TextBlock Text="{Binding ActionResult}" TextWrapping="Wrap"
                  IsVisible="{Binding ActionResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
-      <TextBlock Classes="heading" Text="TCP ports" Margin="0,8,0,0" />
+      <TextBlock Classes="heading" Text="{l:T 'TCP ports'}" Margin="0,8,0,0" />
       <TextBlock Classes="label" Text="{Binding PortsNote}" TextWrapping="Wrap"
                  IsVisible="{Binding PortsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <ItemsControl ItemsSource="{Binding Ports}">
@@ -61,12 +62,12 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
 
-      <TextBlock Classes="heading" Text="Record" Margin="0,8,0,0" />
-      <TextBox Text="{Binding Description}" PlaceholderText="Description" />
-      <ComboBox HorizontalAlignment="Stretch" ItemsSource="{x:Static vm:DeviceDetailsViewModel.Categories}" SelectedItem="{Binding Category}" />
-      <TextBox Text="{Binding Notes}" PlaceholderText="Notes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" />
-      <Button Content="Save" Command="{Binding SaveCommand}" />
-      <TextBlock Classes="label" TextWrapping="Wrap" Text="Do not store passwords in notes: the device list is a plain file." />
+      <TextBlock Classes="heading" Text="{l:T 'Record'}" Margin="0,8,0,0" />
+      <TextBox Text="{Binding Description}" PlaceholderText="{l:T 'Description'}" />
+      <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" />
+      <TextBox Text="{Binding Notes}" PlaceholderText="{l:T 'Notes'}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" />
+      <Button Content="{l:T 'Save'}" Command="{Binding SaveCommand}" />
+      <TextBlock Classes="label" TextWrapping="Wrap" Text="{l:T 'Do not store passwords in notes: the device list is a plain file.'}" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>

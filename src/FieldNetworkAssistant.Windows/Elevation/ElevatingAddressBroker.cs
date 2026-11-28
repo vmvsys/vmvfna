@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 
@@ -15,7 +16,7 @@ namespace FieldNetworkAssistant.Windows.Elevation;
 public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IAsyncDisposable
 {
     private const int ErrorCancelled = 1223;
-    private const string HelperGone = "The elevated helper is no longer running. Press Start to run it again.";
+    private static string HelperGone => L.T("The elevated helper is no longer running. Press Start to run it again.");
 
     private readonly IAppLog _log;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -172,7 +173,7 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             _log.Error("The protected data folder could not be prepared", ex);
-            return new(BrokerStatus.AccessDenied, $"The protected data folder could not be prepared: {ex.Message}");
+            return new(BrokerStatus.AccessDenied, L.F("The protected data folder could not be prepared: {0}", ex.Message));
         }
     }
 
@@ -198,12 +199,12 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorCancelled)
         {
-            return new(BrokerStatus.ElevationDeclined, "Administrator permission was not granted, so IP addresses cannot be changed.");
+            return new(BrokerStatus.ElevationDeclined, L.T("Administrator permission was not granted, so IP addresses cannot be changed."));
         }
         catch (Win32Exception ex)
         {
             _log.Error("The elevated helper could not be started", ex);
-            return new(BrokerStatus.AccessDenied, $"The elevated helper could not be started: {ex.Message}");
+            return new(BrokerStatus.AccessDenied, L.F("The elevated helper could not be started: {0}", ex.Message));
         }
 
         using (process)
@@ -227,7 +228,7 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
                 if (!Native.GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var server) || server != process.Id)
                 {
                     await pipe.DisposeAsync().ConfigureAwait(false);
-                    return new(BrokerStatus.AccessDenied, "The helper connection failed a security check.");
+                    return new(BrokerStatus.AccessDenied, L.T("The helper connection failed a security check."));
                 }
 
                 _remote = new RemoteAddressBroker(pipe);
@@ -238,7 +239,7 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
             {
                 await pipe.DisposeAsync().ConfigureAwait(false);
                 _log.Error("No connection to the elevated helper", ex);
-                return new(BrokerStatus.AccessDenied, $"The elevated helper did not respond. See helper.log in {SecureStorage.Directory}.");
+                return new(BrokerStatus.AccessDenied, L.F("The elevated helper did not respond. See helper.log in {0}.", SecureStorage.Directory));
             }
         }
     }

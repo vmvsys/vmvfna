@@ -38,6 +38,13 @@ WizardStyle=modern
 AppMutex=Local\{#Name}.SingleInstance
 CloseApplications=yes
 RestartApplications=no
+; Setup follows the Windows display language: Russian on Russian Windows, English (the first entry) otherwise.
+ShowLanguageDialog=no
+LanguageDetectionMethod=uilanguage
+
+[Languages]
+Name: "english"; MessagesFile: "compiler:Default.isl"
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked

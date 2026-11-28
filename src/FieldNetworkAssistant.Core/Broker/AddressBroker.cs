@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 
@@ -62,12 +63,12 @@ public sealed class AddressBroker : IAddressBroker
     {
         if (prefixLength is < SubnetProfile.MinPrefixLength or > SubnetProfile.MaxPrefixLength)
         {
-            return new(BrokerStatus.Rejected, $"Prefix length /{prefixLength} is not allowed.");
+            return new(BrokerStatus.Rejected, L.F("Prefix length /{0} is not allowed.", prefixLength));
         }
 
         if (!address.IsAssignableUnicast || !new Ipv4Subnet(address, prefixLength).ContainsHost(address))
         {
-            return new(BrokerStatus.Rejected, $"{address}/{prefixLength} is not a usable host address.");
+            return new(BrokerStatus.Rejected, L.F("{0}/{1} is not a usable host address.", address, prefixLength));
         }
 
         dadTimeout = TimeSpan.FromSeconds(Math.Clamp(dadTimeout.TotalSeconds, 0.5, 30));
@@ -80,24 +81,24 @@ public sealed class AddressBroker : IAddressBroker
             var found = snapshot.FindAdapter(adapterId);
             if (found is null)
             {
-                return new(BrokerStatus.AdapterUnavailable, "The network adapter is not present.");
+                return new(BrokerStatus.AdapterUnavailable, L.T("The network adapter is not present."));
             }
 
             adapter = found;
             if (_policy.Refusal(adapter) is { } refusal)
             {
-                return new(BrokerStatus.Rejected, $"'{adapter.Name}' was not modified. {refusal}");
+                return new(BrokerStatus.Rejected, L.F("'{0}' was not modified. {1}", adapter.Name, refusal));
             }
 
             if (!adapter.IsLinkUp)
             {
-                return new(BrokerStatus.AdapterUnavailable, $"'{adapter.Name}' has no link.");
+                return new(BrokerStatus.AdapterUnavailable, L.F("'{0}' has no link.", adapter.Name));
             }
 
             var holder = snapshot.Adapters.FirstOrDefault(a => a.Addresses.Any(x => x.Address == address));
             if (holder is not null)
             {
-                return new(BrokerStatus.AlreadyExists, $"{address} is already configured on '{holder.Name}'.");
+                return new(BrokerStatus.AlreadyExists, L.F("{0} is already configured on '{1}'.", address, holder.Name));
             }
 
             // Record the intent first: if the process dies right after the API call the address can still be recovered.
@@ -111,7 +112,7 @@ public sealed class AddressBroker : IAddressBroker
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _log.Error("Ownership registry is not writable", ex);
-                return new(BrokerStatus.Failed, $"The address was not added because it could not be recorded: {ex.Message}");
+                return new(BrokerStatus.Failed, L.F("The address was not added because it could not be recorded: {0}", ex.Message));
             }
 
             var code = _api.Create(adapter.Luid, address, prefixLength);
@@ -121,9 +122,9 @@ public sealed class AddressBroker : IAddressBroker
                 _log.Warn("CreateUnicastIpAddressEntry failed", ("adapter", adapter.Name), ("address", address), ("error", code));
                 return code switch
                 {
-                    Win32Error.AccessDenied => new(BrokerStatus.AccessDenied, "Windows denied the change. Administrator rights are required."),
-                    Win32Error.ObjectAlreadyExists => new(BrokerStatus.AlreadyExists, $"{address} already exists on '{adapter.Name}'."),
-                    _ => new(BrokerStatus.Failed, $"Windows could not add {address}/{prefixLength}: error {code}."),
+                    Win32Error.AccessDenied => new(BrokerStatus.AccessDenied, L.T("Windows denied the change. Administrator rights are required.")),
+                    Win32Error.ObjectAlreadyExists => new(BrokerStatus.AlreadyExists, L.F("{0} already exists on '{1}'.", address, adapter.Name)),
+                    _ => new(BrokerStatus.Failed, L.F("Windows could not add {0}/{1}: error {2}.", address, prefixLength, code)),
                 };
             }
 
@@ -176,13 +177,13 @@ public sealed class AddressBroker : IAddressBroker
             var snapshot = _environment.Capture();
             var entry = _store.Load().LastOrDefault(e => SameAddress(e, adapterId, address));
             return entry is null
-                ? new(BrokerStatus.NotOwned, $"{address} was not added by this application; it was left untouched.")
+                ? new(BrokerStatus.NotOwned, L.F("{0} was not added by this application; it was left untouched.", address))
                 : RemoveEntry(entry, snapshot);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log.Error("Ownership registry is not accessible", ex);
-            return new(BrokerStatus.Failed, $"The ownership registry is not accessible: {ex.Message}");
+            return new(BrokerStatus.Failed, L.F("The ownership registry is not accessible: {0}", ex.Message));
         }
         finally
         {
@@ -215,7 +216,7 @@ public sealed class AddressBroker : IAddressBroker
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log.Error("Ownership registry is not accessible", ex);
-            return new(BrokerStatus.Failed, $"The ownership registry is not accessible: {ex.Message}");
+            return new(BrokerStatus.Failed, L.F("The ownership registry is not accessible: {0}", ex.Message));
         }
         finally
         {
@@ -230,7 +231,7 @@ public sealed class AddressBroker : IAddressBroker
         {
             // Addresses created this way live only as long as the adapter object does.
             Forget(entry.AdapterId, entry.Address);
-            return new(BrokerStatus.Success, $"Adapter is gone; {entry.Address} no longer exists.");
+            return new(BrokerStatus.Success, L.F("Adapter is gone; {0} no longer exists.", entry.Address));
         }
 
         var live = _api.Get(adapter.Luid, entry.Address);
@@ -244,7 +245,7 @@ public sealed class AddressBroker : IAddressBroker
         {
             Forget(entry.AdapterId, entry.Address);
             _log.Warn("Address no longer matches the ownership record; left in place", ("adapter", adapter.Name), ("address", entry.Address));
-            return new(BrokerStatus.NotOwned, $"{entry.Address} was re-configured outside the application; it was left in place.");
+            return new(BrokerStatus.NotOwned, L.F("{0} was re-configured outside the application; it was left in place.", entry.Address));
         }
 
         var code = _api.Delete(adapter.Luid, entry.Address);
@@ -257,8 +258,8 @@ public sealed class AddressBroker : IAddressBroker
 
         _log.Warn("DeleteUnicastIpAddressEntry failed", ("adapter", adapter.Name), ("address", entry.Address), ("error", code));
         return code == Win32Error.AccessDenied
-            ? new(BrokerStatus.AccessDenied, "Windows denied the change. Administrator rights are required.")
-            : new(BrokerStatus.Failed, $"Windows could not remove {entry.Address}: error {code}.");
+            ? new(BrokerStatus.AccessDenied, L.T("Windows denied the change. Administrator rights are required."))
+            : new(BrokerStatus.Failed, L.F("Windows could not remove {0}: error {1}.", entry.Address, code));
     }
 
     private async Task<BrokerResult> WaitForDadAsync(AdapterSnapshot adapter, Ipv4Address address, TimeSpan timeout, CancellationToken cancellationToken)
@@ -269,7 +270,7 @@ public sealed class AddressBroker : IAddressBroker
             var live = _api.Get(adapter.Luid, address);
             if (live is null)
             {
-                return new(BrokerStatus.Failed, $"{address} disappeared while it was being configured.");
+                return new(BrokerStatus.Failed, L.F("{0} disappeared while it was being configured.", address));
             }
 
             if (live.State is DadState.Preferred or DadState.Deprecated)
@@ -280,12 +281,12 @@ public sealed class AddressBroker : IAddressBroker
             if (live.State == DadState.Duplicate)
             {
                 _log.Warn("Address conflict detected", ("adapter", adapter.Name), ("address", address));
-                return new(BrokerStatus.Conflict, $"{address} is already used by another device.");
+                return new(BrokerStatus.Conflict, L.F("{0} is already used by another device.", address));
             }
 
             if (elapsed.Elapsed > timeout)
             {
-                return new(BrokerStatus.Failed, $"Windows did not finish checking {address} in {timeout.TotalSeconds:0} s (is the link down?).");
+                return new(BrokerStatus.Failed, L.F("Windows did not finish checking {0} in {1:0} s (is the link down?).", address, timeout.TotalSeconds));
             }
 
             await Task.Delay(_options.PollInterval, cancellationToken).ConfigureAwait(false);
@@ -298,19 +299,19 @@ public sealed class AddressBroker : IAddressBroker
         var after = _environment.Capture().FindAdapter(before.Id);
         if (after is null)
         {
-            return Task.FromResult(new BrokerResult(BrokerStatus.AdapterUnavailable, "The adapter disappeared."));
+            return Task.FromResult(new BrokerResult(BrokerStatus.AdapterUnavailable, L.T("The adapter disappeared.")));
         }
 
         if (before.DhcpEnabled && !after.DhcpEnabled)
         {
             _log.Error("DHCP was disabled after adding an address; rolling back", null, ("adapter", before.Name), ("address", added));
-            return Task.FromResult(new BrokerResult(BrokerStatus.Failed, $"Windows reports DHCP as disabled after adding {added}. The address was removed."));
+            return Task.FromResult(new BrokerResult(BrokerStatus.Failed, L.F("Windows reports DHCP as disabled after adding {0}. The address was removed.", added)));
         }
 
         if (!before.Gateways.SequenceEqual(after.Gateways) || !before.DnsServers.SequenceEqual(after.DnsServers))
         {
             _log.Warn(
-                "Gateway or DNS changed while an address was being added (usually a DHCP renewal)",
+                L.T("Gateway or DNS changed while an address was being added (usually a DHCP renewal)"),
                 ("adapter", before.Name),
                 ("gatewayBefore", string.Join(' ', before.Gateways)),
                 ("gatewayAfter", string.Join(' ', after.Gateways)),

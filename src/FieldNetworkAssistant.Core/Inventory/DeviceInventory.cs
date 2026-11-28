@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Persistence;
@@ -242,7 +243,7 @@ public sealed class DeviceInventory
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 _log.Error("The device list could not be saved", ex);
-                return $"The device list could not be saved: {ex.Message}";
+                return L.F("The device list could not be saved: {0}", ex.Message);
             }
         }
     }

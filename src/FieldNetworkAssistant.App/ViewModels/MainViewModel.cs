@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.Core;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.App.ViewModels;
@@ -34,7 +35,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             if (e.PropertyName == nameof(NetworkViewModel.SelectedAdapter))
             {
-                InterfaceSummary = Network.SelectedAdapter is { } a ? $"Interface: {a.Name}" : string.Empty;
+                UpdateInterfaceSummary();
             }
         };
         Scanner = new ScannerViewModel(services, actions, Network);
@@ -71,6 +72,22 @@ public sealed partial class MainViewModel : ObservableObject
 
     public IReadOnlyList<PageViewModel> Pages { get; }
 
+    /// <summary>Applies a language change to everything on screen without restarting.</summary>
+    public void Relocalize()
+    {
+        foreach (var page in Pages)
+        {
+            page.Relocalize();
+        }
+
+        ConfigurationSummary = Network.ConfigurationStatus;
+        UpdateDeviceSummary();
+        UpdateInterfaceSummary();
+    }
+
+    private void UpdateInterfaceSummary() =>
+        InterfaceSummary = Network.SelectedAdapter is { } a ? L.F("Interface: {0}", a.Name) : string.Empty;
+
     /// <summary>Runs once the window is visible.</summary>
     public async Task InitializeAsync()
     {
@@ -96,7 +113,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void UpdateDeviceSummary()
     {
         var records = _services.Inventory.Records;
-        DeviceSummary = $"Devices: {records.Count}    Favorites: {records.Count(r => r.IsFavorite)}";
+        DeviceSummary = L.F("Devices: {0}    Favorites: {1}", records.Count, records.Count(r => r.IsFavorite));
         Network.DeviceCount = records.Count;
     }
 }

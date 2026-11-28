@@ -1,4 +1,5 @@
 using FieldNetworkAssistant.Core.Broker;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.Core.Configuration;
@@ -63,15 +64,15 @@ public static class DhcpStateEvaluator
 
     public static string Describe(LinkState state) => state switch
     {
-        LinkState.AdapterMissing => "Adapter not present or disabled",
-        LinkState.NotEligible => "This interface is not configured by the application",
-        LinkState.Disconnected => "Not connected",
-        LinkState.WaitingForDhcp => "Waiting for DHCP",
-        LinkState.DhcpReady => "DHCP address obtained",
-        LinkState.Apipa => "No DHCP server (APIPA address)",
-        LinkState.NoDhcpLease => "No DHCP lease received",
-        LinkState.StaticAddress => "Static configuration",
-        LinkState.StaticUnconfigured => "Static configuration without address",
+        LinkState.AdapterMissing => L.T("Adapter not present or disabled"),
+        LinkState.NotEligible => L.T("This interface is not configured by the application"),
+        LinkState.Disconnected => L.T("Not connected"),
+        LinkState.WaitingForDhcp => L.T("Waiting for DHCP"),
+        LinkState.DhcpReady => L.T("DHCP address obtained"),
+        LinkState.Apipa => L.T("No DHCP server (APIPA address)"),
+        LinkState.NoDhcpLease => L.T("No DHCP lease received"),
+        LinkState.StaticAddress => L.T("Static configuration"),
+        LinkState.StaticUnconfigured => L.T("Static configuration without address"),
         _ => state.ToString(),
     };
 }
@@ -183,7 +184,7 @@ public static class ConfigurationPlanner
             foreach (var profile in input.Profiles)
             {
                 statuses[profile.Id] = profile.Enabled
-                    ? new(profile.Id, ProfileState.Pending, null, "Network changed; checking again")
+                    ? new(profile.Id, ProfileState.Pending, null, L.T("Network changed; checking again"))
                     : new(profile.Id, ProfileState.Disabled);
             }
 
@@ -239,18 +240,18 @@ public static class ConfigurationPlanner
 
             if (link == LinkState.WaitingForDhcp)
             {
-                statuses[profile.Id] = new(profile.Id, ProfileState.Waiting, null, "Waiting for DHCP");
+                statuses[profile.Id] = new(profile.Id, ProfileState.Waiting, null, L.T("Waiting for DHCP"));
                 continue;
             }
 
             var covering = routable.FirstOrDefault(a => a.Subnet.Overlaps(profile.Subnet));
             if (covering is not null)
             {
-                statuses[profile.Id] = new(profile.Id, ProfileState.Covered, covering.Address, $"Adapter already has {covering.Address}/{covering.PrefixLength}");
+                statuses[profile.Id] = new(profile.Id, ProfileState.Covered, covering.Address, L.F("Adapter already has {0}/{1}", covering.Address, covering.PrefixLength));
             }
             else if (provided.Any(s => s.Overlaps(profile.Subnet)))
             {
-                statuses[profile.Id] = new(profile.Id, ProfileState.Covered, null, "Overlaps another selected subnet");
+                statuses[profile.Id] = new(profile.Id, ProfileState.Covered, null, L.T("Overlaps another selected subnet"));
             }
             else if (FindBlocker(profile.Subnet, adapter, input.Snapshot) is { } blocker)
             {
@@ -262,7 +263,7 @@ public static class ConfigurationPlanner
             }
             else
             {
-                statuses[profile.Id] = new(profile.Id, ProfileState.Pending, null, "Checking address");
+                statuses[profile.Id] = new(profile.Id, ProfileState.Pending, null, L.T("Checking address"));
                 additions.Add(profile);
                 provided.Add(profile.Subnet);
             }
@@ -281,7 +282,7 @@ public static class ConfigurationPlanner
             var clash = other.Addresses.FirstOrDefault(a => !a.IsLinkLocal && a.Subnet.Overlaps(subnet));
             if (clash is not null)
             {
-                return $"Overlaps '{other.Name}' ({clash.Subnet})";
+                return L.F("Overlaps '{0}' ({1})", other.Name, clash.Subnet);
             }
         }
 
@@ -301,24 +302,24 @@ public static class ConfigurationPlanner
 
             if (route.InterfaceIndex != selected.Index)
             {
-                return $"A route to {route.Destination} uses '{owner?.Name ?? $"interface {route.InterfaceIndex}"}'";
+                return L.F("A route to {0} uses '{1}'", route.Destination, owner?.Name ?? L.F("interface {0}", route.InterfaceIndex));
             }
 
             if (route.NextHop != Ipv4Address.Any)
             {
-                return $"A route to {route.Destination} via {route.NextHop} already exists";
+                return L.F("A route to {0} via {1} already exists", route.Destination, route.NextHop);
             }
         }
 
         foreach (var adapter in snapshot.Adapters.Where(a => a.IsUp))
         {
-            foreach (var (servers, what) in new[] { (adapter.Gateways, "gateway"), (adapter.DnsServers, "DNS server"), (adapter.DhcpServers, "DHCP server") })
+            foreach (var (servers, what) in new[] { (adapter.Gateways, "Contains the gateway {0} of '{1}'; adding it would redirect that traffic"), (adapter.DnsServers, "Contains the DNS server {0} of '{1}'; adding it would redirect that traffic"), (adapter.DhcpServers, "Contains the DHCP server {0} of '{1}'; adding it would redirect that traffic") })
             {
                 foreach (var server in servers)
                 {
                     if (server != Ipv4Address.Any && subnet.Contains(server))
                     {
-                        return $"Contains the {what} {server} of '{adapter.Name}'; adding it would redirect that traffic";
+                        return L.F(what, server, adapter.Name);
                     }
                 }
             }

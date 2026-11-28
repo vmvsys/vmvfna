@@ -8,7 +8,9 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.App.ViewModels;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
+using Avalonia.Threading;
 
 namespace FieldNetworkAssistant.App.Views;
 
@@ -29,7 +31,12 @@ public sealed partial class MainWindow : Window, IUserInterface
         _services = services;
         ViewModel = new MainViewModel(services, this);
         DataContext = ViewModel;
+        L.Changed += OnLanguageChanged;
+        Closed += (_, _) => L.Changed -= OnLanguageChanged;
     }
+
+    // Posted, so that the control which caused the change has finished handling it.
+    private void OnLanguageChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() => ViewModel?.Relocalize());
 
     public MainViewModel? ViewModel { get; }
 
@@ -43,7 +50,7 @@ public sealed partial class MainWindow : Window, IUserInterface
     public void ReportError(string message) => ViewModel?.Network.Warn(message);
 
     public async Task<bool> ConfirmAsync(string title, string message, string confirmText) =>
-        await ShowDialogAsync(title, message, confirmText, "Cancel");
+        await ShowDialogAsync(title, message, confirmText, L.T("Cancel"));
 
     public async Task SetClipboardAsync(string text)
     {
@@ -57,9 +64,9 @@ public sealed partial class MainWindow : Window, IUserInterface
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Select IEEE registry CSV files",
+            Title = L.T("Select IEEE registry CSV files"),
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("IEEE registry (CSV)") { Patterns = ["*.csv"] }],
+            FileTypeFilter = [new FilePickerFileType(L.T("IEEE registry (CSV)")) { Patterns = ["*.csv"] }],
         });
         return files.Select(f => f.TryGetLocalPath()).Where(p => p is not null).Select(p => p!).ToList();
     }
@@ -78,7 +85,7 @@ public sealed partial class MainWindow : Window, IUserInterface
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or FileNotFoundException)
         {
             _services?.Log.Error("Could not open target", ex, ("target", target));
-            return $"Could not open {target}: {ex.Message}";
+            return L.F("Could not open {0}: {1}", target, ex.Message);
         }
     }
 
@@ -113,7 +120,7 @@ public sealed partial class MainWindow : Window, IUserInterface
             var shutdown = Task.Run(_services!.ShutdownAsync);
             ShutdownProblems = await Task.WhenAny(shutdown, Task.Delay(ShutdownLimit)) == shutdown
                 ? await shutdown
-                : "Clean-up did not finish in time.";
+                : L.T("Clean-up did not finish in time.");
         }
         catch (Exception ex)
         {
@@ -125,15 +132,18 @@ public sealed partial class MainWindow : Window, IUserInterface
         if (ShutdownProblems is { } problems)
         {
             _services!.Log.Warn("Shutdown finished with problems", ("problems", problems));
-            await ShowDialogAsync("Clean-up incomplete", problems + Environment.NewLine + Environment.NewLine
-                + "Added addresses disappear when Windows restarts. They can also be removed from the Network page.", "Close", null);
+            await ShowDialogAsync(L.T("Clean-up incomplete"), problems + Environment.NewLine + Environment.NewLine
+                + L.T("Added addresses disappear when Windows restarts. They can also be removed from the Network page."), L.T("Close"), null);
         }
 
         _shutdownComplete = true;
         Close();
     }
 
-    private async Task<bool> ShowDialogAsync(string title, string message, string confirmText, string? cancelText)
+    private async Task<bool> ShowDialogAsync(string title, string message, string confirmText, string? cancelText) =>
+        await BuildDialog(title, message, confirmText, cancelText).ShowDialog<bool>(this);
+
+    public Window BuildDialog(string title, string message, string confirmText, string? cancelText)
     {
         var dialog = new Window
         {
@@ -161,6 +171,6 @@ public sealed partial class MainWindow : Window, IUserInterface
             Spacing = 20,
             Children = { new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, buttons },
         };
-        return await dialog.ShowDialog<bool>(this);
+        return dialog;
     }
 }

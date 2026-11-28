@@ -35,6 +35,9 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
         }
 
         await using var services = WindowsPlatform.Create(data, runBrokerDirectly: forceHelper ? false : null);
+
+        // The report is read by support, so it is always in English.
+        services.Settings.Update(s => s.Language = Core.Localization.UiLanguage.English);
         try
         {
             await RunChecksAsync(services);

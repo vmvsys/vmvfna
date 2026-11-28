@@ -135,7 +135,7 @@ public sealed class VendorDatabase
         var header = ReadCsvRecord(reader);
         if (header is null || header.Count < 3 || header[0] != "Registry" || header[1] != "Assignment")
         {
-            throw new InvalidDataException("This is not an IEEE MAC registry CSV file.");
+            throw new InvalidDataException(FieldNetworkAssistant.Core.Localization.L.T("This is not an IEEE MAC registry CSV file."));
         }
 
         while (ReadCsvRecord(reader) is { } record)

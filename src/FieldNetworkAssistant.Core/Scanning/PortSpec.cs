@@ -1,4 +1,5 @@
 using System.Globalization;
+using FieldNetworkAssistant.Core.Localization;
 
 namespace FieldNetworkAssistant.Core.Scanning;
 
@@ -19,19 +20,19 @@ public static class PortSpec
                 || !TryPort(range[0], out var from)
                 || !TryPort(range[^1], out var to))
             {
-                error = $"'{token}' is not a port or port range (valid ports are 1-65535).";
+                error = L.F("'{0}' is not a port or port range (valid ports are 1-65535).", token);
                 return false;
             }
 
             if (from > to)
             {
-                error = $"Range '{token}' is reversed.";
+                error = L.F("Range '{0}' is reversed.", token);
                 return false;
             }
 
             if (to - from + 1 > MaxPorts)
             {
-                error = $"Range '{token}' is too large; at most {MaxPorts} ports per profile.";
+                error = L.F("Range '{0}' is too large; at most {1} ports per profile.", token, MaxPorts);
                 return false;
             }
 
@@ -42,7 +43,7 @@ public static class PortSpec
 
             if (set.Count > MaxPorts)
             {
-                error = $"Too many ports; at most {MaxPorts} per profile.";
+                error = L.F("Too many ports; at most {0} per profile.", MaxPorts);
                 return false;
             }
         }

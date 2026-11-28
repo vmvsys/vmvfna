@@ -5,12 +5,18 @@ using FieldNetworkAssistant.Core.Scanning;
 using FieldNetworkAssistant.Windows;
 using FieldNetworkAssistant.Windows.Elevation;
 using FieldNetworkAssistant.Windows.Wireless;
+using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Localization;
 
 namespace FieldNetworkAssistant.App.Services;
 
 [SupportedOSPlatform("windows")]
 public static class WindowsPlatform
 {
+    /// <summary>Selects the language for messages shown before the application services exist.</summary>
+    public static void ApplyLanguage(string dataDirectory) =>
+        L.Apply(new SettingsService(Path.Combine(dataDirectory, "settings.json")).Current.Language, WindowsLanguage.IsRussian);
+
     public static AppServices Create(string dataDirectory, bool? runBrokerDirectly = null)
     {
         var log = new JsonFileLog(Path.Combine(dataDirectory, "logs", "app.log"));
@@ -23,7 +29,8 @@ public static class WindowsPlatform
             new TcpPortProbe(),
             new DnsHostNameResolver(),
             new StartupRegistration(),
-            new WindowsWirelessInfoProvider(log));
+            new WindowsWirelessInfoProvider(log),
+            WindowsLanguage.IsRussian);
         var services = new AppServices(dataDirectory, platform, log);
         log.Info("Application started", ("version", BuildInfo.Version), ("os", Environment.OSVersion), ("elevated", Elevation.IsElevated));
         return services;

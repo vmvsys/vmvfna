@@ -1,0 +1,197 @@
+using System.Text.RegularExpressions;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using FieldNetworkAssistant.App.Diagnostics;
+using FieldNetworkAssistant.App.ViewModels;
+using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Localization;
+using FieldNetworkAssistant.Core.Scanning;
+using FieldNetworkAssistant.Core.Tests;
+using static FieldNetworkAssistant.Core.Tests.Ip;
+
+namespace FieldNetworkAssistant.App.Tests;
+
+public class LanguageSelectionTests
+{
+    private static async Task ChooseAsync(Harness h, UiLanguage language)
+    {
+        h.Vm.Settings.SelectedLanguage = h.Vm.Settings.Languages.Single(l => l.Value == language);
+        await Harness.SettleAsync(300);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, "Сеть", "Запустить")]
+    [InlineData(false, "Network", "Start")]
+    public async Task Follows_the_Windows_language_by_default(bool russian, string title, string button)
+    {
+        await using var h = await new Harness(systemRussian: russian).ShowAsync();
+
+        Assert.Equal(UiLanguage.System, h.Services.Settings.Current.Language);
+        Assert.Equal(title, h.Vm.Network.Title);
+        Assert.NotNull(h.Find<Button>(b => b.Content as string == button));
+        Assert.Equal(russian ? "Подключено" : "Connected", h.Vm.Network.ConnectionStatus);
+    }
+
+    [AvaloniaFact]
+    public async Task Switching_in_settings_applies_everywhere_without_restart()
+    {
+        await using var h = await new Harness().ShowAsync();
+        h.Vm.OpenScanner(S("192.168.1.0/24"));
+        await h.Vm.Scanner.StartCommand.ExecuteAsync(null);
+        h.Vm.Scanner.SelectCommand.Execute(h.Vm.Scanner.Tiles.Single(t => t.Label == "1"));
+        var details = h.Vm.Scanner.Details!;
+        details.Notes = "unsaved note";
+        await h.Vm.Network.StartCommand.ExecuteAsync(null);
+        await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.IsActive));
+        h.Vm.Monitor.AddTarget(A("192.168.1.1"), "gw");
+        h.Vm.CurrentPage = h.Vm.Settings;
+        await Harness.SettleAsync();
+
+        await ChooseAsync(h, UiLanguage.Russian);
+        await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.Status.StartsWith("Активен")));
+
+        Assert.Equal(["Сеть", "Сканер", "Устройства", "Мониторинг", "Настройки"], h.Vm.Pages.Select(p => p.Title));
+        Assert.StartsWith("Готово за", h.Vm.Scanner.ProgressText);
+        Assert.StartsWith("Ответ на ping:", h.Vm.Scanner.RespondedText);
+        Assert.Equal("Отвечает на ping", details.StateText);
+        Assert.Equal("unsaved note", details.Notes);
+        Assert.Equal("Маршрутизатор", details.Categories.Single(c => c.Value == Core.Inventory.DeviceCategory.Router).Name);
+        Assert.Equal("Быстрый (один ping на адрес)", h.Vm.Scanner.SelectedMode.Name);
+        Assert.Equal("ICMP ping", h.Vm.Monitor.SelectedMethod.Name);
+        Assert.Equal("Мониторинг выключен.", h.Vm.Monitor.StatusText);
+        Assert.Equal("Роутеры и камеры (завод.)", h.Vm.Network.Profiles[0].Description);
+        Assert.StartsWith("Интерфейс:", h.Vm.InterfaceSummary);
+        Assert.Contains("Устройств:", h.Vm.DeviceSummary);
+        Assert.NotNull(h.Find<Button>(b => b.Content as string == "Сохранить настройки"));
+        Assert.Equal(UiLanguage.Russian, new SettingsService(h.Directory.File("settings.json")).Current.Language);
+
+        await ChooseAsync(h, UiLanguage.English);
+        Assert.Equal("Network", h.Vm.Network.Title);
+        Assert.NotNull(h.Find<Button>(b => b.Content as string == "Save settings"));
+        Assert.Equal("Responded to ping", details.StateText);
+    }
+
+    [AvaloniaFact]
+    public async Task The_manual_choice_wins_over_the_Windows_language_and_survives_a_restart()
+    {
+        using var directory = new TempDirectory();
+        await using (var first = await new Harness(directory, systemRussian: true).ShowAsync())
+        {
+            await ChooseAsync(first, UiLanguage.English);
+            Assert.Equal("Network", first.Vm.Network.Title);
+        }
+
+        await using var second = await new Harness(directory, systemRussian: true).ShowAsync();
+        Assert.Equal("Network", second.Vm.Network.Title);
+        await ChooseAsync(second, UiLanguage.System);
+        Assert.Equal("Сеть", second.Vm.Network.Title);
+    }
+}
+
+public class LayoutTests
+{
+    private static readonly Regex EnglishPhrase = new(@"\b[A-Za-z]{3,} [a-z]{2,}\b");
+
+    /// <summary>Values that come from the adapter, the vendor registry or the test itself.</summary>
+    private static bool IsData(string text) =>
+        text.StartsWith('[') || text.StartsWith("VMVFNA ", StringComparison.Ordinal) || text.Contains("Test ", StringComparison.Ordinal) || text.Contains("Co., Ltd", StringComparison.Ordinal)
+        || text.Contains("Systems", StringComparison.Ordinal) || text.Contains("Technology", StringComparison.Ordinal) || text.Contains("Inc", StringComparison.Ordinal)
+        // Vendor column values are shortened by the table, like any vendor name.
+        || text.StartsWith("Unknown (locally", StringComparison.Ordinal) || text.StartsWith("Неизвестен (локально", StringComparison.Ordinal);
+
+    private static async Task<Harness> PopulatedAsync(bool russian, double width, double height)
+    {
+        var h = new Harness(systemRussian: russian);
+        h.Network.Put(FakeNetwork.Wifi(FakeNetwork.Dhcp("192.168.1.60/24")) with { Gateways = [A("192.168.1.1")] });
+        h.Window.Width = width;
+        h.Window.Height = height;
+        await h.ShowAsync();
+        await h.Vm.Network.StartCommand.ExecuteAsync(null);
+        await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.IsActive));
+        h.Vm.OpenScanner(S("192.168.1.0/24"));
+        h.Vm.Scanner.SelectedPortProfile = h.Vm.Scanner.PortProfiles.First(p => p.Id == PortProfile.CustomId);
+        await h.Vm.Scanner.StartCommand.ExecuteAsync(null);
+        h.Vm.Scanner.SelectCommand.Execute(h.Vm.Scanner.Tiles.Single(t => t.Label == "1"));
+        h.Vm.Scanner.Details!.ToggleFavoriteCommand.Execute(null);
+        h.Vm.Devices.SelectedRow = h.Vm.Devices.Rows[0];
+        h.Vm.Monitor.AddTarget(A("192.168.1.1"), "GW");
+        h.Vm.Monitor.SelectedMethod = h.Vm.Monitor.Methods[1];
+        h.Vm.Monitor.NewAddress = "192.168.1.200";
+        h.Vm.Monitor.AddNewCommand.Execute(null);
+        h.Vm.Monitor.StartCommand.Execute(null);
+        await Harness.Until(() => h.Vm.Monitor.Rows.All(r => r.Stats.Sent >= 1));
+        await h.Vm.Monitor.StopCommand.ExecuteAsync(null);
+        return h;
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, 960, 620)]
+    [InlineData(true, 1240, 800)]
+    [InlineData(false, 960, 620)]
+    [InlineData(false, 1240, 800)]
+    public async Task Every_text_fits_and_nothing_stays_untranslated(bool russian, double width, double height)
+    {
+        await using var h = await PopulatedAsync(russian, width, height);
+        var problems = new List<string>();
+        var english = new SortedSet<string>(StringComparer.Ordinal);
+
+        async Task ExamineAsync(string name)
+        {
+            await h.ScreenshotAsync($"{(russian ? "ru" : "en")}-{width:0}-{name}");
+            problems.AddRange(LayoutAudit.Find(h.Window, IsData).Select(p => $"{name}: {p}"));
+            if (russian)
+            {
+                foreach (var block in h.Window.GetVisualDescendants().OfType<TextBlock>())
+                {
+                    if (block.IsEffectivelyVisible && block.Text is { } text && !IsData(text) && EnglishPhrase.IsMatch(text))
+                    {
+                        english.Add($"{name}: {text}");
+                    }
+                }
+            }
+        }
+
+        foreach (var page in h.Vm.Pages)
+        {
+            h.Vm.CurrentPage = page;
+            await Harness.SettleAsync(250);
+            await ExamineAsync(page.GetType().Name.Replace("ViewModel", string.Empty));
+            if (page == h.Vm.Network)
+            {
+                h.Vm.Network.SelectedAdapter = h.Vm.Network.Adapters.Single(a => a.Id == FakeNetwork.WifiId);
+                await h.Vm.Network.Wireless.ShowNetworkNameCommand.ExecuteAsync(null);
+                await Harness.SettleAsync(400);
+                await ExamineAsync("NetworkWifi");
+            }
+
+            // Settings are longer than the window: examine the lower part too.
+            if (page == h.Vm.Settings)
+            {
+                var scroller = h.Window.GetVisualDescendants().OfType<ScrollViewer>().OrderByDescending(s => s.Extent.Height).First();
+                for (var offset = scroller.Viewport.Height; offset < scroller.Extent.Height; offset += scroller.Viewport.Height * 0.9)
+                {
+                    scroller.Offset = new Avalonia.Vector(0, offset);
+                    await Harness.SettleAsync(150);
+                    await ExamineAsync($"Settings{offset:0}");
+                }
+            }
+        }
+
+        foreach (var (title, message, confirm) in new[]
+                 {
+                     (L.T("Reset settings"), L.T("Restore all settings, subnets and port profiles to their defaults? Devices and favorites are kept."), L.T("Reset")),
+                     (L.T("Update vendor database"), L.T("Download the current MAC address registry from standards-oui.ieee.org (about 6 MB)? Internet access is required."), L.T("Download")),
+                 })
+        {
+            var dialog = h.Window.BuildDialog(title, message, confirm, L.T("Cancel"));
+            dialog.Show();
+            await Harness.SettleAsync(200);
+            problems.AddRange(LayoutAudit.Find(dialog).Select(p => $"dialog: {p}"));
+            dialog.Close();
+        }
+
+        Assert.True(problems.Count == 0, $"{problems.Count} text(s) do not fit:\n" + string.Join('\n', problems.Distinct()));
+        Assert.True(english.Count == 0, "Untranslated texts:\n" + string.Join('\n', english));
+    }
+}

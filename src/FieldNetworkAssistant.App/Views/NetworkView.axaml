@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
              xmlns:views="using:FieldNetworkAssistant.App.Views"
              x:Class="FieldNetworkAssistant.App.Views.NetworkView"
@@ -7,7 +8,7 @@
              x:Name="Root">
   <ScrollViewer>
     <StackPanel Margin="20,16" Spacing="12">
-      <TextBlock Classes="title" Text="Network" />
+      <TextBlock Classes="title" Text="{l:T 'Network'}" />
 
       <Border Classes="banner" Classes.error="{Binding IsError}"
               IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -17,27 +18,27 @@
       <Grid ColumnDefinitions="*,12,*">
         <Border Classes="card">
           <StackPanel Spacing="8">
-            <TextBlock Classes="heading" Text="Network interface" />
+            <TextBlock Classes="heading" Text="{l:T 'Network interface'}" />
             <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Adapters}" SelectedItem="{Binding SelectedAdapter}" />
-            <CheckBox Content="Show virtual, VPN and other adapters" IsChecked="{Binding ShowAllAdapters}" />
+            <CheckBox Content="{l:T 'Show virtual, VPN and other adapters'}" IsChecked="{Binding ShowAllAdapters}" />
             <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
               <Grid.Styles>
                 <Style Selector="TextBlock.label"><Setter Property="Margin" Value="0,3" /><Setter Property="VerticalAlignment" Value="Top" /></Style>
                 <Style Selector="SelectableTextBlock"><Setter Property="Margin" Value="0,3" /></Style>
               </Grid.Styles>
-              <TextBlock Classes="label" Text="Connection" />
+              <TextBlock Classes="label" Text="{l:T 'Connection'}" />
               <SelectableTextBlock Grid.Column="1" Classes="value" Text="{Binding ConnectionStatus}" FontWeight="SemiBold" />
               <TextBlock Grid.Row="1" Classes="label" Text="DHCP" />
               <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="value" Text="{Binding DhcpStatus}" />
-              <TextBlock Grid.Row="2" Classes="label" Text="IPv4 addresses" />
+              <TextBlock Grid.Row="2" Classes="label" Text="{l:T 'IPv4 addresses'}" />
               <SelectableTextBlock Grid.Row="2" Grid.Column="1" Classes="value" Text="{Binding Ipv4Addresses}" />
-              <TextBlock Grid.Row="3" Classes="label" Text="Gateway" />
+              <TextBlock Grid.Row="3" Classes="label" Text="{l:T 'Gateway'}" />
               <SelectableTextBlock Grid.Row="3" Grid.Column="1" Classes="value" Text="{Binding Gateway}" />
               <TextBlock Grid.Row="4" Classes="label" Text="DNS" />
               <SelectableTextBlock Grid.Row="4" Grid.Column="1" Classes="value" Text="{Binding Dns}" />
-              <TextBlock Grid.Row="5" Classes="label" Text="MAC / speed" />
+              <TextBlock Grid.Row="5" Classes="label" Text="{l:T 'MAC / speed'}" />
               <SelectableTextBlock Grid.Row="5" Grid.Column="1" Classes="value" Text="{Binding Hardware}" />
-              <TextBlock Grid.Row="6" Classes="label" Text="Type" />
+              <TextBlock Grid.Row="6" Classes="label" Text="{l:T 'Type'}" />
               <SelectableTextBlock Grid.Row="6" Grid.Column="1" Classes="value" Text="{Binding InterfaceType}" />
             </Grid>
             <Border Classes="banner warning" IsVisible="{Binding AdapterWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -51,15 +52,15 @@
 
         <Border Grid.Column="2" Classes="card">
           <StackPanel Spacing="10">
-            <TextBlock Classes="heading" Text="Automatic configuration" />
+            <TextBlock Classes="heading" Text="{l:T 'Automatic configuration'}" />
             <WrapPanel>
               <WrapPanel.Styles>
                 <Style Selector="Button"><Setter Property="Margin" Value="0,0,8,8" /></Style>
               </WrapPanel.Styles>
-              <Button Classes="accent" Content="Start" Command="{Binding StartCommand}" MinWidth="90" HorizontalContentAlignment="Center" />
-              <Button Content="Stop and remove" Command="{Binding StopCommand}" />
-              <Button Content="Retry failed" Command="{Binding RetryCommand}" IsEnabled="{Binding IsRunning}" />
-              <Button Content="Remove added addresses" Command="{Binding RemoveAddedCommand}" />
+              <Button Classes="accent" Content="{l:T 'Start'}" Command="{Binding StartCommand}" MinWidth="90" HorizontalContentAlignment="Center" />
+              <Button Content="{l:T 'Stop and remove'}" Command="{Binding StopCommand}" />
+              <Button Content="{l:T 'Retry failed'}" Command="{Binding RetryCommand}" IsEnabled="{Binding IsRunning}" />
+              <Button Content="{l:T 'Remove added addresses'}" Command="{Binding RemoveAddedCommand}" />
             </WrapPanel>
             <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
             <TextBlock Text="{Binding ConfigurationStatus}" TextWrapping="Wrap" />
@@ -70,14 +71,11 @@
               <TextBlock Text="{Binding RecoveryNotice}" TextWrapping="Wrap" />
             </Border>
             <TextBlock Classes="label" TextWrapping="Wrap"
-                       Text="Changing IP addresses needs administrator rights. When you press Start, Windows asks for permission to run a small helper that only adds and removes this application's addresses. DHCP, gateway, DNS and interface metric are not changed. An additional address reaches only devices on the same Layer 2 network; it does not give access to another VLAN or a routed network." />
+                       Text="{l:T 'Changing IP addresses needs administrator rights. When you press Start, Windows asks for permission to run a small helper that only adds and removes this application\'s addresses. DHCP, gateway, DNS and interface metric are not changed. An additional address reaches only devices on the same Layer 2 network; it does not give access to another VLAN or a routed network.'}" />
             <Separator />
             <DockPanel>
-              <Button DockPanel.Dock="Right" Content="Scan network" Command="{Binding ScanLocalCommand}" />
-              <TextBlock VerticalAlignment="Center">
-                <Run Text="Devices in inventory:" />
-                <Run Text="{Binding DeviceCount}" FontWeight="SemiBold" />
-              </TextBlock>
+              <Button DockPanel.Dock="Right" Content="{l:T 'Scan network'}" Command="{Binding ScanLocalCommand}" />
+              <TextBlock VerticalAlignment="Center" Text="{Binding DevicesText}" />
             </DockPanel>
           </StackPanel>
         </Border>
@@ -87,24 +85,24 @@
 
       <Border Classes="card">
         <StackPanel Spacing="6">
-          <TextBlock Classes="heading" Text="Additional subnets" />
-          <Grid ColumnDefinitions="44,150,130,200,*,80" Margin="0,0,0,2">
-            <TextBlock Grid.Column="1" Classes="label" Text="Subnet" />
-            <TextBlock Grid.Column="2" Classes="label" Text="Preferred address" />
-            <TextBlock Grid.Column="3" Classes="label" Text="Description" />
-            <TextBlock Grid.Column="4" Classes="label" Text="Status" />
+          <TextBlock Classes="heading" Text="{l:T 'Additional subnets'}" />
+          <Grid ColumnDefinitions="44,140,130,3*,3*,120" Margin="0,0,0,2">
+            <TextBlock Grid.Column="1" Classes="label" Text="{l:T 'Subnet'}" />
+            <TextBlock Grid.Column="2" Classes="label" Text="{l:T 'Preferred address'}" />
+            <TextBlock Grid.Column="3" Classes="label" Text="{l:T 'Description'}" />
+            <TextBlock Grid.Column="4" Classes="label" Text="{l:T 'Status'}" />
           </Grid>
           <ItemsControl ItemsSource="{Binding Profiles}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:ProfileRow">
-                <Grid ColumnDefinitions="44,150,130,200,*,80" MinHeight="34">
+                <Grid ColumnDefinitions="44,140,130,3*,3*,120" MinHeight="34">
                   <CheckBox IsChecked="{Binding IsEnabled}" MinWidth="0" />
                   <TextBlock Grid.Column="1" Text="{Binding Subnet}" VerticalAlignment="Center" FontWeight="SemiBold" />
                   <TextBlock Grid.Column="2" Text="{Binding PreferredHost}" VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="3" Classes="label" Text="{Binding Description}" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+                  <TextBlock Grid.Column="3" Classes="label" Text="{Binding Description}" TextWrapping="Wrap" Margin="0,2,8,2" />
                   <TextBlock Grid.Column="4" Classes.good="{Binding IsActive}" Classes.bad="{Binding IsProblem}"
                              Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
-                  <Button Grid.Column="5" Content="Scan" HorizontalAlignment="Right"
+                  <Button Grid.Column="5" Content="{l:T 'Scan'}" HorizontalAlignment="Right"
                           Command="{Binding #Root.((vm:NetworkViewModel)DataContext).ScanCommand}" CommandParameter="{Binding}" />
                 </Grid>
               </DataTemplate>
@@ -117,11 +115,11 @@
             </Grid.Styles>
             <TextBox Text="{Binding NewNetwork}" PlaceholderText="172.16.10.0" />
             <TextBox Grid.Column="1" Text="{Binding NewPrefix}" PlaceholderText="24" />
-            <TextBox Grid.Column="2" Text="{Binding NewHost}" PlaceholderText="Host (249)" />
-            <TextBox Grid.Column="3" Text="{Binding NewDescription}" PlaceholderText="Description" />
-            <Button Grid.Column="4" Content="Add subnet" Command="{Binding AddProfileCommand}" />
+            <TextBox Grid.Column="2" Text="{Binding NewHost}" PlaceholderText="{l:T 'Host (249)'}" />
+            <TextBox Grid.Column="3" Text="{Binding NewDescription}" PlaceholderText="{l:T 'Description'}" />
+            <Button Grid.Column="4" Content="{l:T 'Add subnet'}" Command="{Binding AddProfileCommand}" />
           </Grid>
-          <TextBlock Classes="label" Text="Edit and delete subnets on the Settings page." />
+          <TextBlock Classes="label" Text="{l:T 'Edit and delete subnets on the Settings page.'}" />
         </StackPanel>
       </Border>
     </StackPanel>

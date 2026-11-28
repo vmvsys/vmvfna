@@ -63,12 +63,15 @@ public sealed record MonitorStats
 
     public DateTimeOffset? LastFailure { get; init; }
 
-    /// <summary>Why nothing could be measured.</summary>
-    public string Detail { get; init; } = string.Empty;
+    /// <summary>Why the interface could not be used for the last sample.</summary>
+    public SourceChoice? Problem { get; init; }
+
+    /// <summary>Why nothing could be measured, in the current language.</summary>
+    public string Detail => Problem?.Message ?? string.Empty;
 
     /// <summary>The interface is unusable: no sample is counted against the device.</summary>
-    public MonitorStats Suspend(string reason) =>
-        this with { State = MonitorState.Unavailable, CurrentMs = null, ConsecutiveFailures = 0, Detail = reason };
+    public MonitorStats Suspend(SourceChoice problem) =>
+        this with { State = MonitorState.Unavailable, CurrentMs = null, ConsecutiveFailures = 0, Problem = problem };
 
     public double? AverageMs => Received == 0 ? null : (double)TotalMs / Received;
 
@@ -87,7 +90,7 @@ public sealed record MonitorStats
             : State;
         return this with
         {
-            Detail = string.Empty,
+            Problem = null,
             Sent = Sent + 1,
             Received = Received + (reply.Success ? 1 : 0),
             TotalMs = TotalMs + (reply.Success ? reply.RoundTripMs : 0),
@@ -239,7 +242,7 @@ public sealed class DeviceMonitor : IAsyncDisposable
     private async Task SampleAsync(MonitorTarget target, MonitorOptions options, CancellationToken cancellationToken)
     {
         PingReply reply = new(false, 0);
-        string? unavailable = null;
+        SourceChoice? unavailable = null;
         try
         {
             Ipv4Address? source = null;
@@ -247,7 +250,7 @@ public sealed class DeviceMonitor : IAsyncDisposable
             {
                 var choice = _selectSource(target);
                 source = choice.Source;
-                unavailable = choice.Problem == SourceProblem.None ? null : choice.Message;
+                unavailable = choice.Problem == SourceProblem.None ? null : choice;
             }
 
             if (unavailable is null && target.Method == MonitorMethod.Tcp)

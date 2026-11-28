@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.Core.Configuration;
@@ -34,17 +35,17 @@ public sealed record SubnetProfile
     {
         if (Subnet.PrefixLength is < MinPrefixLength or > MaxPrefixLength)
         {
-            return $"Prefix length must be between /{MinPrefixLength} and /{MaxPrefixLength}.";
+            return L.F("Prefix length must be between /{0} and /{1}.", MinPrefixLength, MaxPrefixLength);
         }
 
         if (!Subnet.Network.IsAssignableUnicast || !Subnet.Broadcast.IsAssignableUnicast)
         {
-            return "The subnet must be a unicast range (not 0.x, loopback, link-local, multicast or reserved).";
+            return L.T("The subnet must be a unicast range (not 0.x, loopback, link-local, multicast or reserved).");
         }
 
         if (PreferredHostOffset < 1 || PreferredHostOffset > Subnet.Size - 2)
         {
-            return $"The preferred host must be between {Subnet.FirstHost} and {Subnet.LastHost}.";
+            return L.F("The preferred host must be between {0} and {1}.", Subnet.FirstHost, Subnet.LastHost);
         }
 
         return null;
@@ -56,13 +57,13 @@ public sealed record SubnetProfile
         profile = new SubnetProfile();
         if (!Ipv4Address.TryParse(network, out var address))
         {
-            error = "Enter the subnet address as four numbers, for example 172.16.10.0.";
+            error = L.T("Enter the subnet address as four numbers, for example 172.16.10.0.");
             return false;
         }
 
         if (!int.TryParse(prefix?.Trim().TrimStart('/'), out var length) || length is < MinPrefixLength or > MaxPrefixLength)
         {
-            error = $"Prefix length must be a number from {MinPrefixLength} to {MaxPrefixLength}.";
+            error = L.F("Prefix length must be a number from {0} to {1}.", MinPrefixLength, MaxPrefixLength);
             return false;
         }
 
@@ -76,7 +77,7 @@ public sealed record SubnetProfile
         {
             if (!subnet.ContainsHost(host))
             {
-                error = $"{host} is not a host address in {subnet}.";
+                error = L.F("{0} is not a host address in {1}.", host, subnet);
                 return false;
             }
 
@@ -84,7 +85,7 @@ public sealed record SubnetProfile
         }
         else if (!uint.TryParse(preferredHost.Trim().TrimStart('.'), out offset))
         {
-            error = "Preferred host must be an address or a host number such as 249.";
+            error = L.T("Preferred host must be an address or a host number such as 249.");
             return false;
         }
 

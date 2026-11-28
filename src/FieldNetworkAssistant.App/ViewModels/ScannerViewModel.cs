@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Scanning;
@@ -31,8 +32,8 @@ public sealed partial class TileViewModel : ObservableObject
     /// <summary>Text under the number, so the state does not depend on colour alone.</summary>
     public string Marker => State switch
     {
-        HostState.Responded => Result!.IsLocal ? "self" : "ping",
-        HostState.ArpOnly => Result!.Arp == ArpEvidence.Fresh ? "arp" : "cache",
+        HostState.Responded => Result!.IsLocal ? L.T("self") : "ping",
+        HostState.ArpOnly => Result!.Arp == ArpEvidence.Fresh ? "arp" : L.T("cache"),
         HostState.Scanning => "...",
         _ => string.Empty,
     };
@@ -57,18 +58,18 @@ public sealed partial class TileViewModel : ObservableObject
         {
             if (Result is not { IsPresent: true } r)
             {
-                return $"{Address}: {(State == HostState.NoResponse ? "nothing detected" : "not scanned yet")}";
+                return $"{Address}: {L.T(State == HostState.NoResponse ? "nothing detected" : "not scanned yet")}";
             }
 
             var lines = new List<string> { Address.ToString(), r.DiscoveryMethod };
             if (r.PingMs is { } ms)
             {
-                lines.Add($"Ping {ms} ms");
+                lines.Add(L.F("Ping {0} ms", ms));
             }
 
             if (r.Mac is { } mac)
             {
-                lines.Add($"{mac}  {r.Vendor}");
+                lines.Add($"{mac}  {L.T(r.Vendor ?? string.Empty)}");
             }
 
             if (r.HostName is not null)
@@ -78,7 +79,7 @@ public sealed partial class TileViewModel : ObservableObject
 
             if (r.OpenPorts.Any())
             {
-                lines.Add("Open: " + string.Join(", ", r.OpenPorts.Select(p => p.Port)));
+                lines.Add(L.F("Open ports: {0}", string.Join(", ", r.OpenPorts.Select(p => p.Port))));
             }
 
             return string.Join(Environment.NewLine, lines);
@@ -119,6 +120,8 @@ public sealed partial class ScannerViewModel : PageViewModel
     private Ipv4Subnet? _scanned;
     private Ipv4Subnet? _missingSubnet;
     private string? _scanAdapterId;
+    private Func<string>? _progressMessage;
+    private ScanContext? _notesContext;
     private string? _abortReason;
     private Guid _scanId;
     private bool _loadingProfiles;
@@ -133,7 +136,7 @@ public sealed partial class ScannerViewModel : PageViewModel
     private string? _pickedSuggestion;
 
     [ObservableProperty]
-    private Choice<ScanMode> _selectedMode;
+    private Choice<ScanMode> _selectedMode = null!;
 
     [ObservableProperty]
     private IReadOnlyList<PortProfile> _portProfiles = [];
@@ -154,19 +157,22 @@ public sealed partial class ScannerViewModel : PageViewModel
     private double _progress;
 
     [ObservableProperty]
-    private string _progressText = "Choose a subnet and press Scan.";
+    private string _progressText = L.T("Choose a subnet and press Scan.");
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RespondedText))]
     private int _respondedCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ArpOnlyText))]
     private int _arpOnlyCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoResponseText))]
     private int _noResponseCount;
 
     [ObservableProperty]
-    private Choice<TileFilter> _selectedFilter;
+    private Choice<TileFilter> _selectedFilter = null!;
 
     [ObservableProperty]
     private IReadOnlyList<Ipv4Subnet> _blocks = [];
@@ -188,17 +194,8 @@ public sealed partial class ScannerViewModel : PageViewModel
         _services = services;
         _actions = actions;
         _network = network;
-        Modes = [new(ScanMode.Fast, "Fast (one ping per address)"), new(ScanMode.Detailed, "Detailed (retries, names, banners)")];
-        Filters =
-        [
-            new(TileFilter.All, "All addresses"),
-            new(TileFilter.Detected, "Detected devices"),
-            new(TileFilter.Responded, "Ping reply (green)"),
-            new(TileFilter.ArpOnly, "ARP only (yellow)"),
-            new(TileFilter.NoResponse, "Nothing detected (gray)"),
-        ];
-        _selectedMode = Modes.First(m => m.Value == services.Settings.Current.Scanner.Mode);
-        _selectedFilter = Filters[0];
+        BuildChoices(services.Settings.Current.Scanner.Mode, TileFilter.All);
+        SetProgress(() => L.T("Choose a subnet and press Scan."));
         _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _flushTimer.Tick += (_, _) => Flush();
         services.Settings.Changed += (_, _) => OnUi(LoadProfiles);
@@ -213,16 +210,82 @@ public sealed partial class ScannerViewModel : PageViewModel
         LoadProfiles();
     }
 
-    public override string Title => "Scanner";
+    public override string Title => L.T("Scanner");
 
     public override string Icon => "M3,3H9V9H3Z M11,3H17V9H11Z M3,11H9V17H3Z M14,11A4,4 0 1 0 14.01,11Z M16.5,17.5L21,22L22,21L17.5,16.5Z";
 
     /// <summary>The interface selection is shared by all pages.</summary>
     public NetworkViewModel Network => _network;
 
-    public IReadOnlyList<Choice<ScanMode>> Modes { get; }
+    public IReadOnlyList<Choice<ScanMode>> Modes { get; private set; } = [];
 
-    public IReadOnlyList<Choice<TileFilter>> Filters { get; }
+    public IReadOnlyList<Choice<TileFilter>> Filters { get; private set; } = [];
+
+    public string RespondedText => L.F("Ping reply: {0}", RespondedCount);
+
+    public string ArpOnlyText => L.F("ARP only: {0}", ArpOnlyCount);
+
+    public string NoResponseText => L.F("No response detected: {0}", NoResponseCount);
+
+    public override void Relocalize()
+    {
+        base.Relocalize();
+        CanAddSubnet = false;
+        BuildChoices(SelectedMode.Value, SelectedFilter.Value);
+        var selected = SelectedPortProfile?.Id;
+        _loadingProfiles = true;
+        var profiles = PortProfiles.ToList();
+        PortProfiles = [];
+        PortProfiles = profiles;
+        SelectedPortProfile = profiles.FirstOrDefault(p => p.Id == selected);
+        _loadingProfiles = false;
+        ProgressText = _progressMessage?.Invoke() ?? string.Empty;
+        ShowNotes();
+        foreach (var tile in Tiles)
+        {
+            tile.Apply(tile.Result);
+        }
+
+        OnPropertyChanged(nameof(RespondedText));
+        OnPropertyChanged(nameof(ArpOnlyText));
+        OnPropertyChanged(nameof(NoResponseText));
+        Details?.Relocalize();
+    }
+
+    private void BuildChoices(ScanMode mode, TileFilter filter)
+    {
+        Modes = [new(ScanMode.Fast, L.T("Fast (one ping per address)")), new(ScanMode.Detailed, L.T("Detailed (retries, names, banners)"))];
+        Filters =
+        [
+            new(TileFilter.All, L.T("All addresses")),
+            new(TileFilter.Detected, L.T("Detected devices")),
+            new(TileFilter.Responded, L.T("Ping reply (green)")),
+            new(TileFilter.ArpOnly, L.T("ARP only (yellow)")),
+            new(TileFilter.NoResponse, L.T("Nothing detected (gray)")),
+        ];
+        OnPropertyChanged(nameof(Modes));
+        OnPropertyChanged(nameof(Filters));
+        SelectedMode = Modes.First(m => m.Value == mode);
+        SelectedFilter = Filters.First(f => f.Value == filter);
+    }
+
+    /// <summary>Texts are kept as recipes so that they can be written again in another language.</summary>
+    private void SetProgress(Func<string> text)
+    {
+        _progressMessage = text;
+        ProgressText = text();
+    }
+
+    private void ShowNotes()
+    {
+        if (_notesContext is not { } context)
+        {
+            return;
+        }
+
+        var notes = ScanLimitations.Describe(_results.Values, context);
+        Info(notes.Count == 0 ? null : string.Join(Environment.NewLine, notes));
+    }
 
     public ObservableCollection<TileViewModel> Tiles { get; } = [];
 
@@ -237,7 +300,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         RefreshSuggestions();
         if (IsScanning)
         {
-            Info("A scan is running. Cancel it to choose another subnet.");
+            Info(L.T("A scan is running. Cancel it to choose another subnet."));
             return;
         }
 
@@ -267,7 +330,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         CanAddSubnet = false;
         if (!Ipv4Subnet.TryParse(SubnetText, out var subnet))
         {
-            Fail("Enter a subnet such as 192.168.1.0/24.");
+            Fail(L.T("Enter a subnet such as 192.168.1.0/24."));
             return;
         }
 
@@ -342,15 +405,15 @@ public sealed partial class ScannerViewModel : PageViewModel
                 cancel.Token);
             Flush();
             Progress = 100;
-            ProgressText = $"Finished in {summary.Duration.TotalSeconds:0.0} s on '{scanned.Name}' from {scan.Source}: "
-                           + $"{summary.Present} device(s) detected out of {summary.Total} addresses.";
-            var notes = ScanLimitations.Describe(_results.Values, context);
-            Info(notes.Count == 0 ? null : string.Join(Environment.NewLine, notes));
+            SetProgress(() => L.F("Finished in {0:0.0} s on '{1}' from {2}: {3} device(s) detected out of {4} addresses.", summary.Duration.TotalSeconds, scanned.Name, scan.Source, summary.Present, summary.Total));
+            _notesContext = context;
+            ShowNotes();
         }
         catch (OperationCanceledException)
         {
             Flush();
-            ProgressText = _abortReason ?? "Scan cancelled. Results so far are shown.";
+            var reason = _abortReason;
+            SetProgress(() => reason ?? L.T("Scan cancelled. Results so far are shown."));
             if (_abortReason is not null)
             {
                 Fail(_abortReason);
@@ -363,8 +426,8 @@ public sealed partial class ScannerViewModel : PageViewModel
             // Boundary of a user-initiated operation: report instead of crashing.
             _services.Log.Error("Scan failed", ex);
             Flush();
-            ProgressText = "Scan failed.";
-            Fail($"Scan failed: {ex.Message}");
+            SetProgress(() => L.T("Scan failed."));
+            Fail(L.F("Scan failed: {0}", ex.Message));
             ResetUnfinished();
         }
         finally
@@ -385,7 +448,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         if (_missingSubnet is { } subnet)
         {
             CanAddSubnet = false;
-            Info($"Adding {subnet} to the adapter. Press Scan once the address is active.");
+            Info(L.F("Adding {0} to the adapter. Press Scan once the address is active.", subnet));
             await _network.EnsureSubnetAsync(subnet);
         }
     }
@@ -453,7 +516,8 @@ public sealed partial class ScannerViewModel : PageViewModel
         _scanned = subnet;
         Details = null;
         Progress = 0;
-        ProgressText = "Ready to scan.";
+        _notesContext = null;
+        SetProgress(() => L.T("Ready to scan."));
         UpdateCounts();
 
         // Ranges larger than a /24 are shown one 256-address block at a time.
@@ -532,7 +596,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         if (Volatile.Read(ref _latestProgress) is { } progress && IsScanning)
         {
             Progress = 100.0 * progress.Completed / progress.Total;
-            ProgressText = $"Scanning: {progress.Completed} of {progress.Total} addresses";
+            ProgressText = L.F("Scanning: {0} of {1} addresses", progress.Completed, progress.Total);
         }
     }
 
@@ -552,7 +616,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         RefreshSuggestions();
         if (IsScanning && _scan is { } running && _network.SelectedAdapter?.Id != _scanAdapterId)
         {
-            _abortReason = "Scan stopped: another interface was selected.";
+            _abortReason = L.T("Scan stopped: another interface was selected.");
             running.Cancel();
         }
     }
@@ -594,7 +658,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         var snapshot = await Task.Run(_services.Platform.Environment.Capture);
         if (_scan == running && !SubnetScanner.TryCreateRequest(snapshot, _scanAdapterId, subnet, out _, out var error))
         {
-            _abortReason = $"Scan stopped: {error}";
+            _abortReason = L.F("Scan stopped: {0}", error);
             await running.CancelAsync();
         }
     });

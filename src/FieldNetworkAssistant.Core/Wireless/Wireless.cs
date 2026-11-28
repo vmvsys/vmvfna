@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.Core.Wireless;
@@ -108,7 +109,7 @@ public sealed class NoWirelessInfo : IWirelessInfoProvider
     }
 
     public WirelessInfo Query(string adapterId, bool includeNetworkName) =>
-        WirelessInfo.Unavailable(adapterId, "Wi-Fi information is not supported on this system.");
+        WirelessInfo.Unavailable(adapterId, L.T("Wi-Fi information is not supported on this system."));
 
     public IReadOnlyList<WirelessEvent> History(string adapterId) => [];
 
@@ -220,7 +221,7 @@ public static class WirelessFormat
     /// <summary>DOT11_AUTH_ALGORITHM.</summary>
     public static string? Security(int algorithm) => algorithm switch
     {
-        1 => "Open",
+        1 => "Open (no encryption)",
         2 => "WEP (shared key)",
         3 => "WPA-Enterprise",
         4 => "WPA-Personal",

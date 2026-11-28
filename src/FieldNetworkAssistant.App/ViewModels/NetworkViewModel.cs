@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 
@@ -44,11 +45,17 @@ public sealed partial class ProfileRow : ObservableObject
 
     public string PreferredHost => Profile.PreferredAddress.ToString();
 
-    public string Description => Profile.Description;
+    public string Description => L.T(Profile.Description);
 
     public bool IsActive => State == ProfileState.Active;
 
     public bool IsProblem => State is ProfileState.Failed or ProfileState.Blocked;
+
+    public void Relocalize()
+    {
+        Status = string.Empty;
+        OnPropertyChanged(string.Empty);
+    }
 
     public void Update(SubnetProfile profile)
     {
@@ -105,7 +112,7 @@ public sealed partial class NetworkViewModel : PageViewModel
     private string _hardware = "-";
 
     [ObservableProperty]
-    private string _configurationStatus = "Automatic configuration is stopped.";
+    private string _configurationStatus = L.T("Automatic configuration is stopped.");
 
     [ObservableProperty]
     private string? _configurationError;
@@ -131,6 +138,7 @@ public sealed partial class NetworkViewModel : PageViewModel
     private string? _recoveryNotice;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DevicesText))]
     private int _deviceCount;
 
     [ObservableProperty]
@@ -160,7 +168,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         SyncProfiles();
     }
 
-    public override string Title => "Network";
+    public override string Title => L.T("Network");
 
     public override string Icon => "M3,3H21V15H3Z M5,5V13H19V5Z M11,15H13V18H20V20H4V18H11Z";
 
@@ -181,6 +189,31 @@ public sealed partial class NetworkViewModel : PageViewModel
 
     public void Warn(string message) => Fail(message);
 
+    public string DevicesText => L.F("Devices in inventory: {0}", DeviceCount);
+
+    public override void Relocalize()
+    {
+        base.Relocalize();
+        ConfigurationError = null;
+        foreach (var row in Profiles)
+        {
+            row.Relocalize();
+        }
+
+        OnPropertyChanged(nameof(DevicesText));
+        if (_services.Configuration.IsRunning)
+        {
+            // The service reports its state again, in the new language.
+            _services.Configuration.Retry();
+        }
+        else
+        {
+            ConfigurationStatus = L.T("Automatic configuration is stopped.");
+        }
+
+        Dispatcher.UIThread.Post(async () => await RefreshAsync());
+    }
+
     public async Task RefreshAsync()
     {
         var version = ++_refreshVersion;
@@ -194,7 +227,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         catch (Exception ex)
         {
             _services.Log.Error("Network state could not be read", ex);
-            Fail($"Network state could not be read: {ex.Message}");
+            Fail(L.F("Network state could not be read: {0}", ex.Message));
             return;
         }
 
@@ -238,7 +271,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         {
             // Wi-Fi details are optional; nothing else may depend on them.
             _services.Log.Error("Wi-Fi information could not be read", ex);
-            Wireless.Show(Core.Wireless.WirelessInfo.Unavailable(adapter.Id, "Wi-Fi information could not be read."), []);
+            Wireless.Show(Core.Wireless.WirelessInfo.Unavailable(adapter.Id, L.T("Wi-Fi information could not be read.")), []);
         }
         finally
         {
@@ -281,7 +314,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         IsRunning = false;
         if (result.IsSuccess)
         {
-            Info("All addresses added by this application have been removed.");
+            Info(L.T("All addresses added by this application have been removed."));
         }
         else
         {
@@ -313,7 +346,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         var subnet = local?.Subnet ?? Profiles.FirstOrDefault(p => p.IsEnabled)?.Profile.Subnet;
         if (subnet is not { } target)
         {
-            Fail("The adapter has no address to scan yet.");
+            Fail(L.T("The adapter has no address to scan yet."));
             return;
         }
 
@@ -332,14 +365,14 @@ public sealed partial class NetworkViewModel : PageViewModel
 
         if (_services.Settings.Current.Profiles.Any(p => p.Subnet == profile.Subnet))
         {
-            Fail($"{profile.Subnet} is already in the list.");
+            Fail(L.F("{0} is already in the list.", profile.Subnet));
             return;
         }
 
         var saveError = _services.Settings.Update(s => s.Profiles.Add(profile));
         if (saveError is null)
         {
-            Info($"{profile.Subnet} added.");
+            Info(L.F("{0} added.", profile.Subnet));
             NewNetwork = NewHost = NewDescription = string.Empty;
         }
         else
@@ -360,7 +393,7 @@ public sealed partial class NetworkViewModel : PageViewModel
             }
             else
             {
-                s.Profiles.Add(new SubnetProfile { Subnet = subnet, PreferredHostOffset = SubnetProfile.DefaultOffsetFor(subnet), Enabled = true, Description = "Added from scanner" });
+                s.Profiles.Add(new SubnetProfile { Subnet = subnet, PreferredHostOffset = SubnetProfile.DefaultOffsetFor(subnet), Enabled = true, Description = L.T("Added from scanner") });
             }
         }));
 
@@ -389,7 +422,7 @@ public sealed partial class NetworkViewModel : PageViewModel
             if (IsRunning && _services.Configuration.Status.AdapterId != value.Id)
             {
                 await StopAsync();
-                Info($"Configuration stopped and the added addresses were removed. Press Start to configure '{value.Name}'.");
+                Info(L.F("Configuration stopped and the added addresses were removed. Press Start to configure '{0}'.", value.Name));
             }
 
             await RefreshAsync();
@@ -448,7 +481,7 @@ public sealed partial class NetworkViewModel : PageViewModel
             .ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase)
             .Select(a => new AdapterChoice(
                 a.Id,
-                $"[{InterfaceClassifier.Describe(a.Category)}] {a.Name} - {a.Description}{(policy.CanConfigure(a) ? string.Empty : "  (not configurable)")}",
+                $"[{InterfaceClassifier.Describe(a.Category)}] {a.Name} - {a.Description}{(policy.CanConfigure(a) ? string.Empty : "  " + L.T("(not configurable)"))}",
                 policy.CanConfigure(a),
                 a.Name))
             .ToList();
@@ -457,7 +490,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         var current = SelectedAdapter?.Id ?? _services.Settings.Current.SelectedAdapterId;
         if (current is not null && choices.All(c => c.Id != current) && snapshot.FindAdapter(current) is null)
         {
-            choices.Add(new AdapterChoice(current, "Selected adapter (not present or disabled)", true, "selected adapter"));
+            choices.Add(new AdapterChoice(current, L.T("Selected adapter (not present or disabled)"), true, L.T("selected adapter")));
         }
 
         _updatingAdapters = true;
@@ -481,13 +514,13 @@ public sealed partial class NetworkViewModel : PageViewModel
         var adapter = snapshot.FindAdapter(SelectedAdapter?.Id);
         var liveOwned = snapshot.Adapters.Sum(a => a.Addresses.Count(x => OwnershipRules.IsOwned(owned, a.Id, x)));
         RecoveryNotice = !IsRunning && liveOwned > 0
-            ? $"{liveOwned} address(es) added by this application are still active."
+            ? L.F("{0} address(es) added by this application are still active.", liveOwned)
             : null;
 
         if (adapter is null)
         {
             IsConnected = false;
-            ConnectionStatus = Adapters.Count == 0 ? "No network adapter found" : "Not present or disabled";
+            ConnectionStatus = Adapters.Count == 0 ? L.T("No network adapter found") : L.T("Not present or disabled");
             DhcpStatus = Ipv4Addresses = Gateway = Dns = Hardware = InterfaceType = "-";
             AdapterWarning = null;
             SharedSubnetNote = null;
@@ -495,28 +528,28 @@ public sealed partial class NetworkViewModel : PageViewModel
         }
 
         IsConnected = adapter.IsLinkUp;
-        ConnectionStatus = adapter.IsLinkUp ? "Connected"
-            : adapter.MediaConnected ? "Down"
-            : adapter.Category == InterfaceCategory.WiFi ? "Not connected" : "Cable disconnected";
+        ConnectionStatus = adapter.IsLinkUp ? L.T("Connected")
+            : adapter.MediaConnected ? L.T("Down")
+            : adapter.Category == InterfaceCategory.WiFi ? L.T("Not connected") : L.T("Cable disconnected");
         InterfaceType = InterfaceClassifier.Describe(adapter.Category);
         SharedSubnetNote = DescribeSharedSubnets(snapshot, adapter);
         var baseAddresses = adapter.Addresses.Where(a => !OwnershipRules.IsOwned(owned, adapter.Id, a)).ToList();
 
         DhcpStatus = DescribeDhcp(adapter, baseAddresses);
         Ipv4Addresses = adapter.Addresses.Count == 0
-            ? "None"
+            ? L.T("None")
             : string.Join(Environment.NewLine, adapter.Addresses.Select(a => Describe(a, OwnershipRules.IsOwned(owned, adapter.Id, a))));
-        Gateway = adapter.Gateways.Count == 0 ? "None" : string.Join(", ", adapter.Gateways);
-        Dns = adapter.DnsServers.Count == 0 ? "None" : string.Join(", ", adapter.DnsServers);
+        Gateway = adapter.Gateways.Count == 0 ? L.T("None") : string.Join(", ", adapter.Gateways);
+        Dns = adapter.DnsServers.Count == 0 ? L.T("None") : string.Join(", ", adapter.DnsServers);
         Hardware = string.Join("    ", new[]
         {
             adapter.Mac?.ToString(),
-            adapter.IsLinkUp && adapter.LinkSpeedBitsPerSecond > 0 ? $"{adapter.LinkSpeedBitsPerSecond / 1_000_000:N0} Mbit/s" : null,
+            adapter.IsLinkUp && adapter.LinkSpeedBitsPerSecond > 0 ? L.F("{0:N0} Mbit/s", adapter.LinkSpeedBitsPerSecond / 1_000_000) : null,
         }.Where(t => t is not null));
         AdapterWarning = Policy.Refusal(adapter) is { } refusal
-            ? $"{refusal} It can still be inspected and scanned."
+            ? L.F("{0} It can still be inspected and scanned.", refusal)
             : adapter.DadTransmits == 0
-                ? "Windows address conflict detection is disabled on this adapter (DadTransmits = 0)."
+                ? L.T("Windows address conflict detection is disabled on this adapter (DadTransmits = 0).")
                 : null;
     }
 
@@ -529,15 +562,14 @@ public sealed partial class NetworkViewModel : PageViewModel
             .ToList();
         return shared.Count == 0
             ? null
-            : $"{string.Join(", ", shared)} is on the same IP network. Scans, pings and monitoring use '{selected.Name}'; "
-              + "other programs, including a web browser, follow Windows routing and may use the other interface.";
+            : L.F("{0} is on the same IP network. Scans, pings and monitoring use '{1}'; other programs, including a web browser, follow Windows routing and may use the other interface.", string.Join(", ", shared), selected.Name);
     }
 
     private string DescribeDhcp(AdapterSnapshot adapter, List<AdapterAddress> baseAddresses)
     {
         if (!adapter.DhcpEnabled)
         {
-            return "Disabled (static)";
+            return L.T("Disabled (static)");
         }
 
         // While running, the service knows how long DHCP has been trying; otherwise only the present state is known.
@@ -548,25 +580,25 @@ public sealed partial class NetworkViewModel : PageViewModel
             : DhcpStateEvaluator.Evaluate(adapter, baseAddresses, TimeSpan.Zero, TimeSpan.FromSeconds(1), Policy);
         return state switch
         {
-            LinkState.WaitingForDhcp when !running => "Enabled - No DHCP address",
+            LinkState.WaitingForDhcp when !running => L.T("Enabled - No DHCP address"),
             LinkState.DhcpReady or LinkState.Apipa or LinkState.WaitingForDhcp or LinkState.NoDhcpLease =>
-                $"Enabled - {DhcpStateEvaluator.Describe(state)}",
-            _ => "Enabled",
+                L.F("Enabled - {0}", DhcpStateEvaluator.Describe(state)),
+            _ => L.T("Enabled"),
         };
     }
 
     private static string Describe(AdapterAddress address, bool owned)
     {
-        var origin = owned ? "added by this app"
+        var origin = owned ? L.T("added by this app")
             : address.Origin switch
             {
                 AddressOrigin.Dhcp => "DHCP",
                 AddressOrigin.LinkLocal => "APIPA",
-                AddressOrigin.Manual => "manual",
-                _ => "other",
+                AddressOrigin.Manual => L.T("manual"),
+                _ => L.T("other"),
             };
-        var state = address.State == DadState.Preferred ? string.Empty : $", {address.State.ToString().ToLowerInvariant()}";
-        return $"{address.Address}/{address.PrefixLength}  ({origin}{state})";
+        var state = address.State == DadState.Preferred ? string.Empty : $", {L.T(address.State.ToString().ToLowerInvariant())}";
+        return $"{address.Address}/{address.PrefixLength}  ({L.T(origin)}{state})";
     }
 
     private void Apply(ConfigurationStatus status)
@@ -582,10 +614,10 @@ public sealed partial class NetworkViewModel : PageViewModel
             row.Status = item is null ? string.Empty : item.State switch
             {
                 ProfileState.Disabled => string.Empty,
-                ProfileState.Active => $"Active: {item.Address}",
-                ProfileState.Pending => "Checking address...",
-                ProfileState.Blocked => $"Skipped: {item.Detail}",
-                ProfileState.Failed => $"Failed: {item.Detail}",
+                ProfileState.Active => L.F("Active: {0}", item.Address),
+                ProfileState.Pending => L.T("Checking address..."),
+                ProfileState.Blocked => L.F("Skipped: {0}", item.Detail),
+                ProfileState.Failed => L.F("Failed: {0}", item.Detail),
                 _ => item.Detail,
             };
         }

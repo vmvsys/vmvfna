@@ -8,6 +8,7 @@ using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Scanning;
 using FieldNetworkAssistant.Core.Vendors;
 using FieldNetworkAssistant.Core.Wireless;
+using FieldNetworkAssistant.Core.Localization;
 
 namespace FieldNetworkAssistant.App.Services;
 
@@ -20,7 +21,8 @@ public sealed record PlatformServices(
     ITcpPortProbe Tcp,
     IHostNameResolver Names,
     IStartupRegistration Startup,
-    IWirelessInfoProvider Wireless);
+    IWirelessInfoProvider Wireless,
+    bool SystemLanguageIsRussian = false);
 
 /// <summary>Things the view models need from the window system.</summary>
 public interface IUserInterface
@@ -53,12 +55,17 @@ public sealed class AppServices : IAsyncDisposable
         Platform = platform;
         Log = log;
         Settings = new SettingsService(Path.Combine(dataDirectory, "settings.json"), log);
+        ApplyLanguage();
         Vendors = new VendorService(Path.Combine(dataDirectory, "oui.tsv.gz"), log);
         Inventory = new DeviceInventory(Path.Combine(dataDirectory, "devices.json"), () => Settings.Current.RememberDiscoveredDevices, log);
         Configuration = new AutoConfigurationService(platform.Environment, platform.Broker, platform.Arp, Settings, log, configurationOptions, platform.Wireless);
         Scanner = new SubnetScanner(platform.Ping, platform.Arp, platform.Tcp, platform.Names, VendorName, log);
         Monitor = new DeviceMonitor(platform.Ping, platform.Tcp, log, SelectMonitorSource);
-        Settings.Changed += (_, _) => _ = ApplyBrokerSettingsAsync();
+        Settings.Changed += (_, _) =>
+        {
+            ApplyLanguage();
+            _ = ApplyBrokerSettingsAsync();
+        };
         _ = ApplyBrokerSettingsAsync();
     }
 
@@ -82,6 +89,9 @@ public sealed class AppServices : IAsyncDisposable
         return SourceChoice.For(snapshot, target.AdapterId, target.Address);
     }
 
+    /// <summary>Takes effect immediately: the language is observed by everything that shows text.</summary>
+    private void ApplyLanguage() => L.Apply(Settings.Current.Language, Platform.SystemLanguageIsRussian);
+
     /// <summary>Tells the component that changes addresses what the user has chosen.</summary>
     private async Task ApplyBrokerSettingsAsync()
     {
@@ -90,7 +100,7 @@ public sealed class AppServices : IAsyncDisposable
         {
             if (Platform.Broker is IBrokerLifetime lifetime)
             {
-                await lifetime.ConfigureAsync(new BrokerSettings(current.Startup.RemoveAddressesOnExit, current.AllowVirtualAdapters)).ConfigureAwait(false);
+                await lifetime.ConfigureAsync(new BrokerSettings(current.Startup.RemoveAddressesOnExit, current.AllowVirtualAdapters, L.IsRussian)).ConfigureAwait(false);
             }
             else if (Platform.Broker is AddressBroker local)
             {

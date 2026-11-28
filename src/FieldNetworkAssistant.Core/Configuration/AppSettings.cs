@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Persistence;
 using FieldNetworkAssistant.Core.Scanning;
@@ -51,6 +52,9 @@ public sealed class AppSettings
 {
     public int SchemaVersion { get; set; } = 1;
 
+    /// <summary>User interface language; by default it follows the Windows display language.</summary>
+    public UiLanguage Language { get; set; } = UiLanguage.System;
+
     public string? SelectedAdapterId { get; set; }
 
     /// <summary>How long to wait for a DHCP lease after the link comes up before adding addresses anyway.</summary>
@@ -90,6 +94,11 @@ public sealed class AppSettings
             {
                 PortProfiles.Add(builtIn);
             }
+        }
+
+        if (!Enum.IsDefined(Language))
+        {
+            Language = UiLanguage.System;
         }
 
         ConflictDetection ??= new();
@@ -160,6 +169,7 @@ public sealed class SettingsService
         s.RememberDiscoveredDevices = defaults.RememberDiscoveredDevices;
         s.AllowVirtualAdapters = defaults.AllowVirtualAdapters;
         s.ReadWirelessNetworkName = defaults.ReadWirelessNetworkName;
+        s.Language = defaults.Language;
     });
 
     private string? TrySave()
@@ -172,7 +182,7 @@ public sealed class SettingsService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log.Error("Settings could not be saved", ex);
-            return $"Settings could not be saved: {ex.Message}";
+            return L.F("Settings could not be saved: {0}", ex.Message);
         }
     }
 

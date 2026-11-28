@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Wireless;
 
 namespace FieldNetworkAssistant.App.ViewModels;
@@ -63,29 +64,29 @@ public sealed partial class WirelessViewModel(AppServices services, IUserInterfa
         CanStopReadingName = wanted;
         IsNameDenied = info.NameAccess == NetworkNameAccess.Denied;
         Notice = !info.IsAvailable
-            ? $"{info.UnavailableReason} Address configuration, scanning and monitoring work normally."
+            ? L.F("{0} Address configuration, scanning and monitoring work normally.", info.UnavailableReason)
             : info.NameAccess == NetworkNameAccess.Denied
-                ? "Windows withholds the network name and access point until Location access is allowed (Settings > Privacy & security > Location)."
+                ? L.T("Windows withholds the network name and access point until Location access is allowed (Settings > Privacy & security > Location).")
                 : info.RadioOn == false
-                    ? "The Wi-Fi radio is switched off."
+                    ? L.T("The Wi-Fi radio is switched off.")
                     : null;
 
         State = info.IsAvailable ? Describe(info.State) : "-";
         Network = Named(info, info.Ssid, wanted);
         var vendor = info.Bssid is { } bssid ? $"  {services.Vendors.Lookup(bssid).Name}" : string.Empty;
         AccessPoint = Named(info, info.Bssid?.ToString(), wanted) + vendor;
-        Signal = Join(info.SignalPercent is { } s ? $"{s} %" : null, info.RssiDbm is { } r ? $"{r} dBm" : null);
+        Signal = Join(info.SignalPercent is { } s ? $"{s} %" : null, info.RssiDbm is { } r ? L.F("{0} dBm", r) : null);
         RadioChannel = Join(
-            info.FrequencyMhz is { } f ? WirelessFormat.Band(f) : null,
-            info.Channel is { } c ? $"channel {c}" : null,
-            info.FrequencyMhz is { } mhz ? $"{mhz} MHz" : null);
+            info.FrequencyMhz is { } f && WirelessFormat.Band(f) is { } band ? L.T(band) : null,
+            info.Channel is { } c ? L.F("channel {0}", c) : null,
+            info.FrequencyMhz is { } mhz ? L.F("{0} MHz", mhz) : null);
         LinkSpeed = Join(
             info.Standard,
-            info.ReceiveKbps is > 0 and var rx ? $"receive {rx / 1000} Mbit/s" : null,
-            info.TransmitKbps is > 0 and var tx ? $"transmit {tx / 1000} Mbit/s" : null);
-        Security = Join(info.Security, info.EnterpriseAuthentication == true ? "802.1X: the network may reject addresses it did not assign" : null);
+            info.ReceiveKbps is > 0 and var rx ? L.F("receive {0} Mbit/s", rx / 1000) : null,
+            info.TransmitKbps is > 0 and var tx ? L.F("transmit {0} Mbit/s", tx / 1000) : null);
+        Security = Join(info.Security is { } security ? L.T(security) : null, info.EnterpriseAuthentication == true ? L.T("802.1X: the network may reject addresses it did not assign") : null);
         Events = history.Count == 0
-            ? "No connection changes seen since the application started."
+            ? L.T("No connection changes seen since the application started.")
             : string.Join(Environment.NewLine, history.Take(5).Select(e => $"{e.Time:HH:mm:ss}  {Describe(e.Kind)}  {e.Detail}"));
     }
 
@@ -112,8 +113,8 @@ public sealed partial class WirelessViewModel(AppServices services, IUserInterfa
     private static string Named(WirelessInfo info, string? value, bool wanted) => value
         ?? info.NameAccess switch
         {
-            NetworkNameAccess.Denied => "Not accessible (Location access is off)",
-            NetworkNameAccess.NotRequested when info.IsAvailable && !wanted => "Not read (needs Windows Location access)",
+            NetworkNameAccess.Denied => L.T("Not accessible (Location access is off)"),
+            NetworkNameAccess.NotRequested when info.IsAvailable && !wanted => L.T("Not read (needs Windows Location access)"),
             _ => "-",
         };
 
@@ -125,25 +126,25 @@ public sealed partial class WirelessViewModel(AppServices services, IUserInterfa
 
     private static string Describe(WirelessState state) => state switch
     {
-        WirelessState.Connected => "Connected",
-        WirelessState.Disconnected => "Not connected",
-        WirelessState.Associating => "Associating",
-        WirelessState.Authenticating => "Authenticating",
-        WirelessState.Discovering => "Looking for the network",
-        WirelessState.Disconnecting => "Disconnecting",
-        WirelessState.NotReady => "Not ready",
-        WirelessState.AdHocNetworkFormed => "Ad hoc network",
-        _ => "Unknown",
+        WirelessState.Connected => L.T("Connected"),
+        WirelessState.Disconnected => L.T("Not connected"),
+        WirelessState.Associating => L.T("Associating"),
+        WirelessState.Authenticating => L.T("Authenticating"),
+        WirelessState.Discovering => L.T("Looking for the network"),
+        WirelessState.Disconnecting => L.T("Disconnecting"),
+        WirelessState.NotReady => L.T("Not ready"),
+        WirelessState.AdHocNetworkFormed => L.T("Ad hoc network"),
+        _ => L.T("Unknown"),
     };
 
     private static string Describe(WirelessEventKind kind) => kind switch
     {
-        WirelessEventKind.Connected => "Connected",
-        WirelessEventKind.Disconnected => "Disconnected",
-        WirelessEventKind.RoamingStarted => "Roaming started",
-        WirelessEventKind.RoamingEnded => "Roaming finished",
-        WirelessEventKind.AccessPointChanged => "Access point changed",
-        WirelessEventKind.NetworkChanged => "Network changed",
+        WirelessEventKind.Connected => L.T("Connected"),
+        WirelessEventKind.Disconnected => L.T("Disconnected"),
+        WirelessEventKind.RoamingStarted => L.T("Roaming started"),
+        WirelessEventKind.RoamingEnded => L.T("Roaming finished"),
+        WirelessEventKind.AccessPointChanged => L.T("Access point changed"),
+        WirelessEventKind.NetworkChanged => L.T("Network changed"),
         _ => kind.ToString(),
     };
 }

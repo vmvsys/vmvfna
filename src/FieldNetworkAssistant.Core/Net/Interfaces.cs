@@ -1,3 +1,5 @@
+using FieldNetworkAssistant.Core.Localization;
+
 namespace FieldNetworkAssistant.Core.Net;
 
 /// <summary>What kind of network interface this is from the user's point of view.</summary>
@@ -52,13 +54,13 @@ public static class InterfaceClassifier
 
     public static string Describe(InterfaceCategory category) => category switch
     {
-        InterfaceCategory.Ethernet => "Ethernet",
-        InterfaceCategory.UsbEthernet => "USB Ethernet",
+        InterfaceCategory.Ethernet => L.T("Ethernet"),
+        InterfaceCategory.UsbEthernet => L.T("USB Ethernet"),
         InterfaceCategory.WiFi => "Wi-Fi",
-        InterfaceCategory.Virtual => "Virtual",
-        InterfaceCategory.Vpn => "VPN / tunnel",
-        InterfaceCategory.Loopback => "Loopback",
-        _ => "Other",
+        InterfaceCategory.Virtual => L.T("Virtual"),
+        InterfaceCategory.Vpn => L.T("VPN / tunnel"),
+        InterfaceCategory.Loopback => L.T("Loopback"),
+        _ => L.T("Other"),
     };
 
     private static bool Contains(string text, string[] markers) =>
@@ -84,8 +86,8 @@ public sealed record AdapterPolicy(bool AllowVirtual = false)
     public string? Refusal(AdapterSnapshot adapter) => CanConfigure(adapter)
         ? null
         : adapter.Category == InterfaceCategory.Virtual
-            ? "This is a virtual adapter. Enable virtual adapters in Settings to add addresses to it."
-            : $"Addresses are never added to this kind of interface ({InterfaceClassifier.Describe(adapter.Category)}).";
+            ? L.T("This is a virtual adapter. Enable virtual adapters in Settings to add addresses to it.")
+            : L.F("Addresses are never added to this kind of interface ({0}).", InterfaceClassifier.Describe(adapter.Category));
 }
 
 public enum SourceProblem
@@ -103,10 +105,10 @@ public sealed record SourceChoice(Ipv4Address? Source, SourceProblem Problem, st
     public string Message => Problem switch
     {
         SourceProblem.None => string.Empty,
-        SourceProblem.InterfaceMissing => "The interface is not present or is disabled.",
-        SourceProblem.LinkDown => $"'{InterfaceName}' is not connected.",
-        SourceProblem.NoAddress => $"'{InterfaceName}' has no usable IPv4 address.",
-        _ => $"The target is not on a network of '{InterfaceName}' and that interface has no gateway.",
+        SourceProblem.InterfaceMissing => L.T("The interface is not present or is disabled."),
+        SourceProblem.LinkDown => L.F("'{0}' is not connected.", InterfaceName),
+        SourceProblem.NoAddress => L.F("'{0}' has no usable IPv4 address.", InterfaceName),
+        _ => L.F("The target is not on a network of '{0}' and that interface has no gateway.", InterfaceName),
     };
 
     /// <summary>

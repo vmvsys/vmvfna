@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using FieldNetworkAssistant.Core.Broker;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Scanning;
@@ -20,7 +21,7 @@ public sealed record ConfigurationStatus
 
     public IReadOnlyList<ProfileStatus> Profiles { get; init; } = [];
 
-    public string Message { get; init; } = "Automatic configuration is stopped.";
+    public string Message { get; init; } = L.T("Automatic configuration is stopped.");
 
     /// <summary>Set when something failed; shown to the user until the next successful start.</summary>
     public string? Error { get; init; }
@@ -103,7 +104,7 @@ public sealed class AutoConfigurationService : IAsyncDisposable
             _networkKey = string.Empty;
             ForgetNetwork();
 
-            Publish(new ConfigurationStatus { AdapterId = adapterId, Busy = true, Message = "Requesting permission to change IP addresses..." });
+            Publish(new ConfigurationStatus { AdapterId = adapterId, Busy = true, Message = L.T("Requesting permission to change IP addresses...") });
             var prepared = await _broker.PrepareAsync(cancellationToken).ConfigureAwait(false);
             if (!prepared.IsSuccess)
             {
@@ -141,7 +142,7 @@ public sealed class AutoConfigurationService : IAsyncDisposable
             var result = BrokerResult.Ok;
             if (removeAddresses && (await _broker.GetOwnedAsync(cancellationToken).ConfigureAwait(false)).Count > 0)
             {
-                Publish(Status with { Running = false, Busy = true, Message = "Removing added addresses..." });
+                Publish(Status with { Running = false, Busy = true, Message = L.T("Removing added addresses...") });
                 result = await _broker.RemoveAllAsync(cancellationToken).ConfigureAwait(false);
             }
 
@@ -150,8 +151,8 @@ public sealed class AutoConfigurationService : IAsyncDisposable
                 AdapterId = _adapterId,
                 Error = result.IsSuccess ? null : result.Message,
                 Message = removeAddresses && result.IsSuccess
-                    ? "Automatic configuration is stopped. Added addresses were removed."
-                    : "Automatic configuration is stopped.",
+                    ? L.T("Automatic configuration is stopped. Added addresses were removed.")
+                    : L.T("Automatic configuration is stopped."),
             });
             _log.Info("Automatic configuration stopped", ("removeAddresses", removeAddresses), ("result", result.Status));
             return result;
@@ -231,12 +232,12 @@ public sealed class AutoConfigurationService : IAsyncDisposable
                 {
                     // Top of the background loop: show the error and try again on the next change.
                     _log.Error("Automatic configuration pass failed", ex);
-                    Publish(Status with { Running = true, Busy = false, Error = $"Configuration check failed: {ex.Message}" });
+                    Publish(Status with { Running = true, Busy = false, Error = L.F("Configuration check failed: {0}", ex.Message) });
                 }
 
                 if (fatal is not null)
                 {
-                    Publish(Status with { Running = false, Busy = false, Error = fatal, Message = "Automatic configuration is stopped." });
+                    Publish(Status with { Running = false, Busy = false, Error = fatal, Message = L.T("Automatic configuration is stopped.") });
                     return;
                 }
 
@@ -521,7 +522,7 @@ public sealed class AutoConfigurationService : IAsyncDisposable
             }
         }
 
-        _failures[profile] = $"No free address found ({inUse} of {attempts} candidates are in use)";
+        _failures[profile] = L.F("No free address found (candidates in use: {0} of {1})", inUse, attempts);
         _log.Warn("No free address in subnet", ("subnet", profile.Subnet), ("tried", attempts));
         return null;
     }
@@ -531,13 +532,13 @@ public sealed class AutoConfigurationService : IAsyncDisposable
         var active = plan.Profiles.Count(p => p.State == ProfileState.Active);
         var problems = plan.Profiles.Count(p => p.State is ProfileState.Failed or ProfileState.Blocked);
         var message = busy
-            ? "Applying configuration..."
+            ? L.T("Applying configuration...")
             : plan.Link switch
             {
                 LinkState.Disconnected or LinkState.AdapterMissing or LinkState.NotEligible or LinkState.WaitingForDhcp =>
-                    $"{DhcpStateEvaluator.Describe(plan.Link)}. Monitoring the adapter.",
-                _ => $"{DhcpStateEvaluator.Describe(plan.Link)}. {active} additional address(es) active"
-                     + (problems > 0 ? $", {problems} subnet(s) not applied." : "."),
+                    L.F("{0}. Monitoring the adapter.", DhcpStateEvaluator.Describe(plan.Link)),
+                _ => L.F("{0}. Additional addresses active: {1}.", DhcpStateEvaluator.Describe(plan.Link), active)
+                     + (problems > 0 ? " " + L.F("Subnets not applied: {0}.", problems) : string.Empty),
             };
 
         return new ConfigurationStatus

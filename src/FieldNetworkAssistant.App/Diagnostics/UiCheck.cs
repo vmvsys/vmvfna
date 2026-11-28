@@ -4,6 +4,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using FieldNetworkAssistant.App.ViewModels;
 using FieldNetworkAssistant.App.Views;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.App.Diagnostics;
@@ -28,6 +29,7 @@ public sealed class UiCheck(string directory)
         var vm = window.ViewModel!;
         try
         {
+            window.Services!.Settings.Update(s => s.Language = UiLanguage.English);
             _report.Line($"UI check of {window.Title}, {DateTimeOffset.Now:O}, {Environment.OSVersion}");
             _report.Check("The main window opens", window.IsVisible, $"{window.Bounds.Width:0}x{window.Bounds.Height:0}, scaling {window.RenderScaling}");
             await Task.Delay(1500);
@@ -65,6 +67,8 @@ public sealed class UiCheck(string directory)
             Capture(window, "5-settings");
             _report.Check("Vendor database is available", vm.Settings.VendorInfo.Contains("assignments"), vm.Settings.VendorInfo);
 
+            await CheckLanguagesAsync(window, vm);
+
             // Closing with monitoring active verifies that background work is stopped.
             var closed = new TaskCompletionSource();
             window.Closed += (_, _) => closed.TrySetResult();
@@ -86,6 +90,47 @@ public sealed class UiCheck(string directory)
             window.Close();
         }
     }
+
+    /// <summary>Switches the language while running and checks that no text is cut off, at two window sizes.</summary>
+    private async Task CheckLanguagesAsync(MainWindow window, MainViewModel vm)
+    {
+        var original = (window.Width, window.Height);
+        foreach (var language in new[] { UiLanguage.Russian, UiLanguage.English })
+        {
+            window.Services!.Settings.Update(s => s.Language = language);
+            await Task.Delay(1200);
+            if (language == UiLanguage.Russian)
+            {
+                _report.Check("The language changes without a restart", vm.Network.Title == "\u0421\u0435\u0442\u044c", vm.Network.Title);
+            }
+
+            foreach (var (width, height) in new[] { (window.MinWidth, window.MinHeight), original })
+            {
+                (window.Width, window.Height) = (width, height);
+                var problems = new List<string>();
+                foreach (var page in vm.Pages)
+                {
+                    vm.CurrentPage = page;
+                    await Task.Delay(500);
+                    problems.AddRange(LayoutAudit.Find(window, IsData).Select(p => $"{page.Title}: {p}"));
+                    if (language == UiLanguage.Russian && width > window.MinWidth)
+                    {
+                        Capture(window, $"ru-{vm.Pages.ToList().IndexOf(page) + 1}");
+                    }
+                }
+
+                _report.Check($"All texts fit ({language}, {width:0}x{height:0})", problems.Count == 0, string.Join(" | ", problems.Take(12)));
+            }
+        }
+
+        window.Services!.Settings.Update(s => s.Language = UiLanguage.English);
+        await Task.Delay(500);
+    }
+
+    /// <summary>Adapter names, vendor names and other values that may be shortened.</summary>
+    private static bool IsData(string text) =>
+        text.StartsWith('[') || text.Contains("Hyper-V", StringComparison.Ordinal) || System.Net.IPAddress.TryParse(text, out _)
+        || text.StartsWith("Unknown (locally", StringComparison.Ordinal) || text.StartsWith("\u041d\u0435\u0438\u0437\u0432\u0435\u0441\u0442\u0435\u043d (", StringComparison.Ordinal);
 
     private async Task ScanAsync(MainWindow window, MainViewModel vm)
     {

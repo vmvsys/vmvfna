@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 
@@ -88,7 +89,7 @@ public sealed class VendorService
 
         if (entries.Count(e => e.Bits == 24) < MinimumLargeRegistryEntries)
         {
-            throw new InvalidDataException("The downloaded registry is incomplete; the existing database was kept.");
+            throw new InvalidDataException(L.T("The downloaded registry is incomplete; the existing database was kept."));
         }
 
         Replace(VendorDatabase.FromEntries(entries, DateTime.UtcNow.ToString("yyyy-MM-dd")));
@@ -109,7 +110,7 @@ public sealed class VendorService
 
         if (imported.Count == 0)
         {
-            throw new InvalidDataException("No MAC assignments were found in the selected files.");
+            throw new InvalidDataException(L.T("No MAC assignments were found in the selected files."));
         }
 
         Replace(VendorDatabase.FromEntries(

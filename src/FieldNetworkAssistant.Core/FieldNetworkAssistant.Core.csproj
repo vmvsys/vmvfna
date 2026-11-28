@@ -5,4 +5,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../data/oui.tsv.gz" LogicalName="oui.tsv.gz" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FieldNetworkAssistant.Core.Tests" />
+  </ItemGroup>
 </Project>

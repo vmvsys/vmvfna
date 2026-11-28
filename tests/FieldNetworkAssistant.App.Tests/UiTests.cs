@@ -20,6 +20,9 @@ using static FieldNetworkAssistant.Core.Tests.Ip;
 
 [assembly: AvaloniaTestApplication(typeof(FieldNetworkAssistant.App.Tests.TestAppBuilder))]
 
+// The language is a process-wide setting.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace FieldNetworkAssistant.App.Tests;
 
 public static class TestAppBuilder
@@ -51,13 +54,13 @@ internal sealed class Harness : IAsyncDisposable
 {
     private readonly bool _ownsDirectory;
 
-    public Harness(TempDirectory? directory = null)
+    public Harness(TempDirectory? directory = null, bool systemRussian = false)
     {
         _ownsDirectory = directory is null;
         Directory = directory ?? new TempDirectory();
         Network = FakeNetwork.WithDhcpLan();
         var broker = new AddressBroker(Network, Network, new MemoryOwnedStore(), options: new AddressBrokerOptions { PollInterval = TimeSpan.FromMilliseconds(5) });
-        var platform = new PlatformServices(Network, broker, Network, Ping, Tcp, new FakeNames(), Startup, Wireless);
+        var platform = new PlatformServices(Network, broker, Network, Ping, Tcp, new FakeNames(), Startup, Wireless, systemRussian);
         Services = new AppServices(
             Directory.Path,
             platform,
@@ -143,6 +146,7 @@ internal sealed class Harness : IAsyncDisposable
         }
 
         await Services.DisposeAsync();
+        FieldNetworkAssistant.Core.Localization.L.Use(false);
         if (_ownsDirectory)
         {
             Directory.Dispose();

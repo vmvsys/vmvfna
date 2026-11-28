@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Scanning;
 
@@ -14,6 +15,14 @@ public sealed partial class SettingsViewModel : PageViewModel
     private readonly AppServices _services;
     private readonly IUserInterface _ui;
     private readonly NetworkViewModel _network;
+
+    private bool _buildingLanguages;
+
+    [ObservableProperty]
+    private IReadOnlyList<Choice<UiLanguage>> _languages = [];
+
+    [ObservableProperty]
+    private Choice<UiLanguage>? _selectedLanguage;
 
     [ObservableProperty]
     private SubnetProfile? _selectedProfile;
@@ -106,12 +115,13 @@ public sealed partial class SettingsViewModel : PageViewModel
             LoadLists();
             ReadWirelessNetworkName = _services.Settings.Current.ReadWirelessNetworkName;
         });
+        BuildLanguages();
         LoadValues();
         LoadLists();
         ShowVendorInfo();
     }
 
-    public override string Title => "Settings";
+    public override string Title => L.T("Settings");
 
     public override string Icon => "M10,2H14L14.6,5L17,6L19.6,4.4L22,7.6L20,10L20.4,12L23,13.4L21.4,17L18.6,16.4L17,18L17.4,21L14,22L12.6,19.4H11.4L10,22L6.6,21L7,18L5.4,16.4L2.6,17L1,13.4L3.6,12L4,10L2,7.6L4.4,4.4L7,6L9.4,5Z M12,9A3,3 0 1 0 12.01,9Z";
 
@@ -122,6 +132,46 @@ public sealed partial class SettingsViewModel : PageViewModel
     public string DataDirectory => _services.DataDirectory;
 
     public string VersionText => BuildInfo.Display;
+
+    public override void Relocalize()
+    {
+        base.Relocalize();
+        BuildLanguages();
+
+        // The lists are filled again so that built-in names are shown in the new language; the editors keep their text.
+        var (profile, portProfile) = (SelectedProfile?.Id, SelectedPortProfile?.Id);
+        var editor = (ProfileNetwork, ProfilePrefix, ProfileHost, ProfileDescription, ProfileEnabled, PortProfileName, PortProfilePorts);
+        Profiles.Clear();
+        PortProfiles.Clear();
+        LoadLists();
+        SelectedProfile = Profiles.FirstOrDefault(p => p.Id == profile);
+        SelectedPortProfile = PortProfiles.FirstOrDefault(p => p.Id == portProfile);
+        (ProfileNetwork, ProfilePrefix, ProfileHost, ProfileDescription, ProfileEnabled, PortProfileName, PortProfilePorts) = editor;
+        ShowVendorInfo();
+    }
+
+    /// <summary>The language is applied as soon as it is chosen.</summary>
+    partial void OnSelectedLanguageChanged(Choice<UiLanguage>? value)
+    {
+        if (!_buildingLanguages && value is not null && value.Value != _services.Settings.Current.Language)
+        {
+            Fail(_services.Settings.Update(s => s.Language = value.Value));
+        }
+    }
+
+    private void BuildLanguages()
+    {
+        _buildingLanguages = true;
+        var current = _services.Settings.Current.Language;
+        Languages =
+        [
+            new(UiLanguage.System, L.T("Automatic (Windows language)")),
+            new(UiLanguage.English, "English"),
+            new(UiLanguage.Russian, "Русский"),
+        ];
+        SelectedLanguage = Languages.First(l => l.Value == current);
+        _buildingLanguages = false;
+    }
 
     [RelayCommand]
     private void NewProfile()
@@ -145,7 +195,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         profile = profile with { Id = id };
         if (_services.Settings.Current.Profiles.Any(p => p.Id != id && p.Subnet == profile.Subnet))
         {
-            Fail($"{profile.Subnet} is already in the list.");
+            Fail(L.F("{0} is already in the list.", profile.Subnet));
             return;
         }
 
@@ -162,31 +212,31 @@ public sealed partial class SettingsViewModel : PageViewModel
             }
         });
         SelectedProfile = Profiles.FirstOrDefault(p => p.Id == id);
-        Report(saveError, $"{profile.Subnet} saved.");
+        Report(saveError, L.F("{0} saved.", profile.Subnet));
     }
 
     [RelayCommand]
     private async Task DeleteProfileAsync()
     {
         if (SelectedProfile is not { } profile
-            || !await _ui.ConfirmAsync("Delete subnet", $"Delete the subnet profile {profile.Subnet}?", "Delete"))
+            || !await _ui.ConfirmAsync(L.T("Delete subnet"), L.F("Delete the subnet profile {0}?", profile.Subnet), L.T("Delete")))
         {
             return;
         }
 
         var error = _services.Settings.Update(s => s.Profiles.RemoveAll(p => p.Id == profile.Id));
         NewProfile();
-        Report(error, $"{profile.Subnet} deleted.");
+        Report(error, L.F("{0} deleted.", profile.Subnet));
     }
 
     [RelayCommand]
     private async Task ResetProfilesAsync()
     {
-        if (await _ui.ConfirmAsync("Reset subnets", "Replace the subnet list with the default collection?", "Reset"))
+        if (await _ui.ConfirmAsync(L.T("Reset subnets"), L.T("Replace the subnet list with the default collection?"), L.T("Reset")))
         {
             var error = _services.Settings.Update(s => s.Profiles = SubnetProfile.CreateDefaults());
             NewProfile();
-            Report(error, "Default subnets restored.");
+            Report(error, L.T("Default subnets restored."));
         }
     }
 
@@ -202,7 +252,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         if (string.IsNullOrWhiteSpace(PortProfileName))
         {
-            Fail("Give the port profile a name.");
+            Fail(L.T("Give the port profile a name."));
             return;
         }
 
@@ -226,7 +276,7 @@ public sealed partial class SettingsViewModel : PageViewModel
             }
         });
         SelectedPortProfile = PortProfiles.FirstOrDefault(p => p.Id == profile.Id);
-        Report(error, "Port profile saved.");
+        Report(error, L.T("Port profile saved."));
     }
 
     [RelayCommand]
@@ -239,13 +289,13 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         if (PortProfile.CreateDefaults().Any(p => p.Id == profile.Id))
         {
-            Fail("Built-in port profiles can be edited but not deleted.");
+            Fail(L.T("Built-in port profiles can be edited but not deleted."));
             return;
         }
 
         var error = _services.Settings.Update(s => s.PortProfiles.RemoveAll(p => p.Id == profile.Id));
         NewPortProfile();
-        Report(error, "Port profile deleted.");
+        Report(error, L.T("Port profile deleted."));
     }
 
     [RelayCommand]
@@ -253,7 +303,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         var error = _services.Settings.Update(s => s.PortProfiles = PortProfile.CreateDefaults());
         NewPortProfile();
-        Report(error, "Default port profiles restored.");
+        Report(error, L.T("Default port profiles restored."));
     }
 
     [RelayCommand]
@@ -289,13 +339,13 @@ public sealed partial class SettingsViewModel : PageViewModel
 
         // Show the values as stored (out-of-range input is clamped).
         LoadValues();
-        Report(error ?? signInError ?? _services.Inventory.Save(), "Settings saved.");
+        Report(error ?? signInError ?? _services.Inventory.Save(), L.T("Settings saved."));
     }
 
     [RelayCommand]
     private async Task ResetAllAsync()
     {
-        if (!await _ui.ConfirmAsync("Reset settings", "Restore all settings, subnets and port profiles to their defaults? Devices and favorites are kept.", "Reset"))
+        if (!await _ui.ConfirmAsync(L.T("Reset settings"), L.T("Restore all settings, subnets and port profiles to their defaults? Devices and favorites are kept."), L.T("Reset")))
         {
             return;
         }
@@ -306,39 +356,40 @@ public sealed partial class SettingsViewModel : PageViewModel
         }
 
         var error = _services.Settings.Reset();
+        BuildLanguages();
         LoadValues();
         NewProfile();
         NewPortProfile();
-        Report(error, "Settings were reset.");
+        Report(error, L.T("Settings were reset."));
     }
 
     [RelayCommand]
     private async Task RemoveAddressesAsync()
     {
         await _network.RemoveAddedCommand.ExecuteAsync(null);
-        Report(_network.ConfigurationError, "All addresses added by this application have been removed.");
+        Report(_network.ConfigurationError, L.T("All addresses added by this application have been removed."));
     }
 
     [RelayCommand]
     private async Task UpdateVendorsAsync()
     {
-        if (!await _ui.ConfirmAsync("Update vendor database", "Download the current MAC address registry from standards-oui.ieee.org (about 6 MB)? Internet access is required.", "Download"))
+        if (!await _ui.ConfirmAsync(L.T("Update vendor database"), L.T("Download the current MAC address registry from standards-oui.ieee.org (about 6 MB)? Internet access is required."), L.T("Download")))
         {
             return;
         }
 
         IsUpdatingVendors = true;
-        Info("Downloading the IEEE registry...");
+        Info(L.T("Downloading the IEEE registry..."));
         try
         {
             using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
             var count = await Task.Run(() => _services.Vendors.UpdateFromIeeeAsync(client));
-            Info($"Vendor database updated: {count:N0} assignments.");
+            Info(L.F("Vendor database updated: {0:N0} assignments.", count));
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidDataException or TaskCanceledException or UnauthorizedAccessException)
         {
             _services.Log.Error("Vendor database update failed", ex);
-            Fail($"Update failed, the existing database was kept: {ex.Message}");
+            Fail(L.F("Update failed, the existing database was kept: {0}", ex.Message));
         }
 
         IsUpdatingVendors = false;
@@ -357,11 +408,11 @@ public sealed partial class SettingsViewModel : PageViewModel
         try
         {
             var count = await Task.Run(() => _services.Vendors.Import(files));
-            Info($"Imported {count:N0} assignments.");
+            Info(L.F("Imported {0:N0} assignments.", count));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            Fail($"Import failed: {ex.Message}");
+            Fail(L.F("Import failed: {0}", ex.Message));
         }
 
         ShowVendorInfo();
@@ -373,7 +424,7 @@ public sealed partial class SettingsViewModel : PageViewModel
         try
         {
             _services.Vendors.RemoveUserDatabase();
-            Info("Using the built-in vendor database.");
+            Info(L.T("Using the built-in vendor database."));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -471,7 +522,7 @@ public sealed partial class SettingsViewModel : PageViewModel
     {
         var database = _services.Vendors.Database;
         VendorInfo = database.Count == 0
-            ? "No vendor database. MAC addresses are shown without manufacturer names."
-            : $"{database.Count:N0} IEEE assignments, dated {database.Generated ?? "unknown"} ({_services.Vendors.Origin}).";
+            ? L.T("No vendor database. MAC addresses are shown without manufacturer names.")
+            : L.F("{0:N0} IEEE assignments, dated {1} ({2}).", database.Count, database.Generated ?? L.T("unknown"), L.T(_services.Vendors.Origin));
     }
 }

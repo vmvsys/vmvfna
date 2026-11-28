@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 
 namespace FieldNetworkAssistant.Core.Persistence;
@@ -60,12 +61,12 @@ public sealed class JsonStore<T>
 
             if (TryRead(BackupPath, out var backup))
             {
-                LoadWarning = $"{Path.GetFileName(FilePath)} was damaged; the backup copy was restored.";
+                LoadWarning = L.F("{0} was damaged; the backup copy was restored.", Path.GetFileName(FilePath));
                 _log.Warn(LoadWarning, ("path", FilePath));
                 return backup;
             }
 
-            LoadWarning = $"{Path.GetFileName(FilePath)} was damaged and has been reset. The damaged file was kept as {Path.GetFileName(quarantine)}.";
+            LoadWarning = L.F("{0} was damaged and has been reset. The damaged file was kept as {1}.", Path.GetFileName(FilePath), Path.GetFileName(quarantine));
             _log.Warn(LoadWarning, ("path", FilePath));
             return _createDefault();
         }

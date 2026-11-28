@@ -16,6 +16,13 @@ public abstract partial class PageViewModel : ObservableObject
     /// <summary>Icon geometry shown in the navigation pane.</summary>
     public abstract string Icon { get; }
 
+    /// <summary>Re-reads every text after the language changed. Messages already shown are dismissed.</summary>
+    public virtual void Relocalize()
+    {
+        Fail(null);
+        OnPropertyChanged(nameof(Title));
+    }
+
     protected void Info(string? message)
     {
         IsError = false;

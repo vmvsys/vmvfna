@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.Core.Scanning;
@@ -136,7 +137,7 @@ public sealed record HostResult
         {
             if (IsLocal)
             {
-                return "This computer";
+                return L.T("This computer");
             }
 
             var methods = new List<string>(3);
@@ -147,11 +148,11 @@ public sealed record HostResult
 
             if (Arp == ArpEvidence.Fresh)
             {
-                methods.Add("ARP reply");
+                methods.Add(L.T("ARP reply"));
             }
             else if (Arp == ArpEvidence.Cached)
             {
-                methods.Add("ARP cache");
+                methods.Add(L.T("ARP cache"));
             }
 
             if (OpenPorts.Any())

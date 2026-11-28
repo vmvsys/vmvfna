@@ -8,6 +8,8 @@ using System.Text.RegularExpressions;
 using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Logging;
+using FieldNetworkAssistant.Core.Localization;
+using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.Windows.Elevation;
 
@@ -69,7 +71,11 @@ public static class HelperHost
 
         using var environment = new WindowsNetworkEnvironment(log);
         var broker = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, log), log);
-        var server = new BrokerServer(broker, log, policy => broker.Policy = policy);
+        var server = new BrokerServer(broker, log, settings =>
+        {
+            broker.Policy = new AdapterPolicy(settings.AllowVirtualAdapters);
+            L.Use(settings.Russian);
+        });
 
         await using var pipe = CreatePipe(arguments);
         using (var connectTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
