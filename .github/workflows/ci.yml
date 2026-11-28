@@ -157,6 +157,23 @@ jobs:
             reports/**/*.log
             reports/**/sample-report.*
           retention-days: 14
+      # The installers to download: published only when every step above succeeded.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VMVFNA-Setup-x64
+          path: |
+            out/VMVFNA-Setup-*.exe
+            out/SHA256.txt
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VMVFNA-Setup-arm64
+          path: |
+            out-arm64/VMVFNA-Setup-*.exe
+            out-arm64/SHA256-arm64.txt
+          if-no-files-found: error
+          retention-days: 90
 
   arm64:
     name: Windows 11 ARM64 (native ARM64 build, and x64 under emulation)
