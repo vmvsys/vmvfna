@@ -430,10 +430,18 @@ public class TcpProbeTests
 public class BuildInfoTests
 {
     [Fact]
-    public void Version_and_build_number_are_stamped_into_the_assembly()
+    public void The_version_is_the_build_time_and_matches_the_numeric_file_version()
     {
-        Assert.Equal("1.0.0", BuildInfo.Version);
-        Assert.Matches(@"^(dev|\d{10})$", BuildInfo.Number);
-        Assert.Equal($"1.0.0 (build {BuildInfo.Number})", BuildInfo.Display);
+        Assert.Equal("VMVFNA", BuildInfo.ProductName);
+        Assert.Matches(@"^(dev|\d{10})$", BuildInfo.Version);
+        Assert.Equal($"VMVFNA {BuildInfo.Version}", BuildInfo.Display);
+
+        var numeric = typeof(BuildInfo).Assembly.GetName().Version!;
+        var expected = BuildInfo.Version == BuildInfo.DevelopmentBuild
+            ? new Version(0, 0, 0, 0)
+            : ParseBuild(BuildInfo.Version);
+        Assert.Equal(expected, numeric);
+
+        static Version ParseBuild(string v) => new(int.Parse(v[4..6]), int.Parse(v[2..4] + v[..2]), int.Parse(v[6..]), 0);
     }
 }

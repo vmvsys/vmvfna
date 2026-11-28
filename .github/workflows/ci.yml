@@ -65,18 +65,22 @@ jobs:
           Set-Content -Path out/BUILD.txt -Value $build
           python scripts/build-notices.py out
           if ($LASTEXITCODE -ne 0) { throw "third-party notices failed" }
-          $hash = (Get-FileHash out/FieldNetworkAssistant.exe -Algorithm SHA256).Hash.ToLower()
-          Set-Content -Path out/SHA256.txt -Value "$hash  FieldNetworkAssistant.exe"
+          ./scripts/installer.ps1 -SourceDir "$pwd/out" -BuildNumber $build
+          $lines = foreach ($name in "VMVFNA.exe", "VMVFNA-Setup-$build.exe") {
+            "$((Get-FileHash "out/$name" -Algorithm SHA256).Hash.ToLower())  $name"
+          }
+          Set-Content -Path out/SHA256.txt -Value $lines
+          Get-Content out/SHA256.txt
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: FieldNetworkAssistant-win-x64
+          name: VMVFNA-win-x64
           path: out/
           retention-days: 14
       - name: Self-test of the executable (administrator, direct)
         if: ${{ !cancelled() }}
         run: |
-          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--verify", "$pwd\reports\direct"
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--verify", "$pwd\reports\direct"
           $code = $LASTEXITCODE
           Get-Content reports/direct/verify.txt
           exit $code
@@ -85,27 +89,30 @@ jobs:
         run: |
           $folder = "C:\Field Tools Test"
           New-Item -ItemType Directory -Force $folder | Out-Null
-          Copy-Item out/FieldNetworkAssistant.exe $folder
-          ./scripts/run-app.ps1 -Exe "$folder\FieldNetworkAssistant.exe" -Arguments "--verify", "$pwd\reports\helper", "--force-helper"
+          Copy-Item out/VMVFNA.exe $folder
+          ./scripts/run-app.ps1 -Exe "$folder\VMVFNA.exe" -Arguments "--verify", "$pwd\reports\helper", "--force-helper"
           $code = $LASTEXITCODE
           Get-Content reports/helper/verify.txt
           Write-Host "--- helper log"
-          Get-Content "$env:ProgramData\FieldNetworkAssistant\helper.log" -ErrorAction SilentlyContinue
-          icacls "$env:ProgramData\FieldNetworkAssistant"
+          Get-Content "$env:ProgramData\VMVFNA\helper.log" -ErrorAction SilentlyContinue
+          icacls "$env:ProgramData\VMVFNA"
           exit $code
       - name: Command line clean-up
         if: ${{ !cancelled() }}
-        run: ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--cleanup", "--quiet" -TimeoutSeconds 60
+        run: ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--cleanup", "--quiet" -TimeoutSeconds 60
       - name: UI check of the executable
         if: ${{ !cancelled() }}
         run: |
-          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--ui-check", "$pwd\reports\ui"
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--ui-check", "$pwd\reports\ui"
           $code = $LASTEXITCODE
           Get-Content reports/ui/ui-check.txt
           exit $code
       - name: UI check without administrator rights
         if: ${{ !cancelled() }}
-        run: ./scripts/ui-check-unelevated.ps1 -Exe "$pwd\out\FieldNetworkAssistant.exe" -Folder "$pwd\reports\ui-user"
+        run: ./scripts/ui-check-unelevated.ps1 -Exe "$pwd\out\VMVFNA.exe" -Folder "$pwd\reports\ui-user"
+      - name: Installer - install, run, uninstall
+        if: ${{ !cancelled() }}
+        run: ./scripts/test-installer.ps1 -Folder "$pwd/out" -Reports "$pwd/reports/installer"
       - name: Logs
         if: ${{ !cancelled() }}
         run: Get-ChildItem reports -Recurse -Filter app.log | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName }
@@ -146,33 +153,36 @@ jobs:
         run: dotnet test tests/FieldNetworkAssistant.Windows.Tests -c Release --no-build --logger "console;verbosity=detailed"
       - uses: actions/download-artifact@v8
         with:
-          name: FieldNetworkAssistant-win-x64
+          name: VMVFNA-win-x64
           path: out
       - name: Self-test of the executable (administrator, direct)
         if: ${{ !cancelled() }}
         run: |
-          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--verify", "$pwd\reports\direct"
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--verify", "$pwd\reports\direct"
           $code = $LASTEXITCODE
           Get-Content reports/direct/verify.txt
           exit $code
       - name: Self-test through the helper process
         if: ${{ !cancelled() }}
         run: |
-          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--verify", "$pwd\reports\helper", "--force-helper"
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--verify", "$pwd\reports\helper", "--force-helper"
           $code = $LASTEXITCODE
           Get-Content reports/helper/verify.txt
-          Get-Content "$env:ProgramData\FieldNetworkAssistant\helper.log" -ErrorAction SilentlyContinue
+          Get-Content "$env:ProgramData\VMVFNA\helper.log" -ErrorAction SilentlyContinue
           exit $code
       - name: UI check of the executable
         if: ${{ !cancelled() }}
         run: |
-          ./scripts/run-app.ps1 -Exe "$pwd/out/FieldNetworkAssistant.exe" -Arguments "--ui-check", "$pwd\reports\ui"
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--ui-check", "$pwd\reports\ui"
           $code = $LASTEXITCODE
           Get-Content reports/ui/ui-check.txt
           exit $code
       - name: UI check without administrator rights
         if: ${{ !cancelled() }}
-        run: ./scripts/ui-check-unelevated.ps1 -Exe "$pwd\out\FieldNetworkAssistant.exe" -Folder "$pwd\reports\ui-user"
+        run: ./scripts/ui-check-unelevated.ps1 -Exe "$pwd\out\VMVFNA.exe" -Folder "$pwd\reports\ui-user"
+      - name: Installer - install, run, uninstall
+        if: ${{ !cancelled() }}
+        run: ./scripts/test-installer.ps1 -Folder "$pwd/out" -Reports "$pwd/reports/installer"
       - name: Logs
         if: ${{ !cancelled() }}
         run: Get-ChildItem reports -Recurse -Filter app.log | ForEach-Object { "--- $($_.FullName)"; Get-Content $_.FullName }

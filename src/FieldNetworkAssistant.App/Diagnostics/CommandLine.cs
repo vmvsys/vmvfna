@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Windows;
 using FieldNetworkAssistant.Windows.Elevation;
@@ -42,7 +43,7 @@ public static class CommandLine
 
         if (Value(args, "--verify-hold") is { } hold)
         {
-            exitCode = SelfTest.HoldAsync(hold, Value(args, "--adapter") ?? string.Empty).GetAwaiter().GetResult();
+            exitCode = SelfTest.HoldAsync(hold, Value(args, "--adapter") ?? string.Empty, args.Contains("--direct")).GetAwaiter().GetResult();
             return true;
         }
 
@@ -61,11 +62,11 @@ public static class CommandLine
             await broker.ShutdownAsync(removeAddresses: false);
         }
 
-        var text = result.IsSuccess ? "All addresses added by Field Network Assistant have been removed." : result.Message;
+        var text = result.IsSuccess ? $"All addresses added by {BuildInfo.ProductName} have been removed." : result.Message;
         log.Info("Command line clean-up", ("result", result.Status), ("message", text));
         if (!quiet)
         {
-            MessageBoxW(IntPtr.Zero, text, "Field Network Assistant", result.IsSuccess ? 0x40u : 0x30u);
+            MessageBoxW(IntPtr.Zero, text, BuildInfo.ProductName, result.IsSuccess ? 0x40u : 0x30u);
         }
 
         return result.IsSuccess ? 0 : 1;

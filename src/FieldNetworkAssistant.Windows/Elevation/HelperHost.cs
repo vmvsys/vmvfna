@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.RegularExpressions;
+using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Logging;
 
@@ -35,7 +36,7 @@ public sealed record HelperArguments(string PipeName, int ParentProcessId, strin
         var pipe = Value("--pipe");
         var user = Value("--user");
         return pipe is not null
-               && Regex.IsMatch(pipe, "^FieldNetworkAssistant-[0-9a-f]{32}$")
+               && Regex.IsMatch(pipe, $"^{BuildInfo.ProductName}-[0-9a-f]{{32}}$")
                && int.TryParse(Value("--parent"), NumberStyles.None, CultureInfo.InvariantCulture, out var parent)
                && user is not null
                && Regex.IsMatch(user, "^S-1-[0-9-]{1,180}$")

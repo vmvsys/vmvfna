@@ -1,0 +1,67 @@
+; VMVFNA installer (Inno Setup 6). Built by scripts/installer.ps1, which supplies the three definitions below.
+#ifndef BuildNumber
+  #error BuildNumber (DDMMYYHHmm) is required
+#endif
+#ifndef NumericVersion
+  #error NumericVersion is required
+#endif
+#ifndef SourceDir
+  #error SourceDir (folder with VMVFNA.exe) is required
+#endif
+
+#define Name "VMVFNA"
+
+[Setup]
+AppId={{7B1F4E0A-5C2D-4A8B-9E36-2D6A1C0F8B54}
+AppName={#Name}
+AppVersion={#BuildNumber}
+AppVerName={#Name} {#BuildNumber}
+AppPublisher={#Name}
+VersionInfoVersion={#NumericVersion}
+VersionInfoProductName={#Name}
+VersionInfoProductTextVersion={#BuildNumber}
+DefaultDirName={autopf}\{#Name}
+DefaultGroupName={#Name}
+DisableProgramGroupPage=yes
+UninstallDisplayName={#Name}
+UninstallDisplayIcon={app}\{#Name}.exe
+OutputBaseFilename={#Name}-Setup-{#BuildNumber}
+SetupIconFile=..\src\FieldNetworkAssistant.App\Assets\app.ico
+; Program Files is writable by administrators only, which also protects the elevated helper (the same file).
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=10.0.19041
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+AppMutex=Local\{#Name}.SingleInstance
+CloseApplications=yes
+RestartApplications=no
+
+[Tasks]
+Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[Files]
+Source: "{#SourceDir}\{#Name}.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Name}.exe"
+Name: "{autodesktop}\{#Name}"; Filename: "{app}\{#Name}.exe"; Tasks: desktopicon
+
+[Registry]
+; Created by the application only when the user enables "open at sign-in"; removed with the program.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#Name}"; Flags: dontcreatekey uninsdeletevalue
+
+[Run]
+Filename: "{app}\{#Name}.exe"; Description: "{cm:LaunchProgram,{#Name}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+
+[UninstallRun]
+; Removes the IP addresses the application added, and nothing else, before the program is deleted.
+Filename: "{app}\{#Name}.exe"; Parameters: "--cleanup --quiet"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveAddedAddresses"
+
+[UninstallDelete]
+; Machine-wide registry of added addresses and the helper log. Per-user settings and device lists are kept.
+Type: filesandordirs; Name: "{commonappdata}\{#Name}"

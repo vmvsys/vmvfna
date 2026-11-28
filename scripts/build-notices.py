@@ -40,7 +40,7 @@ def main():
             if dependency["name"] == "Microsoft.NETCore.App.Runtime.win-x64":
                 packages.append((dependency["name"], dependency["version"].strip("[]").split(",")[0]))
 
-    parts = ["Field Network Assistant includes the following third-party components.\n"]
+    parts = ["VMVFNA includes the following third-party components.\n"]
     seen = set()
     for name, version in packages:
         folder = cache / name.lower() / version

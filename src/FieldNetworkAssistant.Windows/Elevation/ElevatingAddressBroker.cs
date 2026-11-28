@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO.Pipes;
+using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
@@ -173,7 +174,7 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
 
     private async Task<BrokerResult> StartHelperAsync(CancellationToken cancellationToken)
     {
-        var arguments = new HelperArguments($"FieldNetworkAssistant-{Guid.NewGuid():N}", Environment.ProcessId, Elevation.CurrentUserSid);
+        var arguments = new HelperArguments($"{BuildInfo.ProductName}-{Guid.NewGuid():N}", Environment.ProcessId, Elevation.CurrentUserSid);
         var start = new ProcessStartInfo(Environment.ProcessPath!)
         {
             UseShellExecute = true,
@@ -233,7 +234,7 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
             {
                 await pipe.DisposeAsync().ConfigureAwait(false);
                 _log.Error("No connection to the elevated helper", ex);
-                return new(BrokerStatus.AccessDenied, "The elevated helper did not respond. See helper.log in ProgramData\\FieldNetworkAssistant.");
+                return new(BrokerStatus.AccessDenied, $"The elevated helper did not respond. See helper.log in {SecureStorage.Directory}.");
             }
         }
     }

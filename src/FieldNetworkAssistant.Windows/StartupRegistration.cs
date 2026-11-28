@@ -1,4 +1,5 @@
 using System.Security;
+using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Configuration;
 using Microsoft.Win32;
 
@@ -8,7 +9,7 @@ namespace FieldNetworkAssistant.Windows;
 public sealed class StartupRegistration : IStartupRegistration
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "FieldNetworkAssistant";
+    private const string ValueName = BuildInfo.ProductName;
 
     public string? Set(bool enabled)
     {

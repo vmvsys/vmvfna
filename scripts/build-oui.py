@@ -24,7 +24,7 @@ FILES = {
 def read(name, url, directory):
     if directory:
         return (directory / name).read_text(encoding="utf-8-sig")
-    request = urllib.request.Request(url, headers={"User-Agent": "FieldNetworkAssistant/1.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": "VMVFNA"})
     with urllib.request.urlopen(request, timeout=180) as response:
         return response.read().decode("utf-8-sig")
 

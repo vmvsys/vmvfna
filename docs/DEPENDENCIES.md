@@ -27,6 +27,7 @@
 | xunit.v3 | 3.2.2 | Apache-2.0 |
 | xunit.runner.visualstudio | 3.1.5 | Apache-2.0 |
 | Microsoft.NET.Test.Sdk | 18.11.1 | MIT |
+| Inno Setup (сборка установщика) | 6.7.1 | лицензия Inno Setup: бесплатно, в том числе для коммерческого применения; авторы **просят** коммерческих пользователей купить лицензию ([подробности](https://jrsoftware.org/isorder.php)) |
 
 ## База производителей MAC
 

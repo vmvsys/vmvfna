@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Configuration;
 using FieldNetworkAssistant.Core.Inventory;
@@ -34,11 +35,11 @@ public interface IUserInterface
 
 public static class AppPaths
 {
-    /// <summary>Per-user data. The FNA_DATA_DIR environment variable overrides it (portable or test use).</summary>
+    /// <summary>Per-user data. The VMVFNA_DATA_DIR environment variable overrides it (portable or test use).</summary>
     public static string DataDirectory =>
-        Environment.GetEnvironmentVariable("FNA_DATA_DIR") is { Length: > 0 } custom
+        Environment.GetEnvironmentVariable("VMVFNA_DATA_DIR") is { Length: > 0 } custom
             ? custom
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FieldNetworkAssistant");
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), BuildInfo.ProductName);
 }
 
 /// <summary>Composition root: creates and owns the application services.</summary>

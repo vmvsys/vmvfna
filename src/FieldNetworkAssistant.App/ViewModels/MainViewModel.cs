@@ -47,7 +47,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public string WindowTitle { get; } = $"Field Network Assistant {BuildInfo.Display}";
+    public string WindowTitle { get; } = BuildInfo.Display;
 
     public NetworkViewModel Network { get; }
 

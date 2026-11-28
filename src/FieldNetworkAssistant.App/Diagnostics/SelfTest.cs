@@ -25,7 +25,7 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
 
     public async Task<int> RunAsync()
     {
-        _report.Line($"Field Network Assistant {Core.BuildInfo.Display} self-test, {DateTimeOffset.Now:O}");
+        _report.Line($"{Core.BuildInfo.Display} self-test, {DateTimeOffset.Now:O}");
         _report.Line($"OS {Environment.OSVersion}, process {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}, elevated {Elevation.IsElevated}, helper forced {forceHelper}");
         var data = Path.Combine(directory, "selftest-data");
         if (Directory.Exists(data))
@@ -53,10 +53,13 @@ public sealed class SelfTest(string directory, string? adapterName, bool forceHe
         return _report.Finish();
     }
 
-    /// <summary>Child process for the crash test: adds one address through the helper, then waits to be killed.</summary>
-    public static async Task<int> HoldAsync(string addressText, string adapterId)
+    /// <summary>
+    /// Child process for crash tests: adds one address, then waits to be killed. Through the helper the address must
+    /// disappear with this process; added directly it stays behind, for testing recovery and uninstallation.
+    /// </summary>
+    public static async Task<int> HoldAsync(string addressText, string adapterId, bool direct)
     {
-        await using var services = WindowsPlatform.Create(Path.Combine(Path.GetTempPath(), "fna-hold"), runBrokerDirectly: false);
+        await using var services = WindowsPlatform.Create(Path.Combine(Path.GetTempPath(), "vmvfna-hold"), runBrokerDirectly: direct);
         var prepared = await services.Platform.Broker.PrepareAsync();
         if (!prepared.IsSuccess)
         {

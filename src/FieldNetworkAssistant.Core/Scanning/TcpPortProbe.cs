@@ -138,7 +138,7 @@ public sealed class TcpPortProbe : ITcpPortProbe
 
     private static async Task<string?> HttpHeadAsync(Stream stream, Ipv4Address target, string label, CancellationToken cancellationToken)
     {
-        var request = Encoding.ASCII.GetBytes($"HEAD / HTTP/1.1\r\nHost: {target}\r\nUser-Agent: FieldNetworkAssistant\r\nConnection: close\r\n\r\n");
+        var request = Encoding.ASCII.GetBytes($"HEAD / HTTP/1.1\r\nHost: {target}\r\nUser-Agent: VMVFNA\r\nConnection: close\r\n\r\n");
         await stream.WriteAsync(request, cancellationToken).ConfigureAwait(false);
         var reply = await ReadSomeAsync(stream, cancellationToken).ConfigureAwait(false);
         return reply.StartsWith("HTTP/", StringComparison.Ordinal) ? Clean($"{label}: {Describe(reply)}") : null;

@@ -112,7 +112,7 @@ public sealed partial class SettingsViewModel : PageViewModel
 
     public string DataDirectory => _services.DataDirectory;
 
-    public string VersionText => $"Field Network Assistant {BuildInfo.Display}";
+    public string VersionText => BuildInfo.Display;
 
     [RelayCommand]
     private void NewProfile()

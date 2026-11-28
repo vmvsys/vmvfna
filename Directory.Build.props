@@ -7,11 +7,23 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AnalysisLevel>latest</AnalysisLevel>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>1.0.0</Version>
-    <Product>Field Network Assistant</Product>
-    <!-- Build number in DDMMYYHHmm form; the publish scripts supply it. -->
+    <Product>VMVFNA</Product>
+    <!-- The version of a build is its time as DDMMYYHHmm; the publish scripts supply it. -->
     <BuildNumber Condition="'$(BuildNumber)' == ''">dev</BuildNumber>
-    <InformationalVersion>$(Version)+$(BuildNumber)</InformationalVersion>
+  </PropertyGroup>
+  <!-- Windows file versions are four numbers up to 65535, so the same moment is also written as YY.MMDD.HHmm.0 -->
+  <PropertyGroup Condition="'$(BuildNumber)' != 'dev'">
+    <_VersionYear>$([System.Int32]::Parse('$(BuildNumber.Substring(4, 2))'))</_VersionYear>
+    <_VersionMonthDay>$([System.Int32]::Parse('$(BuildNumber.Substring(2, 2))$(BuildNumber.Substring(0, 2))'))</_VersionMonthDay>
+    <_VersionTime>$([System.Int32]::Parse('$(BuildNumber.Substring(6, 4))'))</_VersionTime>
+    <NumericVersion>$(_VersionYear).$(_VersionMonthDay).$(_VersionTime).0</NumericVersion>
+  </PropertyGroup>
+  <PropertyGroup>
+    <NumericVersion Condition="'$(NumericVersion)' == ''">0.0.0.0</NumericVersion>
+    <Version>$(NumericVersion)</Version>
+    <AssemblyVersion>$(NumericVersion)</AssemblyVersion>
+    <FileVersion>$(NumericVersion)</FileVersion>
+    <InformationalVersion>$(BuildNumber)</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 </Project>

@@ -79,7 +79,7 @@ public sealed class VendorService
         foreach (var url in Sources)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.UserAgent.ParseAdd("FieldNetworkAssistant/1.0");
+            request.Headers.UserAgent.ParseAdd($"{BuildInfo.ProductName}/{BuildInfo.Version}");
             using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);

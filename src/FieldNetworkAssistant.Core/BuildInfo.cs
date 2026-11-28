@@ -2,17 +2,17 @@ using System.Reflection;
 
 namespace FieldNetworkAssistant.Core;
 
-/// <summary>Product version and build number (DDMMYYHHmm) stamped in at build time.</summary>
+/// <summary>Product name and version. The version is the build time as DDMMYYHHmm.</summary>
 public static class BuildInfo
 {
+    /// <summary>Used for the window title, data folders and every name registered with Windows.</summary>
+    public const string ProductName = "VMVFNA";
+
     public const string DevelopmentBuild = "dev";
 
-    private static readonly string Informational =
-        typeof(BuildInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
+    public static string Version { get; } =
+        typeof(BuildInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        ?? DevelopmentBuild;
 
-    public static string Version => Informational.Split('+')[0];
-
-    public static string Number => Informational.Split('+') is [_, var build] ? build : DevelopmentBuild;
-
-    public static string Display => $"{Version} (build {Number})";
+    public static string Display => $"{ProductName} {Version}";
 }

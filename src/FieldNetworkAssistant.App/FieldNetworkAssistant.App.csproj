@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <AssemblyName>FieldNetworkAssistant</AssemblyName>
+    <AssemblyName>VMVFNA</AssemblyName>
     <RootNamespace>FieldNetworkAssistant.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <Description>Field Network Assistant: secondary IPv4 addresses, discovery and diagnostics for field engineers.</Description>
+    <Description>VMVFNA: secondary IPv4 addresses, discovery and diagnostics for field engineers.</Description>
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" />

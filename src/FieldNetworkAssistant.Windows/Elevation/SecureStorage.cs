@@ -1,6 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json;
+using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Persistence;
@@ -14,7 +15,7 @@ namespace FieldNetworkAssistant.Windows.Elevation;
 public static class SecureStorage
 {
     public static string Directory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FieldNetworkAssistant");
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), BuildInfo.ProductName);
 
     public static string RegistryPath => Path.Combine(Directory, "owned-addresses.json");
 

@@ -12,5 +12,5 @@ if (-not (Test-Path $report)) { Write-Host "The restricted process produced no r
 Get-Content $report
 $log = Join-Path $Folder "data\logs\app.log"
 if (Test-Path $log) { Select-String -Path $log -Pattern "Application started" | ForEach-Object Line }
-Get-Process FieldNetworkAssistant -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process VMVFNA -ErrorAction SilentlyContinue | Stop-Process -Force
 if (Select-String -Path $report -Pattern "^RESULT: \d+ passed, 0 failed" -Quiet) { exit 0 } else { exit 1 }

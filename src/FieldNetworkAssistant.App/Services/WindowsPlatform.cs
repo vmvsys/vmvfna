@@ -26,7 +26,7 @@ public static class WindowsPlatform
 
         // The helper must know the user's choice before it is first asked to do anything.
         _ = ((ElevatingAddressBroker)platform.Broker).SetCleanupOnExitAsync(services.Settings.Current.Startup.RemoveAddressesOnExit);
-        log.Info("Application started", ("version", BuildInfo.Display), ("os", Environment.OSVersion), ("elevated", Elevation.IsElevated));
+        log.Info("Application started", ("version", BuildInfo.Version), ("os", Environment.OSVersion), ("elevated", Elevation.IsElevated));
         return services;
     }
 }
