@@ -12,4 +12,6 @@ dotnet publish "$PSScriptRoot\..\src\FieldNetworkAssistant.App" -c Release -r $R
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
     -p:PublishReadyToRun=true -p:DebugType=embedded -p:BuildNumber=$BuildNumber -o $Output
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+# Native debug symbols shipped by the graphics packages are not part of the product.
+Remove-Item (Join-Path $Output "*.pdb") -ErrorAction SilentlyContinue
 Get-Item (Join-Path $Output "FieldNetworkAssistant.exe") | Select-Object FullName, Length
