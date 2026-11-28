@@ -2,72 +2,75 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="using:FieldNetworkAssistant.App.Localization"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:v="using:FieldNetworkAssistant.App.Views"
              x:Class="FieldNetworkAssistant.App.Views.MonitorView"
              x:DataType="vm:MonitorViewModel">
-  <Grid Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
-    <TextBlock Classes="title" Text="{l:T 'Availability monitor'}" Margin="0,0,0,10" />
+  <ScrollViewer x:Name="PageScroll">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=520}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto">
+      <TextBlock Classes="title" Text="{l:T 'Availability monitor'}" Margin="0,0,0,10" />
 
-    <WrapPanel Grid.Row="1">
-      <WrapPanel.Styles>
-        <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,8,8" /></Style>
-      </WrapPanel.Styles>
-      <ComboBox Width="240" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}"
-                ToolTip.Tip="{l:T 'New targets are checked through this interface'}" />
-      <TextBox Width="140" Text="{Binding NewAddress}" PlaceholderText="{l:T 'IP address'}" />
-      <TextBox Width="210" Text="{Binding NewName}" PlaceholderText="{l:T 'Name (optional)'}" />
-      <ComboBox Width="130" ItemsSource="{Binding Methods}" SelectedItem="{Binding SelectedMethod}" />
-      <NumericUpDown Value="{Binding NewPort}" Minimum="1" Maximum="65535" IsVisible="{Binding IsTcp}" />
-      <Button Content="{l:T 'Add'}" Command="{Binding AddNewCommand}" />
-      <Button Content="{l:T 'Add favorites'}" Command="{Binding AddFavoritesCommand}" />
-      <Button Content="{l:T 'Remove selected'}" Command="{Binding RemoveCommand}" />
-    </WrapPanel>
+      <WrapPanel Grid.Row="1">
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,8,8" /></Style>
+        </WrapPanel.Styles>
+        <ComboBox Width="240" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}"
+                  ToolTip.Tip="{l:T 'New targets are checked through this interface'}" />
+        <TextBox Width="140" Text="{Binding NewAddress}" PlaceholderText="{l:T 'IP address'}" />
+        <TextBox Width="210" Text="{Binding NewName}" PlaceholderText="{l:T 'Name (optional)'}" />
+        <ComboBox Width="130" ItemsSource="{Binding Methods}" SelectedItem="{Binding SelectedMethod}" />
+        <NumericUpDown Value="{Binding NewPort}" Minimum="1" Maximum="65535" IsVisible="{Binding IsTcp}" />
+        <Button Content="{l:T 'Add'}" Command="{Binding AddNewCommand}" />
+        <Button Content="{l:T 'Add favorites'}" Command="{Binding AddFavoritesCommand}" />
+        <Button Content="{l:T 'Remove selected'}" Command="{Binding RemoveCommand}" />
+      </WrapPanel>
 
-    <WrapPanel Grid.Row="2">
-      <WrapPanel.Styles>
-        <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,8,8" /></Style>
-      </WrapPanel.Styles>
-      <TextBlock Classes="label" Text="{l:T 'Interval, s'}" Height="32" Padding="0,8,0,0" />
-      <NumericUpDown Value="{Binding IntervalSeconds}" Minimum="1" Maximum="3600" IsEnabled="{Binding !IsRunning}" />
-      <Button Classes="accent" Content="{l:T 'Start monitoring'}" Command="{Binding StartCommand}" />
-      <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
-      <Button Content="{l:T 'Reset statistics'}" Command="{Binding ResetStatisticsCommand}" />
-      <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" />
-    </WrapPanel>
+      <WrapPanel Grid.Row="2">
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,8,8" /></Style>
+        </WrapPanel.Styles>
+        <TextBlock Classes="label" Text="{l:T 'Interval, s'}" Height="32" Padding="0,8,0,0" />
+        <NumericUpDown Value="{Binding IntervalSeconds}" Minimum="1" Maximum="3600" IsEnabled="{Binding !IsRunning}" />
+        <Button Classes="accent" Content="{l:T 'Start monitoring'}" Command="{Binding StartCommand}" />
+        <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+        <Button Content="{l:T 'Reset statistics'}" Command="{Binding ResetStatisticsCommand}" />
+        <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" />
+      </WrapPanel>
 
-    <Border Grid.Row="3" Classes="banner" Classes.error="{Binding IsError}" Margin="0,0,0,8"
-            IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
-    </Border>
+      <Border Grid.Row="3" Classes="banner" Classes.error="{Binding IsError}" Margin="0,0,0,8"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
 
-    <Border Grid.Row="4" Classes="card" Padding="0">
-      <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True"
-                AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True"
-                SelectionMode="Single" GridLinesVisibility="Horizontal">
-        <DataGrid.Columns>
-          <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="112" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" SortMemberPath="Name" Width="100" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Check'}" Binding="{Binding Check}" Width="108" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Interface'}" Binding="{Binding Interface}" SortMemberPath="Interface" Width="108" x:DataType="vm:MonitorRow" />
-          <DataGridTemplateColumn Header="{l:T 'State'}" SortMemberPath="State" Width="128">
-            <DataGridTemplateColumn.CellTemplate>
-              <DataTemplate x:DataType="vm:MonitorRow">
-                <TextBlock Text="{Binding State}" ToolTip.Tip="{Binding Note}" Classes.good="{Binding IsOnline}" Classes.bad="{Binding IsOffline}"
-                           FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
-              </DataTemplate>
-            </DataGridTemplateColumn.CellTemplate>
-          </DataGridTemplateColumn>
-          <DataGridTextColumn Header="{l:T 'Latency'}" Binding="{Binding Current}" Width="112" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Average'}" Binding="{Binding Average}" Width="104" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Loss'}" Binding="{Binding Loss}" Width="182" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Last OK'}" Binding="{Binding LastSuccess}" Width="92" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Last fail'}" Binding="{Binding LastFailure}" Width="92" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Uptime'}" Binding="{Binding Uptime}" Width="118" x:DataType="vm:MonitorRow" />
-          <DataGridTextColumn Header="{l:T 'Note'}" Binding="{Binding Note}" Width="240" x:DataType="vm:MonitorRow" />
-        </DataGrid.Columns>
-      </DataGrid>
-    </Border>
+      <Border Grid.Row="4" Classes="card" Padding="0">
+        <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True"
+                  AutoGenerateColumns="False" CanUserResizeColumns="True" CanUserSortColumns="True"
+                  SelectionMode="Single" GridLinesVisibility="Horizontal">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="112" x:DataType="vm:MonitorRow" />
+            <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" SortMemberPath="Name" Width="100" x:DataType="vm:MonitorRow" />
+            <DataGridTextColumn Header="{l:T 'Check'}" Binding="{Binding Check}" Width="108" x:DataType="vm:MonitorRow" />
+            <DataGridTextColumn Header="{l:T 'Interface'}" Binding="{Binding Interface}" SortMemberPath="Interface" Width="108" x:DataType="vm:MonitorRow" />
+            <DataGridTemplateColumn Header="{l:T 'State'}" SortMemberPath="State" Width="128">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate x:DataType="vm:MonitorRow">
+                  <TextBlock Text="{Binding State}" ToolTip.Tip="{Binding Note}" Classes.good="{Binding IsOnline}" Classes.bad="{Binding IsOffline}"
+                             FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="{l:T 'Latency'}" Binding="{Binding Current}" Width="112" x:DataType="vm:MonitorRow" />
+            <DataGridTextColumn Header="{l:T 'Average'}" Binding="{Binding Average}" Width="104" x:DataType="vm:MonitorRow" />
+            <DataGridTextColumn Header="{l:T 'Loss'}" Binding="{Binding Loss}" Width="182" x:DataType="vm:MonitorRow" />
+            <DataGridTextColumn Header="{l:T 'Last OK'}" Binding="{Binding LastSuccess}" Width="92" x:DataType="vm:MonitorRow" />
+            <DataGridTextColumn Header="{l:T 'Last fail'}" Binding="{Binding LastFailure}" Width="92" x:DataType="vm:MonitorRow" />
+            <DataGridTextColumn Header="{l:T 'Uptime'}" Binding="{Binding Uptime}" Width="118" x:DataType="vm:MonitorRow" />
+            <DataGridTextColumn Header="{l:T 'Note'}" Binding="{Binding Note}" Width="240" x:DataType="vm:MonitorRow" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Border>
 
-    <TextBlock Grid.Row="5" Classes="label" Margin="0,6,0,0" TextWrapping="Wrap"
-               Text="{l:T 'A device is shown offline after two failed checks in a row. Uptime is the share of checks spent online and appears after 10 samples. Monitoring runs only while this application is open and you have started it.'}" />
-  </Grid>
+      <TextBlock Grid.Row="5" Classes="label" Margin="0,6,0,0" TextWrapping="Wrap"
+                 Text="{l:T 'A device is shown offline after two failed checks in a row. Uptime is the share of checks spent online and appears after 10 samples. Monitoring runs only while this application is open and you have started it.'}" />
+    </Grid>
+  </ScrollViewer>
 </UserControl>

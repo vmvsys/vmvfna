@@ -197,6 +197,13 @@ public class LayoutTests
         {
             await h.ScreenshotAsync($"{(russian ? "ru" : "en")}-{width:0}-{name}");
             problems.AddRange(LayoutAudit.Find(h.Window, IsData).Select(p => $"{name}: {p}"));
+
+            // Tables and the address grid must keep a usable height, however small the window is.
+            foreach (var area in h.Window.GetVisualDescendants().OfType<Control>()
+                         .Where(c => c is DataGrid or ScrollViewer { Name: "TileScroll" } && c.IsEffectivelyVisible && c.Bounds.Height < 140))
+            {
+                problems.Add($"{name}: {area.GetType().Name} is only {area.Bounds.Height:0} px high");
+            }
             if (russian)
             {
                 foreach (var block in h.Window.GetVisualDescendants().OfType<TextBlock>())

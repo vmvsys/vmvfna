@@ -2,85 +2,88 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="using:FieldNetworkAssistant.App.Localization"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:v="using:FieldNetworkAssistant.App.Views"
              x:Class="FieldNetworkAssistant.App.Views.OnvifView"
              x:DataType="vm:OnvifViewModel">
-  <Grid Margin="20,16" RowDefinitions="Auto,Auto,Auto,*" ColumnDefinitions="*,12,310">
-    <TextBlock Classes="title" Text="{l:T 'ONVIF discovery'}" Margin="0,0,0,10" />
-    <WrapPanel Grid.Row="1" Grid.ColumnSpan="3">
-        <WrapPanel.Styles>
-          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
-        </WrapPanel.Styles>
-        <StackPanel>
-          <TextBlock Classes="label" Text="{l:T 'Interface'}" />
-          <ComboBox Width="270" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
-        </StackPanel>
-        <StackPanel>
-          <TextBlock Classes="label" Text="{l:T 'Listen, s'}" />
-          <NumericUpDown Value="{Binding Seconds}" Minimum="1" Maximum="60" />
-        </StackPanel>
-        <StackPanel>
-          <TextBlock Classes="label" Text="{l:T 'One address only (optional)'}" />
-          <TextBox HorizontalAlignment="Left" Width="190" Text="{Binding DirectAddress}" PlaceholderText="192.168.1.64" />
-        </StackPanel>
-        <StackPanel>
-          <TextBlock Classes="label" Text=" " />
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Classes="accent" Content="{l:T 'Start discovery'}" Command="{Binding StartCommand}" />
-            <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+  <ScrollViewer x:Name="PageScroll">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=540}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,*" ColumnDefinitions="*,12,310">
+      <TextBlock Classes="title" Text="{l:T 'ONVIF discovery'}" Margin="0,0,0,10" />
+      <WrapPanel Grid.Row="1" Grid.ColumnSpan="3">
+          <WrapPanel.Styles>
+            <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+          </WrapPanel.Styles>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Interface'}" />
+            <ComboBox Width="270" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
           </StackPanel>
-        </StackPanel>
-    </WrapPanel>
-    <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Spacing="6" Margin="0,0,0,8">
-      <Border Classes="banner" Classes.error="{Binding IsError}"
-              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Listen, s'}" />
+            <NumericUpDown Value="{Binding Seconds}" Minimum="1" Maximum="60" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'One address only (optional)'}" />
+            <TextBox HorizontalAlignment="Left" Width="190" Text="{Binding DirectAddress}" PlaceholderText="192.168.1.64" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text=" " />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="accent" Content="{l:T 'Start discovery'}" Command="{Binding StartCommand}" />
+              <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+            </StackPanel>
+          </StackPanel>
+      </WrapPanel>
+      <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Spacing="6" Margin="0,0,0,8">
+        <Border Classes="banner" Classes.error="{Binding IsError}"
+                IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+        </Border>
+        <ProgressBar Value="{Binding Progress}" Maximum="100" />
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+      </StackPanel>
+      <Border Grid.Row="3" Classes="card" Padding="0">
+        <DataGrid ItemsSource="{Binding Devices}" SelectedItem="{Binding Selected}" IsReadOnly="True" AutoGenerateColumns="False"
+                  CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="125" x:DataType="vm:OnvifRow" />
+            <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" SortMemberPath="Name" Width="140" x:DataType="vm:OnvifRow" />
+            <DataGridTextColumn Header="{l:T 'Model'}" Binding="{Binding Model}" SortMemberPath="Model" Width="130" x:DataType="vm:OnvifRow" />
+            <DataGridTextColumn Header="{l:T 'Manufacturer'}" Binding="{Binding Manufacturer}" SortMemberPath="Manufacturer" Width="150" x:DataType="vm:OnvifRow" />
+            <DataGridTextColumn Header="MAC" Binding="{Binding MacText}" Width="155" x:DataType="vm:OnvifRow" />
+            <DataGridTextColumn Header="{l:T 'Types'}" Binding="{Binding Types}" Width="260" x:DataType="vm:OnvifRow" />
+          </DataGrid.Columns>
+        </DataGrid>
       </Border>
-      <ProgressBar Value="{Binding Progress}" Maximum="100" />
-      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
-    </StackPanel>
-    <Border Grid.Row="3" Classes="card" Padding="0">
-      <DataGrid ItemsSource="{Binding Devices}" SelectedItem="{Binding Selected}" IsReadOnly="True" AutoGenerateColumns="False"
-                CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
-        <DataGrid.Columns>
-          <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="125" x:DataType="vm:OnvifRow" />
-          <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" SortMemberPath="Name" Width="140" x:DataType="vm:OnvifRow" />
-          <DataGridTextColumn Header="{l:T 'Model'}" Binding="{Binding Model}" SortMemberPath="Model" Width="130" x:DataType="vm:OnvifRow" />
-          <DataGridTextColumn Header="{l:T 'Manufacturer'}" Binding="{Binding Manufacturer}" SortMemberPath="Manufacturer" Width="150" x:DataType="vm:OnvifRow" />
-          <DataGridTextColumn Header="MAC" Binding="{Binding MacText}" Width="155" x:DataType="vm:OnvifRow" />
-          <DataGridTextColumn Header="{l:T 'Types'}" Binding="{Binding Types}" Width="260" x:DataType="vm:OnvifRow" />
-        </DataGrid.Columns>
-      </DataGrid>
-    </Border>
-    <Border Grid.Row="3" Grid.Column="2" Classes="card" Padding="0">
-      <Panel>
-        <TextBlock Classes="label" Margin="16" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}"
-                   Text="{l:T 'Select a device to see what it reports about itself. Discovery needs no user name or password.'}" />
-        <ScrollViewer IsVisible="{Binding HasSelection}">
-          <StackPanel Margin="14" Spacing="8">
-            <WrapPanel>
-              <WrapPanel.Styles>
-                <Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style>
-              </WrapPanel.Styles>
-              <Button Content="{l:T 'Add to device list'}" Command="{Binding AddToInventoryCommand}" />
-              <Button Content="{l:T 'Add to favorites'}" Command="{Binding FavoriteCommand}" />
-              <Button Content="{l:T 'Copy IP'}" Command="{Binding CopyIpCommand}" />
-              <Button Content="{l:T 'Copy URL'}" Command="{Binding CopyUrlCommand}" />
-              <Button Content="{l:T 'Open HTTP'}" Command="{Binding OpenHttpCommand}" />
-              <Button Content="{l:T 'Open HTTPS'}" Command="{Binding OpenHttpsCommand}" />
-              <Button Content="{l:T 'Test RTSP'}" Command="{Binding TestRtspCommand}" />
-            </WrapPanel>
-            <TextBlock Text="{Binding ActionResult}" TextWrapping="Wrap"
-                       IsVisible="{Binding ActionResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <TextBlock Classes="heading" Text="{l:T 'Read details from the device'}" Margin="0,4,0,0" />
-            <TextBox Text="{Binding Credentials.UserName}" PlaceholderText="{l:T 'User name (optional)'}" />
-            <TextBox Text="{Binding Credentials.Password}" PasswordChar="●" PlaceholderText="{l:T 'Password (optional)'}" />
-            <CheckBox Content="{l:T 'Remember in Windows'}" IsChecked="{Binding Credentials.Remember}" IsVisible="{Binding Credentials.CanRemember}" />
-            <Button Content="{l:T 'Read details'}" Command="{Binding ReadDetailsCommand}" />
-            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsReading}" />
-            <ItemsControl ItemsSource="{Binding SelectedFields}" />
-          </StackPanel>
-        </ScrollViewer>
-      </Panel>
-    </Border>
-  </Grid>
+      <Border Grid.Row="3" Grid.Column="2" Classes="card" Padding="0">
+        <Panel>
+          <TextBlock Classes="label" Margin="16" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}"
+                     Text="{l:T 'Select a device to see what it reports about itself. Discovery needs no user name or password.'}" />
+          <ScrollViewer IsVisible="{Binding HasSelection}">
+            <StackPanel Margin="14" Spacing="8">
+              <WrapPanel>
+                <WrapPanel.Styles>
+                  <Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style>
+                </WrapPanel.Styles>
+                <Button Content="{l:T 'Add to device list'}" Command="{Binding AddToInventoryCommand}" />
+                <Button Content="{l:T 'Add to favorites'}" Command="{Binding FavoriteCommand}" />
+                <Button Content="{l:T 'Copy IP'}" Command="{Binding CopyIpCommand}" />
+                <Button Content="{l:T 'Copy URL'}" Command="{Binding CopyUrlCommand}" />
+                <Button Content="{l:T 'Open HTTP'}" Command="{Binding OpenHttpCommand}" />
+                <Button Content="{l:T 'Open HTTPS'}" Command="{Binding OpenHttpsCommand}" />
+                <Button Content="{l:T 'Test RTSP'}" Command="{Binding TestRtspCommand}" />
+              </WrapPanel>
+              <TextBlock Text="{Binding ActionResult}" TextWrapping="Wrap"
+                         IsVisible="{Binding ActionResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <TextBlock Classes="heading" Text="{l:T 'Read details from the device'}" Margin="0,4,0,0" />
+              <TextBox Text="{Binding Credentials.UserName}" PlaceholderText="{l:T 'User name (optional)'}" />
+              <TextBox Text="{Binding Credentials.Password}" PasswordChar="●" PlaceholderText="{l:T 'Password (optional)'}" />
+              <CheckBox Content="{l:T 'Remember in Windows'}" IsChecked="{Binding Credentials.Remember}" IsVisible="{Binding Credentials.CanRemember}" />
+              <Button Content="{l:T 'Read details'}" Command="{Binding ReadDetailsCommand}" />
+              <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsReading}" />
+              <ItemsControl ItemsSource="{Binding SelectedFields}" />
+            </StackPanel>
+          </ScrollViewer>
+        </Panel>
+      </Border>
+    </Grid>
+  </ScrollViewer>
 </UserControl>

@@ -64,7 +64,8 @@ public sealed class FakeRtspServer : IAsyncDisposable
                 clients.Add(ServeAsync(client));
             }
         }
-        catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
+        // InvalidOperationException: stopped before the first connection was awaited.
+        catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException or InvalidOperationException)
         {
             // Stopped.
         }
@@ -142,7 +143,8 @@ public sealed class FakeDiscoveryResponder : IAsyncDisposable
                     }
                 }
             }
-            catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException)
+            // InvalidOperationException: stopped before the first connection was awaited.
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException or InvalidOperationException)
             {
                 // Stopped.
             }
@@ -217,7 +219,7 @@ public sealed class FakeHttpServer : IAsyncDisposable
                     }
                 }
             }
-            catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException or IOException)
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException or IOException or InvalidOperationException)
             {
                 // Stopped.
             }
