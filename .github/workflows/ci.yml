@@ -13,7 +13,7 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   # The released version that an upgrade must keep the data of.
-  PREVIOUS_RELEASE: "2811261854"
+  PREVIOUS_RELEASE: "2911260345"
 
 jobs:
   x64:
