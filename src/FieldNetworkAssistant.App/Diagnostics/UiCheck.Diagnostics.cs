@@ -35,7 +35,7 @@ public sealed partial class UiCheck
         await vm.Traceroute.StartCommand.ExecuteAsync(null);
         _report.Check(
             "Traceroute to an own address reaches it and measures it",
-            vm.Traceroute.Hops is [{ Statistics: { Sent: 3, Lost: 0 } }] && vm.Traceroute.Timelines.Count == 1,
+            vm.Traceroute.Hops is [{ Statistics: { Sent: 3, Lost: 0 } }] && !vm.Traceroute.ShowTimelines,
             $"{vm.Traceroute.Summary} {vm.Traceroute.RoundTrip} {vm.Traceroute.Message}");
         await Task.Delay(300);
         Capture(window, "8-traceroute");
