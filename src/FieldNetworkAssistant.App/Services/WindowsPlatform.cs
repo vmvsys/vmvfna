@@ -32,6 +32,7 @@ public static class WindowsPlatform
             new WindowsWirelessInfoProvider(log),
             WindowsLanguage.IsRussian)
         {
+            WifiScanner = new WindowsWirelessScanner(log),
             DhcpInfo = new WindowsDhcpInfoProvider(log),
             Routes = new WindowsRouteTable(),
             TtlProbe = new WindowsPingService(),

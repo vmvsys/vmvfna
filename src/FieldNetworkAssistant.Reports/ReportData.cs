@@ -4,6 +4,7 @@ using FieldNetworkAssistant.Core.Monitoring;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Rtsp;
 using FieldNetworkAssistant.Core.Sites;
+using FieldNetworkAssistant.Core.Wireless;
 
 namespace FieldNetworkAssistant.Reports;
 
@@ -29,9 +30,13 @@ public enum ReportSections
 
     Snmp = 8192,
     Upnp = 16384,
+    Wifi = 32768,
 
-    Default = Site | Interface | Dhcp | Routes | Traceroute | ScanSummary | Devices | Ports | Onvif | Rtsp | Fingerprint | Monitoring | Snmp | Upnp,
+    Default = Site | Interface | Dhcp | Routes | Traceroute | ScanSummary | Devices | Ports | Onvif | Rtsp | Fingerprint | Monitoring | Snmp | Upnp | Wifi,
 }
+
+/// <summary>A Wi-Fi network heard during this session.</summary>
+public sealed record WifiHeard(WifiAccessPoint AccessPoint, DateTimeOffset LastHeard, bool HeardInLastScan, string? Vendor);
 
 /// <summary>Everything a report can show. Collected by the application; credentials are never part of it.</summary>
 public sealed record ReportData
@@ -64,6 +69,8 @@ public sealed record ReportData
     public IReadOnlyList<RtspTestResult> RtspTests { get; init; } = [];
 
     public IReadOnlyList<MonitorStats> Monitoring { get; init; } = [];
+
+    public IReadOnlyList<WifiHeard> Wifi { get; init; } = [];
 
     /// <summary>The report is limited to the chosen sections: data of the others is dropped, not merely hidden.</summary>
     public ReportData Filter(ReportSections sections)
@@ -99,6 +106,7 @@ public sealed record ReportData
             Devices = devices,
             RtspTests = Has(ReportSections.Rtsp) ? RtspTests : [],
             Monitoring = Has(ReportSections.Monitoring) ? Monitoring : [],
+            Wifi = Has(ReportSections.Wifi) ? Wifi : [],
         };
     }
 }

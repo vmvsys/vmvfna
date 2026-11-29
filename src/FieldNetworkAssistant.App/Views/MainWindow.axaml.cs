@@ -7,6 +7,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.App.ViewModels;
 using FieldNetworkAssistant.Core.Localization;
@@ -49,7 +50,24 @@ public sealed partial class MainWindow : Window, IUserInterface
     }
 
     // Posted, so that the control which caused the change has finished handling it.
-    private void OnLanguageChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() => ViewModel?.Relocalize());
+    private void OnLanguageChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(() =>
+    {
+        ViewModel?.Relocalize();
+        Dispatcher.UIThread.Post(LayOutAgain, DispatcherPriority.Background);
+    });
+
+    /// <summary>
+    /// Texts change their length with the language. Some panels (tab headers among them) keep the old places of
+    /// their children, so everything on screen is laid out again.
+    /// </summary>
+    private void LayOutAgain()
+    {
+        foreach (var control in this.GetVisualDescendants().OfType<Layoutable>())
+        {
+            control.InvalidateMeasure();
+            control.InvalidateArrange();
+        }
+    }
 
     public MainViewModel? ViewModel { get; }
 

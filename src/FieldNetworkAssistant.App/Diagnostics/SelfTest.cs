@@ -98,6 +98,7 @@ public sealed partial class SelfTest(string directory, string? adapterName, bool
         }
 
         ReportWireless(services, snapshot);
+        await ReportWirelessScanAsync(services, snapshot);
         var policy = AdapterPolicy.Default;
         var adapter = adapterName is null
             ? snapshot.Adapters.Where(a => policy.CanConfigure(a) && a.IsLinkUp).OrderBy(a => a.Category).FirstOrDefault()
@@ -210,6 +211,31 @@ public sealed partial class SelfTest(string directory, string? adapterName, bool
         }
 
         _report.Check("Wi-Fi information can be requested without errors", failures.Count == 0, string.Join("; ", failures));
+    }
+
+    /// <summary>
+    /// A scan of an adapter without Wi-Fi must explain itself instead of failing. Real Wi-Fi adapters are not
+    /// scanned here: that reads names of nearby networks and happens only when the user asks.
+    /// </summary>
+    private async Task ReportWirelessScanAsync(AppServices services, NetworkSnapshot snapshot)
+    {
+        if (snapshot.Adapters.FirstOrDefault(a => a.Category is not (InterfaceCategory.WiFi or InterfaceCategory.Loopback)) is not { } wired)
+        {
+            return;
+        }
+
+        try
+        {
+            var result = await services.Platform.WifiScanner.ScanAsync(wired.Id);
+            _report.Check(
+                "A Wi-Fi scan of a wired adapter reports that it cannot be scanned",
+                !result.Succeeded && result.AccessPoints.Count == 0,
+                result.LocationDenied ? "Location access denied" : result.Problem ?? "no problem reported");
+        }
+        catch (Exception ex)
+        {
+            _report.Check("A Wi-Fi scan of a wired adapter reports that it cannot be scanned", false, ex.Message);
+        }
     }
 
     private void CheckPreserved(string when, AdapterSnapshot before, AdapterSnapshot after)

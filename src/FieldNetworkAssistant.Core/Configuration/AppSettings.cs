@@ -48,6 +48,9 @@ public sealed class StartupSettings
     public bool LaunchAtSignIn { get; set; }
 }
 
+/// <summary>Manual IP settings as typed.</summary>
+public sealed record StaticSettings(string Address, string Mask, string Gateway, string Dns1, string Dns2);
+
 public sealed class AppSettings
 {
     public int SchemaVersion { get; set; } = 1;
@@ -83,6 +86,9 @@ public sealed class AppSettings
 
     public StartupSettings Startup { get; set; } = new();
 
+    /// <summary>Manual IP settings last used on each interface, offered again when the user switches DHCP off.</summary>
+    public Dictionary<string, StaticSettings> LastStatic { get; set; } = [];
+
     /// <summary>Clamps values and drops invalid entries, so a hand-edited file cannot put the app in a bad state.</summary>
     public AppSettings Normalize()
     {
@@ -105,6 +111,7 @@ public sealed class AppSettings
         Scanner ??= new();
         Monitoring ??= new();
         Startup ??= new();
+        LastStatic = (LastStatic ?? []).Where(p => p.Value is not null).Take(64).ToDictionary(p => p.Key, p => p.Value);
 
         DhcpWaitSeconds = Math.Clamp(DhcpWaitSeconds, 3, 120);
         ConflictDetection.DadTimeoutSeconds = Math.Clamp(ConflictDetection.DadTimeoutSeconds, 4, 30);

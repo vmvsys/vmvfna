@@ -59,6 +59,13 @@ public interface IAddressBroker
     Task<BrokerResult> RenewDhcpAsync(string adapterId, CancellationToken cancellationToken = default) =>
         Task.FromResult(new BrokerResult(BrokerStatus.Rejected, Localization.L.T("Renewing the DHCP lease is not available.")));
 
+    /// <summary>
+    /// Switches an interface between DHCP and manual IPv4 settings. Only ever called after the user has confirmed
+    /// it: it replaces the stored configuration of the interface, including its gateway and DNS servers.
+    /// </summary>
+    Task<BrokerResult> SetIpv4Async(string adapterId, Ipv4Configuration configuration, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new BrokerResult(BrokerStatus.Rejected, Localization.L.T("Changing the IP settings is not available.")));
+
     Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default);
 }
 

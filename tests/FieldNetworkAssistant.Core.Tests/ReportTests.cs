@@ -59,6 +59,9 @@ public sealed class ReportTests : IDisposable
 
         return new ReportData
         {
+            Wifi = WifiBytes.Office()
+                .Select((a, i) => new WifiHeard(i == 3 ? a with { Details = a.Details with { Ssid = "=2+2 <b>открытая</b>" } } : a, DateTimeOffset.Now, i != 4, "Hangzhou Hikvision Digital Technology Co.,Ltd."))
+                .ToList(),
             SiteName = "Объект 2 — склад «Север»",
             SiteDescription = "Видеонаблюдение и СКУД",
             SiteCreated = DateTimeOffset.Now.AddDays(-3),
@@ -105,7 +108,7 @@ public sealed class ReportTests : IDisposable
         var all = ReportSections.Default | ReportSections.Notes;
         var document = Builder.Build(data, all);
 
-        Assert.Equal(15, document.Sections.Count);
+        Assert.Equal(16, document.Sections.Count);
         var pdf = PdfExport.Write(document);
         var html = HtmlExport.Write(document, russian ? "ru" : "en");
         var csv = CsvExport.Write(document, ';');

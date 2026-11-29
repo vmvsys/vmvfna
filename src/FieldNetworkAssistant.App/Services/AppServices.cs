@@ -34,6 +34,8 @@ public sealed record PlatformServices(
 {
     public IDhcpInfoProvider DhcpInfo { get; init; } = NoDiagnostics.Instance;
 
+    public IWirelessScanner WifiScanner { get; init; } = NoWirelessScanner.Instance;
+
     public IRouteTableProvider Routes { get; init; } = NoDiagnostics.Instance;
 
     public ITtlProbe TtlProbe { get; init; } = NoDiagnostics.Instance;
@@ -215,6 +217,9 @@ public sealed class AppServices : IAsyncDisposable
     public TraceResult? LastTrace { get; set; }
 
     public List<RtspTestResult> RtspResults { get; } = [];
+
+    /// <summary>The Wi-Fi networks heard since the program started or the site changed. Never written to disk.</summary>
+    public WifiSurvey WifiSurvey { get; } = new();
 
     /// <summary>Set by the monitor page so that the list can be stored with the site.</summary>
     public Func<IReadOnlyList<MonitorEntry>>? MonitorList { get; set; }

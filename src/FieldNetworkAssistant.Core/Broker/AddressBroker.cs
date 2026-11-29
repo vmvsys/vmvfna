@@ -14,6 +14,11 @@ public sealed record AddressBrokerOptions
     public AdapterPolicy Policy { get; init; } = AdapterPolicy.Default;
 
     public IDhcpRenewer? Dhcp { get; init; }
+
+    public IIpConfigurator? Configurator { get; init; }
+
+    /// <summary>How long to wait for Windows to show new IP settings.</summary>
+    public TimeSpan ApplyTimeout { get; init; } = TimeSpan.FromSeconds(10);
 }
 
 /// <summary>
@@ -211,6 +216,106 @@ public sealed class AddressBroker : IAddressBroker
         return code == Win32Error.AccessDenied
             ? new(BrokerStatus.AccessDenied, L.T("Windows denied the change. Administrator rights are required."))
             : new(BrokerStatus.Failed, L.F("Windows could not renew the lease of '{0}': error {1}.", adapter.Name, code));
+    }
+
+    public async Task<BrokerResult> SetIpv4Async(string adapterId, Ipv4Configuration configuration, CancellationToken cancellationToken = default)
+    {
+        if (_options.Configurator is not { } configurator)
+        {
+            return new(BrokerStatus.Rejected, L.T("Changing the IP settings is not available."));
+        }
+
+        if (configuration.Validate() is { } problem)
+        {
+            return new(BrokerStatus.Rejected, problem);
+        }
+
+        AdapterSnapshot adapter;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var snapshot = _environment.Capture();
+            var found = snapshot.FindAdapter(adapterId);
+            if (found is null)
+            {
+                return new(BrokerStatus.AdapterUnavailable, L.T("The network adapter is not present."));
+            }
+
+            adapter = found;
+            if (_policy.Refusal(adapter) is { } refusal)
+            {
+                return new(BrokerStatus.Rejected, L.F("'{0}' was not modified. {1}", adapter.Name, refusal));
+            }
+
+            if (!configuration.Dhcp
+                && snapshot.Adapters.FirstOrDefault(a => a.Id != adapter.Id && a.Addresses.Any(x => x.Address == configuration.Address)) is { } holder)
+            {
+                return new(BrokerStatus.AlreadyExists, L.F("{0} is already configured on '{1}'.", configuration.Address, holder.Name));
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        // Changing the stored configuration replaces the addresses of the interface; ours go first, in an orderly way.
+        foreach (var own in (await GetOwnedAsync(cancellationToken).ConfigureAwait(false)).Where(o => o.AdapterId.Equals(adapter.Id, StringComparison.OrdinalIgnoreCase)))
+        {
+            var removed = await RemoveAsync(own.AdapterId, own.Address, cancellationToken).ConfigureAwait(false);
+            if (!removed.IsSuccess && removed.Status != BrokerStatus.NotOwned)
+            {
+                return removed;
+            }
+        }
+
+        _log.Info("IP settings change requested by the user", ("adapter", adapter.Name), ("dhcp", configuration.Dhcp),
+            ("address", configuration.Dhcp ? null : $"{configuration.Address}/{configuration.PrefixLength}"), ("gateway", configuration.Gateway), ("dns", string.Join(' ', configuration.DnsServers)));
+        var (code, detail) = await configurator.ApplyAsync(adapter, configuration, cancellationToken).ConfigureAwait(false);
+        if (code != Win32Error.Success)
+        {
+            _log.Warn("Windows did not apply the IP settings", ("adapter", adapter.Name), ("error", code), ("detail", detail));
+            return code == Win32Error.AccessDenied
+                ? new(BrokerStatus.AccessDenied, L.T("Windows denied the change. Administrator rights are required."))
+                : new(BrokerStatus.Failed, L.F("Windows could not change the settings of '{0}' (error {1}). {2}", adapter.Name, code, detail));
+        }
+
+        return await ConfirmAsync(adapter, configuration, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Reports success only when Windows shows what was asked for.</summary>
+    private async Task<BrokerResult> ConfirmAsync(AdapterSnapshot adapter, Ipv4Configuration wanted, CancellationToken cancellationToken)
+    {
+        var deadline = Stopwatch.StartNew();
+        while (true)
+        {
+            var now = _environment.Capture().FindAdapter(adapter.Id);
+            if (now is not null && now.DhcpEnabled == wanted.Dhcp)
+            {
+                if (wanted.Dhcp)
+                {
+                    return new(BrokerStatus.Success, L.F("'{0}' now gets its settings from DHCP.", adapter.Name));
+                }
+
+                var address = now.Addresses.FirstOrDefault(a => a.Address == wanted.Address);
+                if (address is { State: DadState.Duplicate })
+                {
+                    return new(BrokerStatus.Conflict, L.F("The settings are stored, but another device already uses {0}.", wanted.Address));
+                }
+
+                // Without a cable Windows keeps the address in a tentative state; the settings are stored all the same.
+                if (address is not null && (address.State is DadState.Preferred or DadState.Deprecated || !now.IsLinkUp))
+                {
+                    return new(BrokerStatus.Success, L.F("'{0}' now uses {1}/{2}.", adapter.Name, wanted.Address, wanted.PrefixLength));
+                }
+            }
+
+            if (deadline.Elapsed > _options.ApplyTimeout)
+            {
+                return new(BrokerStatus.Failed, L.F("Windows accepted the change, but '{0}' does not show the new settings yet. Check the interface.", adapter.Name));
+            }
+
+            await Task.Delay(_options.PollInterval, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public async Task<BrokerResult> RemoveAsync(string adapterId, Ipv4Address address, CancellationToken cancellationToken = default)

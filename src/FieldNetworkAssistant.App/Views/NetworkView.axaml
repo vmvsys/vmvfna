@@ -41,6 +41,40 @@
               <TextBlock Grid.Row="6" Classes="label" Text="{l:T 'Type'}" />
               <SelectableTextBlock Grid.Row="6" Grid.Column="1" Classes="value" Text="{Binding InterfaceType}" />
             </Grid>
+            <WrapPanel>
+              <WrapPanel.Styles>
+                <Style Selector="CheckBox"><Setter Property="Margin" Value="0,0,12,4" /></Style>
+                <Style Selector="Button"><Setter Property="Margin" Value="0,0,0,4" /></Style>
+              </WrapPanel.Styles>
+              <CheckBox x:Name="DhcpSwitch" Content="{l:T 'DHCP: get settings automatically'}"
+                        IsChecked="{Binding IsDhcpChecked, Mode=OneWay}" Command="{Binding ToggleDhcpCommand}"
+                        ToolTip.Tip="{l:T 'Unchecking opens a form for manual settings. Nothing changes before you confirm.'}" />
+              <Button Content="{l:T 'Change static settings'}" Command="{Binding EditStaticCommand}" IsVisible="{Binding CanEditStatic}" />
+            </WrapPanel>
+            <Border Classes="card" Padding="10" IsVisible="{Binding IsEditingIp}">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+                  <TextBlock Classes="label" Text="{l:T 'IP address'}" VerticalAlignment="Center" />
+                  <TextBox Grid.Column="1" Text="{Binding StaticAddress}" PlaceholderText="192.168.1.100" />
+                  <TextBlock Grid.Row="1" Classes="label" Text="{l:T 'Subnet mask'}" VerticalAlignment="Center" />
+                  <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding StaticMask}" PlaceholderText="255.255.255.0" />
+                  <TextBlock Grid.Row="2" Classes="label" Text="{l:T 'Gateway'}" VerticalAlignment="Center" />
+                  <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding StaticGateway}" PlaceholderText="{l:T 'optional'}" />
+                  <TextBlock Grid.Row="3" Classes="label" Text="DNS 1" VerticalAlignment="Center" />
+                  <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding StaticDns1}" PlaceholderText="{l:T 'optional'}" />
+                  <TextBlock Grid.Row="4" Classes="label" Text="DNS 2" VerticalAlignment="Center" />
+                  <TextBox Grid.Row="4" Grid.Column="1" Text="{Binding StaticDns2}" PlaceholderText="{l:T 'optional'}" />
+                </Grid>
+                <WrapPanel>
+                  <WrapPanel.Styles>
+                    <Style Selector="Button"><Setter Property="Margin" Value="0,0,8,0" /></Style>
+                  </WrapPanel.Styles>
+                  <Button Classes="accent" Content="{l:T 'Apply'}" Command="{Binding ApplyStaticCommand}" />
+                  <Button Content="{l:T 'Cancel'}" Command="{Binding CancelStaticCommand}" />
+                </WrapPanel>
+              </StackPanel>
+            </Border>
+            <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsApplyingIp}" />
             <Border Classes="banner warning" IsVisible="{Binding AdapterWarning, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock Text="{Binding AdapterWarning}" TextWrapping="Wrap" />
             </Border>
@@ -71,7 +105,7 @@
               <TextBlock Text="{Binding RecoveryNotice}" TextWrapping="Wrap" />
             </Border>
             <TextBlock Classes="label" TextWrapping="Wrap"
-                       Text="{l:T 'Changing IP addresses needs administrator rights. When you press Start, Windows asks for permission to run a small helper that only adds and removes this application\'s addresses. DHCP, gateway, DNS and interface metric are not changed. An additional address reaches only devices on the same Layer 2 network; it does not give access to another VLAN or a routed network.'}" />
+                       Text="{l:T 'Changing IP addresses needs administrator rights. When you press Start, Windows asks for permission to run a small helper that only adds and removes this application\'s addresses. Adding addresses does not change DHCP, gateway, DNS or interface metric; they change only through the DHCP switch of the interface, after you confirm. An additional address reaches only devices on the same Layer 2 network; it does not give access to another VLAN or a routed network.'}" />
             <Separator />
             <DockPanel>
               <Button DockPanel.Dock="Right" Content="{l:T 'Scan network'}" Command="{Binding ScanLocalCommand}" />

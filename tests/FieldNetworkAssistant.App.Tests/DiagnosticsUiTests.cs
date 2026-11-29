@@ -700,7 +700,7 @@ public class DiscoveryAndSnmpUiTests
         h.Vm.Reports.Load();
 
         Assert.Equal(
-            [Reports.ReportSections.Site, Reports.ReportSections.Devices, Reports.ReportSections.Snmp, Reports.ReportSections.Upnp],
+            [Reports.ReportSections.Site, Reports.ReportSections.Devices, Reports.ReportSections.Snmp, Reports.ReportSections.Upnp, Reports.ReportSections.Wifi],
             h.Vm.Reports.Sections.Where(s => s.IsSelected).Select(s => s.Section).OrderBy(s => (int)s));
 
         h.Services.Sites.SaveExportSettings(new SiteExportSettings { Sections = ["Site"], SectionSet = SiteExportSettings.CurrentSectionSet });

@@ -1,0 +1,166 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:v="using:FieldNetworkAssistant.App.Views"
+             x:Class="FieldNetworkAssistant.App.Views.WifiView"
+             x:DataType="vm:WifiViewModel">
+  <UserControl.Styles>
+    <Style Selector="TabItem"><Setter Property="FontSize" Value="15" /><Setter Property="MinHeight" Value="34" /></Style>
+    <Style Selector="DataGridCell TextBlock.cell">
+      <Setter Property="Margin" Value="12,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="PageScroll">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=720}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,*">
+      <TextBlock Classes="title" Text="Wi-Fi" Margin="0,0,0,10" />
+      <WrapPanel Grid.Row="1">
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Wi-Fi adapter'}" />
+          <ComboBox Width="240" ItemsSource="{Binding Adapters}" SelectedItem="{Binding SelectedAdapter}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Interval'}" />
+          <ComboBox Width="100" ItemsSource="{Binding Intervals}" SelectedItem="{Binding SelectedInterval}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="{l:T 'Loop scan'}" Command="{Binding LoopCommand}" />
+            <Button Classes="accent" Content="{l:T 'Scan'}" Command="{Binding ScanCommand}" />
+            <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+          </StackPanel>
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="{l:T 'Disconnect'}" Command="{Binding DisconnectCommand}" />
+            <Button Content="{l:T 'Windows Wi-Fi settings'}" Command="{Binding OpenWifiSettingsCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </WrapPanel>
+      <StackPanel Grid.Row="2" Spacing="4" Margin="0,0,0,6">
+        <Border Classes="banner" Classes.error="{Binding IsError}"
+                IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+            <Button Content="{l:T 'Open Location settings'}" Command="{Binding OpenLocationSettingsCommand}" IsVisible="{Binding IsLocationDenied}" />
+          </StackPanel>
+        </Border>
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsScanning}" />
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+        <TextBlock Classes="label" TextWrapping="Wrap"
+                   Text="{l:T 'A scan reads the names of nearby networks, which needs Windows Location access; it runs only when you press a button. Connecting uses profiles Windows has saved. Profiles and passwords are never read, changed or deleted.'}" />
+      </StackPanel>
+
+      <TabControl Grid.Row="3" x:Name="Tabs">
+        <TabItem Header="{l:T 'Networks'}">
+          <Grid RowDefinitions="Auto,*" ColumnDefinitions="*,Auto">
+            <WrapPanel Grid.ColumnSpan="2">
+              <WrapPanel.Styles>
+                <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+              </WrapPanel.Styles>
+              <ComboBox Width="140" ItemsSource="{Binding BandFilters}" SelectedItem="{Binding SelectedBandFilter}" />
+              <TextBox Width="280" Text="{Binding Search}" PlaceholderText="{l:T 'Search name, address or maker'}" />
+              <CheckBox Content="{l:T 'Show hidden networks'}" IsChecked="{Binding ShowHidden}" />
+            </WrapPanel>
+            <Border Grid.Row="1" Classes="card" Padding="0">
+              <DataGrid x:Name="NetworkGrid" ItemsSource="{Binding View}" SelectedItem="{Binding Selected, Mode=TwoWay}" IsReadOnly="True" AutoGenerateColumns="False"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="" Binding="{Binding Mark}" Width="40" CanUserSort="False" Foreground="#0078D7" x:DataType="vm:WifiRow" />
+                  <DataGridTextColumn Header="{l:T 'Network (SSID)'}" Binding="{Binding Name}" SortMemberPath="Name" Width="170" x:DataType="vm:WifiRow" />
+                  <DataGridTextColumn Header="{l:T 'Signal'}" Binding="{Binding Signal}" SortMemberPath="SignalSort" Width="90" x:DataType="vm:WifiRow" />
+                  <DataGridTextColumn Header="{l:T 'Channel'}" Binding="{Binding Channel}" SortMemberPath="ChannelSort" Width="95" x:DataType="vm:WifiRow" />
+                  <DataGridTextColumn Header="{l:T 'Band'}" Binding="{Binding Band}" SortMemberPath="ChannelSort" Width="110" x:DataType="vm:WifiRow" />
+                  <DataGridTextColumn Header="{l:T 'Width'}" Binding="{Binding Width}" SortMemberPath="WidthSort" Width="95" x:DataType="vm:WifiRow" />
+                  <DataGridTemplateColumn Header="{l:T 'Security'}" SortMemberPath="Security" Width="250">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="vm:WifiRow">
+                        <TextBlock Classes="cell" Classes.replaced="{Binding IsWeak}" Text="{Binding Security}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="{l:T 'Standard'}" Binding="{Binding Standard}" SortMemberPath="Standard" Width="125" x:DataType="vm:WifiRow" />
+                  <DataGridTextColumn Header="{l:T 'Access point'}" Binding="{Binding Bssid}" SortMemberPath="Bssid" Width="150" x:DataType="vm:WifiRow" />
+                  <DataGridTextColumn Header="{l:T 'Maker'}" Binding="{Binding Maker}" SortMemberPath="Maker" Width="230" x:DataType="vm:WifiRow" />
+                  <DataGridTextColumn Header="{l:T 'Last heard'}" Binding="{Binding LastHeard}" SortMemberPath="LastHeard" Width="110" x:DataType="vm:WifiRow" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <Border x:Name="Details" Grid.Row="1" Grid.Column="1" Classes="card" Width="290" Padding="0" Margin="10,0,0,0" IsVisible="{Binding HasSelection}">
+              <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="12,8,8,0">
+                  <Button Classes="close" DockPanel.Dock="Right" Content="✕" ToolTip.Tip="{l:T 'Close'}" Command="{Binding CloseDetailsCommand}" />
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="accent" Content="{l:T 'Connect'}" Command="{Binding ConnectCommand}" />
+                    <Button Content="{l:T 'Copy address'}" Command="{Binding CopyBssidCommand}" />
+                  </StackPanel>
+                </DockPanel>
+                <ScrollViewer>
+                  <StackPanel Margin="12,8" Spacing="8">
+                    <Border Classes="banner warning" IsVisible="{Binding SelectedNote, Converter={x:Static ObjectConverters.IsNotNull}}">
+                      <TextBlock Text="{Binding SelectedNote}" TextWrapping="Wrap" />
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding SelectedFields}" />
+                  </StackPanel>
+                </ScrollViewer>
+              </DockPanel>
+            </Border>
+          </Grid>
+        </TabItem>
+
+        <TabItem Header="{l:T 'Channels'}">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="3*" MinHeight="170" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="2*" MinHeight="150" />
+            </Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,8">
+              <ComboBox Width="140" Margin="0,0,12,0" VerticalAlignment="Center" ItemsSource="{Binding GraphBands}" SelectedItem="{Binding SelectedGraphBand}" />
+              <TextBlock x:Name="RecommendationText" Text="{Binding Recommendation}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+            <Border Grid.Row="1" Classes="card" Padding="8">
+              <v:ChannelGraph AccessPoints="{Binding GraphAccessPoints}" Band="{Binding GraphBand}" Highlighted="{Binding Highlighted}" />
+            </Border>
+            <TextBlock Grid.Row="2" Classes="label" Margin="0,8,0,4" TextWrapping="Wrap"
+                       Text="{l:T 'Load compares the channels by the number and strength of the networks that overlap them. The access point selected in the table is drawn thicker.'}" />
+            <Border Grid.Row="3" Classes="card" Padding="0">
+              <DataGrid ItemsSource="{Binding Channels}" IsReadOnly="True" AutoGenerateColumns="False" GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T 'Channel'}" Binding="{Binding Channel}" Width="90" x:DataType="vm:ChannelRow" />
+                  <DataGridTextColumn Header="{l:T 'Networks'}" Binding="{Binding Networks}" Width="100" x:DataType="vm:ChannelRow" />
+                  <DataGridTextColumn Header="{l:T 'Strongest'}" Binding="{Binding Strongest}" Width="130" x:DataType="vm:ChannelRow" />
+                  <DataGridTemplateColumn Header="{l:T 'Load'}" Width="160">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="vm:ChannelRow">
+                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding Load}" MinWidth="0" Margin="12,0" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="{l:T 'Note'}" Binding="{Binding Note}" Width="*" x:DataType="vm:ChannelRow" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+          </Grid>
+        </TabItem>
+
+        <TabItem Header="{l:T 'Signal over time'}">
+          <Grid RowDefinitions="Auto,*">
+            <TextBlock Classes="label" Margin="0,0,0,8" TextWrapping="Wrap"
+                       Text="{l:T 'The network selected in the table (thick line), the connected one and the strongest others. Use Loop scan and walk around to find weak spots; a gap means the network was not heard.'}" />
+            <Border Grid.Row="1" Classes="card" Padding="8">
+              <v:SignalGraph Series="{Binding Signals}" />
+            </Border>
+          </Grid>
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

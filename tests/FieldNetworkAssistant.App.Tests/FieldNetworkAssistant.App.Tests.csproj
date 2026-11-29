@@ -17,6 +17,7 @@
     <!-- The simulated network is shared with the core tests. -->
     <Compile Include="../FieldNetworkAssistant.Core.Tests/Fakes.cs" Link="Fakes.cs" />
     <Compile Include="../FieldNetworkAssistant.Core.Tests/NetworkServers.cs" Link="NetworkServers.cs" />
+    <Compile Include="../FieldNetworkAssistant.Core.Tests/WifiSamples.cs" Link="WifiSamples.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

@@ -3,8 +3,9 @@ using System.Runtime.InteropServices;
 namespace FieldNetworkAssistant.Windows.Wireless;
 
 /// <summary>
-/// The Native Wifi functions in use. Deliberately only functions that read: the application has no means to connect,
-/// disconnect, scan, or change profiles and settings. A test enforces this list.
+/// The Native Wifi functions in use. Besides reading, only three act, each on an explicit request of the user:
+/// scanning, connecting through a profile Windows already has, and disconnecting. The application has no means to
+/// create, change, read out or delete profiles and passwords, or to change adapter settings. A test enforces this list.
 /// </summary>
 internal static class WlanNative
 {
@@ -41,6 +42,47 @@ internal static class WlanNative
     [DllImport("wlanapi.dll")]
     public static extern int WlanRegisterNotification(IntPtr handle, uint source, int ignoreDuplicate, NotificationCallback? callback, IntPtr context, IntPtr reserved, out uint previousSource);
 
+    /// <summary>Asks the adapter to look for networks. The connection stays.</summary>
+    [DllImport("wlanapi.dll")]
+    public static extern int WlanScan(IntPtr handle, in Guid interfaceId, IntPtr ssid, IntPtr informationElement, IntPtr reserved);
+
+    [DllImport("wlanapi.dll")]
+    public static extern int WlanGetAvailableNetworkList(IntPtr handle, in Guid interfaceId, uint flags, IntPtr reserved, out IntPtr list);
+
+    /// <summary>Used only with the profile mode, so that Windows connects exactly as it is already set up to.</summary>
+    [DllImport("wlanapi.dll")]
+    public static extern int WlanConnect(IntPtr handle, in Guid interfaceId, in ConnectionParameters parameters, IntPtr reserved);
+
+    [DllImport("wlanapi.dll")]
+    public static extern int WlanDisconnect(IntPtr handle, in Guid interfaceId, IntPtr reserved);
+
+    [DllImport("wlanapi.dll", CharSet = CharSet.Unicode)]
+    public static extern int WlanReasonCodeToString(uint reasonCode, uint bufferLength, [Out] char[] buffer, IntPtr reserved);
+
     [DllImport("wlanapi.dll")]
     public static extern void WlanFreeMemory(IntPtr memory);
+
+    /// <summary>WLAN_CONNECTION_PARAMETERS.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ConnectionParameters
+    {
+        public int ConnectionMode;
+        [MarshalAs(UnmanagedType.LPWStr)]
+        public string Profile;
+        public IntPtr Ssid;
+        public IntPtr DesiredBssidList;
+        public int BssType;
+        public uint Flags;
+    }
+
+    /// <summary>WLAN_NOTIFICATION_DATA.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Notification
+    {
+        public uint Source;
+        public uint Code;
+        public Guid InterfaceId;
+        public uint DataSize;
+        public IntPtr Data;
+    }
 }

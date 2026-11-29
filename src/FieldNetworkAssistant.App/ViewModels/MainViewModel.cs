@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FieldNetworkAssistant.App.Services;
@@ -51,8 +52,10 @@ public sealed partial class MainViewModel : ObservableObject
         Snmp = new SnmpViewModel(services, Network);
         Sites = new SitesViewModel(services, ui, this);
         Reports = new ReportsViewModel(services, ui, Network, this);
+        Wifi = new WifiViewModel(services, ui, Network);
         Dashboard = new DashboardViewModel(services, this);
         Pages = [Dashboard, Network, Dhcp, Scanner, Traceroute, Routes, Onvif, Upnp, Rtsp, Snmp, Devices, Monitor, Sites, Reports, Settings];
+        Network.SnapshotChanged += (_, _) => ShowWifiPage(Wifi.Update(Network.Snapshot));
         _currentPage = Dashboard;
         services.MonitorList = Monitor.Entries;
         Monitor.Load(services.Sites.Active.Settings.Monitors);
@@ -91,6 +94,8 @@ public sealed partial class MainViewModel : ObservableObject
     public SnmpViewModel Snmp { get; }
 
     public SitesViewModel Sites { get; }
+
+    public WifiViewModel Wifi { get; }
 
     public ReportsViewModel Reports { get; }
 
@@ -139,6 +144,7 @@ public sealed partial class MainViewModel : ObservableObject
         Rtsp.Cancel();
         Upnp.Stop();
         Snmp.Cancel();
+        Wifi.Stop();
         Devices.CancelIdentification();
     }
 
@@ -153,6 +159,7 @@ public sealed partial class MainViewModel : ObservableObject
         Rtsp.Clear();
         Upnp.Clear();
         Snmp.Clear();
+        Wifi.Clear();
         _services.LastTrace = null;
         Reports.Load();
         UpdateDeviceSummary();
@@ -171,7 +178,29 @@ public sealed partial class MainViewModel : ObservableObject
 
     public SettingsViewModel Settings { get; }
 
-    public IReadOnlyList<PageViewModel> Pages { get; }
+    /// <summary>The pages of the navigation pane; Wi-Fi is listed only while the computer has a Wi-Fi adapter.</summary>
+    public ObservableCollection<PageViewModel> Pages { get; }
+
+    private void ShowWifiPage(bool present)
+    {
+        if (present == Pages.Contains(Wifi))
+        {
+            return;
+        }
+
+        if (present)
+        {
+            Pages.Insert(Pages.IndexOf(Network) + 1, Wifi);
+            return;
+        }
+
+        if (CurrentPage == Wifi)
+        {
+            CurrentPage = Network;
+        }
+
+        Pages.Remove(Wifi);
+    }
 
     /// <summary>Applies a language change to everything on screen without restarting.</summary>
     public void Relocalize()
@@ -179,6 +208,11 @@ public sealed partial class MainViewModel : ObservableObject
         foreach (var page in Pages)
         {
             page.Relocalize();
+        }
+
+        if (!Pages.Contains(Wifi))
+        {
+            Wifi.Relocalize();
         }
 
         ConfigurationSummary = Network.ConfigurationStatus;

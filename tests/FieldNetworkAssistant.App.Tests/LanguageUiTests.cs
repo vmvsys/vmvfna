@@ -124,14 +124,16 @@ public class LayoutTests
 
     /// <summary>Values that come from the adapter, the vendor registry or the test itself.</summary>
     internal static bool IsData(string text) =>
-        text.StartsWith('[') || text.StartsWith("VMVFNA ", StringComparison.Ordinal) || text.Contains("Test ", StringComparison.Ordinal) || text.Contains("Co., Ltd", StringComparison.Ordinal)
+        text.StartsWith('[') || text.StartsWith("VMVFNA ", StringComparison.Ordinal) || text.Contains("Test ", StringComparison.Ordinal) || text.Contains("Co., Ltd", StringComparison.Ordinal) || text.Contains("CO.,LTD", StringComparison.Ordinal)
         || text.Contains("Systems", StringComparison.Ordinal) || text.Contains("Technology", StringComparison.Ordinal) || text.Contains("Inc", StringComparison.Ordinal)
         // Vendor column values are shortened by the table, like any vendor name.
         || text.StartsWith("Unknown (locally", StringComparison.Ordinal) || text.StartsWith("Неизвестен (локально", StringComparison.Ordinal)
         // Addresses without spaces are broken anywhere by wrapping; the star is drawn by a fallback font the measure does not use.
         || text.Contains("://", StringComparison.Ordinal) || text.StartsWith('★')
         // Names the simulated devices report about themselves, and a term that is the same in Russian.
-        || text is "Gate camera" or "ICMP ping" || text.StartsWith("Lab ", StringComparison.Ordinal);
+        || text is "Gate camera" or "ICMP ping" || text.StartsWith("Lab ", StringComparison.Ordinal)
+        // Network names and the names of Wi-Fi standards.
+        || text.StartsWith("Neighbour", StringComparison.Ordinal) || text.StartsWith("Example Networks", StringComparison.Ordinal) || text.StartsWith("Guest network", StringComparison.Ordinal);
 
     private static async Task<Harness> PopulatedAsync(bool russian, double width, double height, System.Net.IPEndPoint discovery, int cameraPort, System.Net.IPEndPoint ssdp, int agentPort)
     {
@@ -172,6 +174,12 @@ public class LayoutTests
         h.Vm.CurrentPage = h.Vm.Sites;
         h.Vm.Sites.CompareCommand.Execute(null);
         Assert.NotEmpty(h.Vm.Sites.Changes);
+
+        // The Wi-Fi page with a selected network and some history.
+        h.Vm.CurrentPage = h.Vm.Wifi;
+        await h.Vm.Wifi.ScanCommand.ExecuteAsync(null);
+        await h.Vm.Wifi.ScanCommand.ExecuteAsync(null);
+        h.Vm.Wifi.Selected = h.Vm.Wifi.Rows.Single(r => r.Name.StartsWith("Neighbour", StringComparison.Ordinal));
 
         h.Vm.CurrentPage = h.Vm.Traceroute;
         h.Vm.Traceroute.Target = "10.9.9.9";
@@ -273,6 +281,21 @@ public class LayoutTests
                 await h.Vm.Network.Wireless.ShowNetworkNameCommand.ExecuteAsync(null);
                 await Harness.SettleAsync(400);
                 await ExamineAsync("NetworkWifi");
+            }
+
+            if (page == h.Vm.Wifi)
+            {
+                var wifiTabs = h.Window.GetVisualDescendants().OfType<TabControl>().Single();
+                foreach (var (index, name) in new[] { (1, "WifiChannels"), (2, "WifiSignal") })
+                {
+                    wifiTabs.SelectedIndex = index;
+                    await Harness.SettleAsync(250);
+                    await ExamineAsync(name);
+                    await ScrollThroughAsync(name);
+                }
+
+                wifiTabs.SelectedIndex = 0;
+                await Harness.SettleAsync(150);
             }
 
             if (page == h.Vm.Sites)

@@ -7,6 +7,7 @@ using FieldNetworkAssistant.Core.Monitoring;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Rtsp;
 using FieldNetworkAssistant.Core.Scanning;
+using FieldNetworkAssistant.Core.Wireless;
 
 namespace FieldNetworkAssistant.Reports;
 
@@ -38,6 +39,7 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
         Add(ReportSections.Rtsp, "rtsp", "RTSP", Rtsp(data));
         Add(ReportSections.Snmp, "snmp", "SNMP", [Snmp(data.Devices)]);
         Add(ReportSections.Upnp, "upnp", "UPnP", [Upnp(data.Devices)]);
+        Add(ReportSections.Wifi, "wifi", L.T("Wi-Fi networks"), Wifi(data.Wifi));
         Add(ReportSections.Fingerprint, "fingerprint", L.T("Device type guesses"), Fingerprints(data.Devices));
         Add(ReportSections.Monitoring, "monitoring", L.T("Availability"), [Monitoring(data)]);
         Add(ReportSections.Notes, "notes", L.T("Notes"), Notes(data));
@@ -94,6 +96,48 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
             r.EffectiveMetric.ToString(CultureInfo.InvariantCulture),
             RouteAnalysis.Describe(r.Kind) + (r.InterfaceConnected ? string.Empty : $" ({L.T("Not connected")})"),
         ]).ToList());
+
+    private static IEnumerable<ReportBlock?> Wifi(IReadOnlyList<WifiHeard> heard)
+    {
+        if (heard.Count == 0)
+        {
+            yield break;
+        }
+
+        yield return new ReportTable(
+            [L.T("Network (SSID)"), L.T("Access point"), L.T("Maker"), L.T("Signal, dBm"), L.T("Channel"), L.T("Width, MHz"), L.T("Standard"), L.T("Security"), L.T("Last heard")],
+            [3.2, 3, 2.6, 1.4, 1.6, 1.4, 2.2, 2.6, 2],
+            heard.OrderBy(h => h.AccessPoint.Band).ThenByDescending(h => h.AccessPoint.RssiDbm).Select(h =>
+            {
+                var a = h.AccessPoint;
+                return (IReadOnlyList<string>)
+                [
+                    a.Ssid ?? L.T("(hidden network)"),
+                    a.Bssid.ToString(),
+                    h.Vendor is { } vendor ? L.T(vendor) : string.Empty,
+                    a.RssiDbm.ToString(CultureInfo.InvariantCulture),
+                    a.Channel is { } c ? $"{c} ({L.T(WirelessFormat.Band(a.FrequencyMhz) ?? string.Empty)})" : string.Empty,
+                    a.WidthMhz.ToString(CultureInfo.InvariantCulture),
+                    a.Generation,
+                    L.T(a.Security) + (a.Details.Wps ? ", WPS" : string.Empty),
+                    Time(h.LastHeard),
+                ];
+            }).ToList(),
+            L.T("Networks heard by this computer at the place of the scan, with the signal of the last time each was heard."));
+
+        var recommendations = new[] { WifiBand.Band2400, WifiBand.Band5, WifiBand.Band6 }
+            .Select(band => (Band: band, Heard: heard.Where(h => h.HeardInLastScan).Select(h => h.AccessPoint).ToList()))
+            .Where(x => x.Heard.Any(a => a.Band == x.Band))
+            .Select(x => (x.Band, Best: ChannelAnalysis.Recommend(ChannelAnalysis.Channels(x.Band, x.Heard))))
+            .Where(x => x.Best is not null)
+            .Select(x => (L.T(x.Band == WifiBand.Band2400 ? "2.4 GHz" : x.Band == WifiBand.Band5 ? "5 GHz" : "6 GHz"), L.F("channel {0}", x.Best!.Channel)))
+            .ToArray();
+        if (recommendations.Length > 0)
+        {
+            yield return new ReportText(L.T("Least crowded channels, estimated from the networks heard in the last scan:"));
+            yield return new ReportFields(Fields(recommendations));
+        }
+    }
 
     private static IEnumerable<ReportBlock?> Trace(TraceResult? trace)
     {

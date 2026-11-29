@@ -47,6 +47,9 @@
     <DataTemplate DataType="vm:NetworkViewModel">
       <views:NetworkView />
     </DataTemplate>
+    <DataTemplate DataType="vm:WifiViewModel">
+      <views:WifiView />
+    </DataTemplate>
     <DataTemplate DataType="vm:ScannerViewModel">
       <views:ScannerView />
     </DataTemplate>

@@ -111,9 +111,15 @@ public sealed partial class ReportsViewModel : PageViewModel
         var chosen = export.Sections is null
             ? ReportSections.Default
             : export.Sections.Aggregate(ReportSections.None, (all, name) => Enum.TryParse<ReportSections>(name, out var s) ? all | s : all);
+        // Sections that did not exist when the choice was saved are offered selected.
         if (export.Sections is not null && export.SectionSet < 2)
         {
             chosen |= ReportSections.Snmp | ReportSections.Upnp;
+        }
+
+        if (export.Sections is not null && export.SectionSet < 3)
+        {
+            chosen |= ReportSections.Wifi;
         }
 
         Sections = Flags().Select(f => new SectionChoice(f.Section, f.Name, chosen.HasFlag(f.Section))).ToList();
@@ -139,6 +145,7 @@ public sealed partial class ReportsViewModel : PageViewModel
         (ReportSections.Rtsp, "RTSP"),
         (ReportSections.Snmp, "SNMP"),
         (ReportSections.Upnp, "UPnP"),
+        (ReportSections.Wifi, L.T("Wi-Fi networks")),
         (ReportSections.Fingerprint, L.T("Device type guesses")),
         (ReportSections.Monitoring, L.T("Availability")),
         (ReportSections.Notes, L.T("Notes")),
@@ -191,6 +198,9 @@ public sealed partial class ReportsViewModel : PageViewModel
         var monitoring = _services.Monitor.Stats;
         var rtsp = _services.RtspResults.ToList();
         var trace = _services.LastTrace;
+        var wifi = _services.WifiSurvey.Entries
+            .Select(e => new WifiHeard(e.Latest, e.LastSeen, e.HeardNow, _services.VendorName(e.Latest.Bssid)))
+            .ToList();
         return await Task.Run(() =>
         {
             var snapshot = _services.Platform.Environment.Capture();
@@ -210,6 +220,7 @@ public sealed partial class ReportsViewModel : PageViewModel
                 Devices = scan is null ? records : DevicesOfScan(scan, records),
                 RtspTests = rtsp,
                 Monitoring = monitoring,
+                Wifi = wifi,
             };
         });
     }

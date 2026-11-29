@@ -38,6 +38,8 @@ public sealed partial class UiCheck(string directory)
             await Task.Delay(1500);
             await CheckRestoredWindowAsync(window);
             _report.Check("The adapter list is populated", vm.Network.Adapters.Count > 0, string.Join(" | ", vm.Network.Adapters.Select(a => a.Display)));
+            var hasWifi = vm.Network.Snapshot.Adapters.Any(a => a.Category == Core.Net.InterfaceCategory.WiFi);
+            _report.Check("The Wi-Fi page is listed exactly when there is a Wi-Fi adapter", vm.Pages.Contains(vm.Wifi) == hasWifi, hasWifi ? "listed" : "no Wi-Fi adapter");
             _report.Line($"Status: {vm.Network.ConnectionStatus}; DHCP {vm.Network.DhcpStatus}; gateway {vm.Network.Gateway}");
             Capture(window, "1-network");
 
@@ -168,7 +170,8 @@ public sealed partial class UiCheck(string directory)
         vm.Scanner.SelectCommand.Execute(null);
         vm.Scanner.LoopPause = TimeSpan.FromMilliseconds(300);
         var loop = vm.Scanner.LoopCommand.ExecuteAsync(null);
-        for (var i = 0; i < 600 && vm.Scanner.Passes < 3 && vm.Scanner.IsScanning; i++)
+        // The command reads the adapter before it marks itself as scanning, so the task shows whether it still runs.
+        for (var i = 0; i < 600 && vm.Scanner.Passes < 3 && !loop.IsCompleted; i++)
         {
             await Task.Delay(100);
         }
@@ -203,7 +206,7 @@ public sealed partial class UiCheck(string directory)
             {
                 (window.Width, window.Height) = (width, height);
                 var problems = new List<string>();
-                foreach (var page in vm.Pages)
+                foreach (var page in vm.Pages.ToList())
                 {
                     vm.CurrentPage = page;
                     await Task.Delay(500);

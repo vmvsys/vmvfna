@@ -16,6 +16,9 @@ internal sealed class RecordingUi : IUserInterface
 
     public List<string> Confirmations { get; } = [];
 
+    /// <summary>The texts of the confirmations, in the same order.</summary>
+    public List<string> Messages { get; } = [];
+
     public bool Answer { get; set; } = true;
 
     public string? SavePath { get; set; }
@@ -27,6 +30,7 @@ internal sealed class RecordingUi : IUserInterface
     public Task<bool> ConfirmAsync(string title, string message, string confirmText)
     {
         Confirmations.Add(title);
+        Messages.Add(message);
         return Task.FromResult(Answer);
     }
 

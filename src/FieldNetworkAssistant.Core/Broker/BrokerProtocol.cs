@@ -10,7 +10,8 @@ namespace FieldNetworkAssistant.Core.Broker;
 
 /// <summary>
 /// Line-delimited JSON protocol between the unprivileged user interface and the elevated helper. The vocabulary is
-/// deliberately tiny: there is no way to ask the helper to do anything but manage this application's addresses.
+/// deliberately tiny: the helper manages this application's addresses and, on the user's request, renews a lease or
+/// switches an interface between DHCP and manual settings given as addresses. It runs nothing it is handed.
 /// </summary>
 public static class BrokerProtocol
 {
@@ -26,6 +27,7 @@ public static class BrokerProtocol
     public const string Options = "options";
     public const string Shutdown = "shutdown";
     public const string RenewDhcp = "renewDhcp";
+    public const string SetIpv4 = "setIpv4";
 
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -45,6 +47,13 @@ public static class BrokerProtocol
         public int PrefixLength { get; init; }
 
         public int DadTimeoutMs { get; init; }
+
+        /// <summary>For <see cref="SetIpv4"/>: DHCP, or the address and prefix above with these.</summary>
+        public bool Dhcp { get; init; }
+
+        public string? Gateway { get; init; }
+
+        public List<string>? DnsServers { get; init; }
 
         public long TargetId { get; init; }
 
@@ -259,6 +268,11 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
                         ? new(BrokerStatus.Rejected, L.T("Invalid adapter or address."))
                         : await broker.RenewDhcpAsync(request.AdapterId, cancellationToken).ConfigureAwait(false);
                     break;
+                case BrokerProtocol.SetIpv4:
+                    result = ReadConfiguration(request) is { } configuration && !string.IsNullOrWhiteSpace(request.AdapterId)
+                        ? await broker.SetIpv4Async(request.AdapterId, configuration, cancellationToken).ConfigureAwait(false)
+                        : new(BrokerStatus.Rejected, L.T("Invalid adapter or address."));
+                    break;
                 case BrokerProtocol.Add or BrokerProtocol.Remove:
                     if (string.IsNullOrWhiteSpace(request.AdapterId) || !Ipv4Address.TryParse(request.Address, out var address))
                     {
@@ -291,6 +305,44 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
         }
 
         return new BrokerProtocol.Response { Id = request.Id, Status = result.Status, Message = result.Message, Owned = owned };
+    }
+
+    /// <summary>The requested settings, or null when a field cannot be read. Nothing is passed on as text.</summary>
+    private static Ipv4Configuration? ReadConfiguration(BrokerProtocol.Request request)
+    {
+        if (request.Dhcp)
+        {
+            return Ipv4Configuration.Automatic;
+        }
+
+        if (!Ipv4Address.TryParse(request.Address, out var address))
+        {
+            return null;
+        }
+
+        Ipv4Address? gateway = null;
+        if (!string.IsNullOrEmpty(request.Gateway))
+        {
+            if (!Ipv4Address.TryParse(request.Gateway, out var parsed))
+            {
+                return null;
+            }
+
+            gateway = parsed;
+        }
+
+        var servers = new List<Ipv4Address>();
+        foreach (var text in request.DnsServers ?? [])
+        {
+            if (!Ipv4Address.TryParse(text, out var server))
+            {
+                return null;
+            }
+
+            servers.Add(server);
+        }
+
+        return new Ipv4Configuration { Address = address, PrefixLength = request.PrefixLength, Gateway = gateway, DnsServers = servers };
     }
 
     private static async Task CancelAndWaitAsync(ConcurrentDictionary<long, (CancellationTokenSource Cancel, Task Task)> running)
@@ -366,6 +418,21 @@ public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
     // Windows waits up to about a minute for a DHCP server before giving up.
     public async Task<BrokerResult> RenewDhcpAsync(string adapterId, CancellationToken cancellationToken = default) =>
         ToResult(await SendAsync(new() { Op = BrokerProtocol.RenewDhcp, AdapterId = adapterId }, cancellationToken, TimeSpan.FromSeconds(150)).ConfigureAwait(false));
+
+    public async Task<BrokerResult> SetIpv4Async(string adapterId, Ipv4Configuration configuration, CancellationToken cancellationToken = default) =>
+        ToResult(await SendAsync(
+            new()
+            {
+                Op = BrokerProtocol.SetIpv4,
+                AdapterId = adapterId,
+                Dhcp = configuration.Dhcp,
+                Address = configuration.Dhcp ? null : configuration.Address.ToString(),
+                PrefixLength = configuration.PrefixLength,
+                Gateway = configuration.Gateway?.ToString(),
+                DnsServers = configuration.DnsServers.Select(d => d.ToString()).ToList(),
+            },
+            cancellationToken,
+            TimeSpan.FromSeconds(120)).ConfigureAwait(false));
 
     public async Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default)
     {

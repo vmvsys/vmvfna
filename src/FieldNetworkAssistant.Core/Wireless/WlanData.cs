@@ -32,6 +32,7 @@ public static class WlanData
     public const int BssEntrySize = 360;
     public const int QualityHeaderSize = 24;
     public const int QualityLinkSize = 272;
+    public const int NetworkEntrySize = 628;
 
     private const int MaxItems = 4096;
 
@@ -92,6 +93,80 @@ public static class WlanData
         return result;
     }
 
+    /// <summary>
+    /// WLAN_BSS_LIST with everything a scanner shows. Each entry points to the information elements of the beacon,
+    /// which follow the entries in the same buffer.
+    /// </summary>
+    public static IReadOnlyList<WifiAccessPoint> ParseAccessPoints(ReadOnlySpan<byte> data)
+    {
+        var count = Count(data, 4, 8, BssEntrySize);
+        var result = new List<WifiAccessPoint>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var start = 8 + (i * BssEntrySize);
+            var item = data.Slice(start, BssEntrySize);
+            var frequency = (int)(UInt(item, 92) / 1000);
+            var offset = UInt(item, 352);
+            var size = UInt(item, 356);
+            var details = (long)start + offset + size <= data.Length
+                ? InformationElements.Parse(data.Slice(start + (int)offset, (int)size), frequency)
+                : BeaconDetails.Empty;
+
+            var rates = (int)Math.Min(UInt(item, 96), 126);
+            var fastest = 0;
+            for (var r = 0; r < rates; r++)
+            {
+                // Units of 500 kbit/s; the top bit marks a basic rate. Values above 54 Mbit/s are not rates.
+                var rate = BinaryPrimitives.ReadUInt16LittleEndian(item[(100 + (r * 2))..]) & 0x7FFF;
+                if (rate <= 108)
+                {
+                    fastest = Math.Max(fastest, rate / 2);
+                }
+            }
+
+            result.Add(new WifiAccessPoint
+            {
+                Bssid = MacAddress.FromBytes(item.Slice(40, 6)),
+                IsAdHoc = Int(item, 48) == 2,
+                RssiDbm = Int(item, 56),
+                Quality = Percent(UInt(item, 60)),
+                BeaconInterval = BinaryPrimitives.ReadUInt16LittleEndian(item[66..]),
+                Privacy = (BinaryPrimitives.ReadUInt16LittleEndian(item[88..]) & 0x10) != 0,
+                FrequencyMhz = frequency,
+                LegacyMaxMbps = fastest,
+                // The name in the entry is used when the elements carry none.
+                Details = details with { Ssid = details.Ssid ?? Ssid(item) },
+            });
+        }
+
+        return result;
+    }
+
+    /// <summary>WLAN_AVAILABLE_NETWORK_LIST.</summary>
+    public static IReadOnlyList<WifiNetwork> ParseNetworks(ReadOnlySpan<byte> data)
+    {
+        var count = Count(data, 0, 8, NetworkEntrySize);
+        var result = new List<WifiNetwork>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var item = data.Slice(8 + (i * NetworkEntrySize), NetworkEntrySize);
+            var profile = Encoding.Unicode.GetString(item[..512]);
+            var end = profile.IndexOf('\0');
+            profile = end < 0 ? profile : profile[..end];
+            var flags = UInt(item, 620);
+            result.Add(new WifiNetwork
+            {
+                Ssid = Ssid(item[512..]),
+                ProfileName = (flags & 2) != 0 && profile.Length > 0 ? profile : null,
+                IsConnected = (flags & 1) != 0,
+                Connectable = Int(item, 556) != 0,
+                SignalPercent = Percent(UInt(item, 604)),
+            });
+        }
+
+        return result;
+    }
+
     /// <summary>WLAN_REALTIME_CONNECTION_QUALITY (Windows 11 24H2 and later); needs no Location access.</summary>
     public static WlanQuality ParseQuality(ReadOnlySpan<byte> data)
     {
@@ -131,12 +206,13 @@ public static class WlanData
     private static string? Ssid(ReadOnlySpan<byte> data)
     {
         var length = (int)Math.Min(UInt(data, 0), 32);
-        if (length == 0)
-        {
-            return null;
-        }
+        return CleanName(data.Slice(4, length));
+    }
 
-        var text = Encoding.UTF8.GetString(data.Slice(4, length));
+    /// <summary>A network name as it may be shown; null when it is empty or only zero bytes (a hidden network).</summary>
+    internal static string? CleanName(ReadOnlySpan<byte> bytes)
+    {
+        var text = Encoding.UTF8.GetString(bytes[..Math.Min(bytes.Length, 32)]);
         var clean = new string(text.Where(c => !char.IsControl(c)).ToArray());
         return clean.Length == 0 ? null : clean;
     }

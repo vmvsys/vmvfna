@@ -424,3 +424,40 @@ public static class Ip
         }
     }
 }
+
+/// <summary>Applies IP settings to the simulated network the way Windows does.</summary>
+public sealed class FakeConfigurator(FakeNetwork network) : Core.Broker.IIpConfigurator
+{
+    public List<(string AdapterId, Core.Broker.Ipv4Configuration Configuration)> Applied { get; } = [];
+
+    public (int Code, string Detail) Result { get; set; }
+
+    /// <summary>The state Windows reports for a new static address.</summary>
+    public DadState NewAddressState { get; set; } = DadState.Preferred;
+
+    public Task<(int Code, string Detail)> ApplyAsync(AdapterSnapshot adapter, Core.Broker.Ipv4Configuration configuration, CancellationToken cancellationToken)
+    {
+        Applied.Add((adapter.Id, configuration));
+        if (Result.Code == 0)
+        {
+            var current = network.Capture().FindAdapter(adapter.Id)!;
+            network.Put(configuration.Dhcp
+                ? current with
+                {
+                    DhcpEnabled = true,
+                    Addresses = [FakeNetwork.Dhcp("192.168.1.77/24")],
+                    Gateways = [Ipv4Address.Parse("192.168.1.1")],
+                    DnsServers = [Ipv4Address.Parse("192.168.1.1")],
+                }
+                : current with
+                {
+                    DhcpEnabled = false,
+                    Addresses = [FakeNetwork.Address($"{configuration.Address}/{configuration.PrefixLength}", AddressOrigin.Manual) with { State = NewAddressState }],
+                    Gateways = configuration.Gateway is { } gateway ? [gateway] : [],
+                    DnsServers = configuration.DnsServers,
+                });
+        }
+
+        return Task.FromResult(Result);
+    }
+}

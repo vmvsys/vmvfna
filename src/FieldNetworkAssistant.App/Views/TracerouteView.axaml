@@ -16,7 +16,8 @@
       <Setter Property="TextAlignment" Value="Right" />
     </Style>
     <!-- Column widths, shared by the header and the rows. -->
-    <Style Selector="StackPanel.hopcells > TextBlock.mark"><Setter Property="Width" Value="10" /></Style>
+    <!-- Wide enough for the mark in the fonts of Windows. -->
+    <Style Selector="StackPanel.hopcells > TextBlock.mark"><Setter Property="Width" Value="18" /></Style>
     <Style Selector="StackPanel.hopcells > TextBlock.hopnumber"><Setter Property="Width" Value="18" /></Style>
     <Style Selector="StackPanel.hopcells > TextBlock.ip"><Setter Property="Width" Value="102" /></Style>
     <Style Selector="StackPanel.hopcells > TextBlock.hostname"><Setter Property="Width" Value="132" /></Style>

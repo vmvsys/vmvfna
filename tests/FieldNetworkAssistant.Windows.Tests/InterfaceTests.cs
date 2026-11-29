@@ -10,7 +10,7 @@ namespace FieldNetworkAssistant.Windows.Tests;
 public class WirelessApiTests(ITestOutputHelper output)
 {
     [Fact]
-    public void Only_reading_functions_of_the_wireless_API_are_used()
+    public void No_function_that_changes_profiles_or_settings_of_Wi_Fi_is_used()
     {
         var imports = typeof(WindowsWirelessInfoProvider).Assembly.GetTypes()
             .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic))
@@ -20,10 +20,40 @@ public class WirelessApiTests(ITestOutputHelper output)
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        // No WlanConnect, WlanDisconnect, WlanScan, WlanSetProfile, WlanSetInterface or similar.
+        // Scanning, connecting through a saved profile and disconnecting act only on request. No WlanSetProfile,
+        // WlanDeleteProfile, WlanGetProfile, WlanSetInterface, WlanSetProfileList or similar.
         Assert.Equal(
-            ["WlanCloseHandle", "WlanEnumInterfaces", "WlanFreeMemory", "WlanGetNetworkBssList", "WlanOpenHandle", "WlanQueryInterface", "WlanRegisterNotification"],
-            imports);
+            ["WlanCloseHandle", "WlanConnect", "WlanDisconnect", "WlanEnumInterfaces", "WlanFreeMemory", "WlanGetAvailableNetworkList", "WlanGetNetworkBssList", "WlanOpenHandle", "WlanQueryInterface", "WlanReasonCodeToString", "WlanRegisterNotification", "WlanScan"],
+            imports.Distinct(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Connection_parameters_have_the_native_layout()
+    {
+        var parameters = typeof(WindowsWirelessScanner).Assembly.GetType("FieldNetworkAssistant.Windows.Wireless.WlanNative+ConnectionParameters", throwOnError: true)!;
+        var notification = typeof(WindowsWirelessScanner).Assembly.GetType("FieldNetworkAssistant.Windows.Wireless.WlanNative+Notification", throwOnError: true)!;
+
+        // Sizes of WLAN_CONNECTION_PARAMETERS and WLAN_NOTIFICATION_DATA in a 64-bit process.
+        Assert.Equal(40, Marshal.SizeOf(parameters));
+        Assert.Equal(40, Marshal.SizeOf(notification));
+    }
+
+    [Fact]
+    public async Task A_scan_of_an_adapter_without_Wi_Fi_explains_why_it_found_nothing()
+    {
+        Require.Windows();
+        using var environment = new WindowsNetworkEnvironment(new OutputLog(output));
+        var scanner = new WindowsWirelessScanner(new OutputLog(output));
+
+        foreach (var adapter in environment.Capture().Adapters.Where(a => a.Category != InterfaceCategory.WiFi))
+        {
+            var result = await scanner.ScanAsync(adapter.Id, TestContext.Current.CancellationToken);
+            output.WriteLine($"{adapter.Name}: {result.Problem} location={result.LocationDenied} found={result.AccessPoints.Count}");
+            Assert.Empty(result.AccessPoints);
+            Assert.False(result.Succeeded);
+        }
+
+        Assert.NotNull(await scanner.ConnectAsync("not an adapter", "profile", TestContext.Current.CancellationToken));
     }
 
     [Fact]

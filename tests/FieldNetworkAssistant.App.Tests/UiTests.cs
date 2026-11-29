@@ -128,13 +128,15 @@ internal sealed class Harness : IAsyncDisposable
         _ownsDirectory = directory is null;
         Directory = directory ?? new TempDirectory();
         Network = FakeNetwork.WithDhcpLan();
-        var broker = new AddressBroker(Network, Network, new MemoryOwnedStore(), options: new AddressBrokerOptions { PollInterval = TimeSpan.FromMilliseconds(5) });
+        Configurator = new FakeConfigurator(Network);
+        var broker = new AddressBroker(Network, Network, new MemoryOwnedStore(), options: new AddressBrokerOptions { PollInterval = TimeSpan.FromMilliseconds(5), Configurator = Configurator });
         var platform = new PlatformServices(Network, broker, Network, Ping, Tcp, new FakeNames(), Startup, Wireless, systemRussian)
         {
             DhcpInfo = Dhcp,
             Routes = Routes,
             TtlProbe = Path,
             Credentials = Credentials,
+            WifiScanner = WifiScanner,
             DiscoveryDestination = discovery,
             SsdpDestination = ssdp,
         };
@@ -174,9 +176,13 @@ internal sealed class Harness : IAsyncDisposable
 
     public FakeDhcpInfo Dhcp { get; } = new();
 
+    public FakeWifiScanner WifiScanner { get; } = new();
+
     public FakeRoutes Routes { get; } = new();
 
     public FakePath Path { get; } = new();
+
+    public FakeConfigurator Configurator { get; private set; } = null!;
 
     public MemoryCredentials Credentials { get; } = new();
 

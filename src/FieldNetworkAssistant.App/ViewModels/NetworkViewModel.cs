@@ -78,6 +78,7 @@ public sealed partial class ProfileRow : ObservableObject
 public sealed partial class NetworkViewModel : PageViewModel
 {
     private readonly AppServices _services;
+    private readonly IUserInterface _ui;
     private readonly MainViewModel _main;
     private bool _refreshingWireless;
     private readonly DispatcherTimer _refreshTimer;
@@ -156,6 +157,7 @@ public sealed partial class NetworkViewModel : PageViewModel
     public NetworkViewModel(AppServices services, IUserInterface ui, MainViewModel main)
     {
         _services = services;
+        _ui = ui;
         _main = main;
         Wireless = new WirelessViewModel(services, ui, RefreshAsync);
         services.Platform.Wireless.Changed += (_, _) => Dispatcher.UIThread.Post(async () => await RefreshAsync());
@@ -533,6 +535,7 @@ public sealed partial class NetworkViewModel : PageViewModel
             ? L.F("{0} address(es) added by this application are still active.", liveOwned)
             : null;
 
+        ShowIpSwitch(adapter);
         if (adapter is null)
         {
             IsConnected = false;
