@@ -287,6 +287,16 @@ public class LayoutTests
             }
 
             await ScrollThroughAsync(page.GetType().Name.Replace("ViewModel", string.Empty));
+            if (page == h.Vm.Scanner)
+            {
+                // The change log that the device details cover.
+                h.Vm.Scanner.CloseDetailsCommand.Execute(null);
+                await Harness.SettleAsync(250);
+                Assert.False(h.Vm.Scanner.IsLogEmpty);
+                await ExamineAsync("ScannerLog");
+                await ScrollThroughAsync("ScannerLog");
+            }
+
             if (page == h.Vm.Snmp)
             {
                 h.Vm.Snmp.Input.Version = h.Vm.Snmp.Input.Versions[1];

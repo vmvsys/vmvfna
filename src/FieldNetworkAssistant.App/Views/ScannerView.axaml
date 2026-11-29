@@ -8,7 +8,7 @@
              x:DataType="vm:ScannerViewModel"
              x:Name="Root">
   <ScrollViewer x:Name="PageScroll">
-    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=640}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*" ColumnDefinitions="*,12,340">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=700}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*" ColumnDefinitions="*,12,340">
       <TextBlock Classes="title" Text="{l:T 'Network scanner'}" Margin="0,0,0,10" />
 
       <WrapPanel Grid.Row="1" Grid.ColumnSpan="3">
@@ -21,17 +21,15 @@
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text="{l:T 'Subnet'}" />
-          <StackPanel Orientation="Horizontal" Spacing="4">
-            <TextBox Width="170" Text="{Binding SubnetText}" PlaceholderText="192.168.1.0/24" />
-            <ComboBox Width="44" ItemsSource="{Binding Suggestions}" SelectedItem="{Binding PickedSuggestion}" ToolTip.Tip="{l:T 'Pick a subnet'}" />
-          </StackPanel>
+          <ComboBox Width="220" IsEditable="True" ItemsSource="{Binding Suggestions}" Text="{Binding SubnetText, Mode=TwoWay}"
+                    PlaceholderText="192.168.1.0/24" VerticalContentAlignment="Center" ToolTip.Tip="{l:T 'Pick a subnet'}" />
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text="{l:T 'Scan mode'}" />
           <ComboBox Width="270" ItemsSource="{Binding Modes}" SelectedItem="{Binding SelectedMode}" />
         </StackPanel>
         <StackPanel>
-          <TextBlock Classes="label" Text="{l:T 'Port profile'}" />
+          <TextBlock Classes="label" Text="{l:T 'Ports to check (profile)'}" />
           <ComboBox Width="290" ItemsSource="{Binding PortProfiles}" SelectedItem="{Binding SelectedPortProfile}">
             <ComboBox.ItemTemplate>
               <DataTemplate x:DataType="scan:PortProfile">
@@ -47,8 +45,10 @@
         <StackPanel>
           <TextBlock Classes="label" Text=" " />
           <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="{l:T 'Loop scan'}" Command="{Binding LoopCommand}"
+                    ToolTip.Tip="{l:T 'Scans again and again and lists devices that appear or disappear.'}" />
             <Button Classes="accent" Content="{l:T 'Scan / rescan'}" Command="{Binding StartCommand}" />
-            <Button Content="{l:T 'Cancel'}" Command="{Binding CancelCommand}" />
+            <Button Content="{l:T 'Stop'}" Command="{Binding CancelCommand}" />
           </StackPanel>
         </StackPanel>
       </WrapPanel>
@@ -62,6 +62,7 @@
             <TextBlock Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" />
           </DockPanel>
         </Border>
+        <TextBlock Classes="label" Text="{Binding ProfileNote}" TextWrapping="Wrap" />
         <ProgressBar Value="{Binding Progress}" Maximum="100" />
         <TextBlock Text="{Binding ProgressText}" TextWrapping="Wrap" />
       </StackPanel>
@@ -96,7 +97,7 @@
 
       <Border Grid.Row="4" Classes="card" Padding="8">
         <ScrollViewer x:Name="TileScroll">
-          <ItemsControl ItemsSource="{Binding Tiles}">
+          <ItemsControl x:Name="TileList" ItemsSource="{Binding Tiles}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
                 <WrapPanel />
@@ -113,13 +114,19 @@
                           Classes.local="{Binding IsLocal}"
                           Classes.ports="{Binding HasOpenPorts}"
                           Classes.selected="{Binding IsSelected}"
+                          Classes.changed="{Binding IsChanged}"
+                          Classes.blink="{Binding IsBlinkOn}"
                           ToolTip.Tip="{Binding Tooltip}"
                           Command="{Binding #Root.((vm:ScannerViewModel)DataContext).SelectCommand}"
                           CommandParameter="{Binding}">
-                    <StackPanel>
-                      <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontWeight="SemiBold" />
-                      <TextBlock Text="{Binding Marker}" HorizontalAlignment="Center" FontSize="9" Height="12" />
-                    </StackPanel>
+                    <Panel Width="44">
+                      <Ellipse Classes="match" Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,1,0,0"
+                               IsVisible="{Binding IsMatch}" />
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Marker}" HorizontalAlignment="Center" FontSize="10" Height="14" />
+                      </StackPanel>
+                    </Panel>
                   </Button>
                 </Panel>
               </DataTemplate>
@@ -130,9 +137,39 @@
 
       <Border Grid.Row="4" Grid.Column="2" Classes="card" Padding="0">
         <Panel>
-          <TextBlock Classes="label" Text="{l:T 'Click an address to see device details.'}" TextWrapping="Wrap" Margin="16"
-                     IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNull}}" />
-          <ContentControl Content="{Binding Details}" />
+          <DockPanel IsVisible="{Binding ShowLog}" Margin="12,10">
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+              <Button DockPanel.Dock="Right" Content="{l:T 'Clear'}" Command="{Binding ClearLogCommand}" />
+              <TextBlock Classes="heading" Text="{l:T 'Changes'}" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock DockPanel.Dock="Bottom" Classes="label" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Text="{l:T 'Click an address to see device details.'}" />
+            <Panel>
+              <TextBlock Classes="label" TextWrapping="Wrap" VerticalAlignment="Top" IsVisible="{Binding IsLogEmpty}"
+                         Text="{l:T 'Press Loop scan: devices that appear or disappear are listed here.'}" />
+              <ScrollViewer x:Name="LogScroll">
+                <ItemsControl ItemsSource="{Binding Log}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ScanLogRow">
+                      <Button Classes="logline"
+                              Command="{Binding #Root.((vm:ScannerViewModel)DataContext).ShowChangeCommand}" CommandParameter="{Binding}">
+                        <Grid ColumnDefinitions="Auto,6,*">
+                          <TextBlock Text="{Binding Time}" Classes="label" VerticalAlignment="Top" />
+                          <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap"
+                                     Classes.appeared="{Binding IsAppeared}" Classes.vanished="{Binding IsVanished}" Classes.replaced="{Binding IsReplaced}" />
+                        </Grid>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
+            </Panel>
+          </DockPanel>
+          <DockPanel IsVisible="{Binding !ShowLog}">
+            <Button DockPanel.Dock="Top" Classes="close" HorizontalAlignment="Right" Margin="0,6,6,0" Content="✕"
+                    Command="{Binding CloseDetailsCommand}" ToolTip.Tip="{l:T 'Close and show the changes'}" />
+            <ContentControl Content="{Binding Details}" />
+          </DockPanel>
         </Panel>
       </Border>
     </Grid>

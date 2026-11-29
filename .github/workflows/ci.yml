@@ -146,6 +146,16 @@ jobs:
           $code = $LASTEXITCODE
           Get-Content reports/ui/ui-check.txt
           exit $code
+      # The first check leaves its window maximized; a second start must open it that way and keep its restored size.
+      - name: UI check, second start (the window opens as it was closed)
+        if: ${{ !cancelled() }}
+        run: |
+          Copy-Item reports/ui/ui-check.txt reports/ui/ui-check-first.txt
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--ui-check", "$pwd\reports\ui"
+          $code = $LASTEXITCODE
+          Get-Content reports/ui/ui-check.txt
+          if (-not (Select-String -Path reports/ui/ui-check.txt -Pattern "PASS  The window opens as it was closed" -Quiet)) { throw "the window placement was not checked" }
+          exit $code
       - name: UI check without administrator rights
         if: ${{ !cancelled() }}
         run: ./scripts/ui-check-unelevated.ps1 -Exe "$pwd\out\VMVFNA.exe" -Folder "$pwd\reports\ui-user"
@@ -243,6 +253,16 @@ jobs:
           ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--ui-check", "$pwd\reports\ui"
           $code = $LASTEXITCODE
           Get-Content reports/ui/ui-check.txt
+          exit $code
+      # As in the x64 job, here on Windows 11.
+      - name: UI check, second start (the window opens as it was closed)
+        if: ${{ !cancelled() }}
+        run: |
+          Copy-Item reports/ui/ui-check.txt reports/ui/ui-check-first.txt
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--ui-check", "$pwd\reports\ui"
+          $code = $LASTEXITCODE
+          Get-Content reports/ui/ui-check.txt
+          if (-not (Select-String -Path reports/ui/ui-check.txt -Pattern "PASS  The window opens as it was closed" -Quiet)) { throw "the window placement was not checked" }
           exit $code
       - name: UI check without administrator rights
         if: ${{ !cancelled() }}

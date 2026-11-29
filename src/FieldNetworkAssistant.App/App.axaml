@@ -199,6 +199,43 @@
     <Style Selector="Button.tile.selected /template/ ContentPresenter#PART_ContentPresenter">
       <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseHighBrush}" />
     </Style>
+    <!-- A device that has just appeared or disappeared: a blue frame that blinks. -->
+    <Style Selector="Button.tile.changed /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderThickness" Value="3" />
+      <Setter Property="BorderBrush" Value="#400078D7" />
+    </Style>
+    <Style Selector="Button.tile.changed.blink /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="BorderBrush" Value="#0078D7" />
+    </Style>
+    <Style Selector="Ellipse.match">
+      <Setter Property="Fill" Value="#8E24AA" />
+      <Setter Property="Stroke" Value="White" />
+      <Setter Property="StrokeThickness" Value="1" />
+    </Style>
+    <Style Selector="Button.logline">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0,3" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="TextBlock.appeared">
+      <Setter Property="Foreground" Value="#107C10" />
+    </Style>
+    <Style Selector="TextBlock.vanished">
+      <Setter Property="Foreground" Value="#C42B1C" />
+    </Style>
+    <Style Selector="TextBlock.replaced">
+      <Setter Property="Foreground" Value="#9D5D00" />
+    </Style>
+    <Style Selector="Button.close">
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
     <Style Selector="Button.tile:pointerover">
       <Setter Property="Opacity" Value="0.85" />
     </Style>

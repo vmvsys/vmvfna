@@ -106,6 +106,7 @@ public sealed class AppServices : IAsyncDisposable
         Inventory.Classify = record => Fingerprint.Evaluate(record, Gateways());
         Identifier = new DeviceIdentifier(platform.Tcp, log);
         Traceroute = new TracerouteRunner(platform.TtlProbe, platform.Names);
+        PathMonitor = new PathMonitor(platform.TtlProbe, platform.Names);
         Discovery = new OnvifDiscovery(log);
         Onvif = new OnvifClient(log);
         Rtsp = new RtspTester(log);
@@ -195,6 +196,8 @@ public sealed class AppServices : IAsyncDisposable
     public DeviceIdentifier Identifier { get; }
 
     public TracerouteRunner Traceroute { get; }
+
+    public PathMonitor PathMonitor { get; }
 
     public OnvifDiscovery Discovery { get; }
 

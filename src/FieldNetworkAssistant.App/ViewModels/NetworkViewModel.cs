@@ -182,6 +182,9 @@ public sealed partial class NetworkViewModel : PageViewModel
 
     public NetworkSnapshot Snapshot { get; private set; } = NetworkSnapshot.Empty;
 
+    /// <summary>The network was read again; interfaces and addresses may have changed.</summary>
+    public event EventHandler? SnapshotChanged;
+
     private bool CanStart => !IsRunning && SelectedAdapter is { Eligible: true };
 
     /// <summary>Start on launch applies only to an adapter the user chose, never to one picked automatically.</summary>
@@ -240,6 +243,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         Snapshot = snapshot;
         UpdateAdapterList(snapshot);
         ShowAdapter(snapshot, owned);
+        SnapshotChanged?.Invoke(this, EventArgs.Empty);
         await ShowWirelessAsync(snapshot);
     }
 

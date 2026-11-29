@@ -148,6 +148,7 @@ public sealed partial class MainViewModel : ObservableObject
         Devices.SiteChanged();
         Scanner.SiteChanged();
         Monitor.Load(_services.Sites.Active.Settings.Monitors);
+        Traceroute.Clear();
         Onvif.Clear();
         Rtsp.Clear();
         Upnp.Clear();

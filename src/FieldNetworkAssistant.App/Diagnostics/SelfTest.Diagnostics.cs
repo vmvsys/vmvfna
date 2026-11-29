@@ -68,6 +68,27 @@ public sealed partial class SelfTest
 
         _report.Check("Traceroute to the internet sends probes with a hop limit (routers may stay silent)", outside.Outcome != TraceOutcome.Failed && outside.Hops.Count > 0, outside.Outcome.ToString());
 
+        // Traceroute and ping together: rounds of simultaneous probes.
+        var near = new PathSession(new TraceRequest { Target = added[0].Address, Source = added[0].Address, MaxHops = 5, ResolveNames = false });
+        var far = new PathSession(new TraceRequest { Target = Ipv4Address.Parse("1.1.1.1"), Source = primary.Address, MaxHops = 8, TimeoutMs = 700, ResolveNames = false });
+        for (var round = 0; round < 3; round++)
+        {
+            near.Apply(await services.PathMonitor.ProbeRoundAsync(near), DateTimeOffset.Now);
+            far.Apply(await services.PathMonitor.ProbeRoundAsync(far), DateTimeOffset.Now);
+        }
+
+        var measured = near.Hops.Count == 1 ? near.Hops[0].Statistics() : PathStatistics.Empty;
+        _report.Check("The path monitor measures an own address over several rounds", near.Outcome == TraceOutcome.Reached && measured is { Sent: 3, Lost: 0 }, $"{near.Outcome}, {measured}");
+        foreach (var hop in far.Hops)
+        {
+            _report.Line($"  path hop {hop.Ttl}: {hop.Address} {hop.Statistics()}");
+        }
+
+        _report.Check(
+            "The path monitor probes all hops at once on this Windows",
+            far.Rounds == 3 && far.Hops.Count > 0 && far.Hops.All(h => h.Status != HopStatus.Error && h.Statistics().Sent > 0),
+            $"{far.Outcome}, {far.Hops.Count} hop(s)");
+
         // ONVIF discovery: there is normally no camera here, so only the exchange itself is checked.
         var discovery = await services.Discovery.DiscoverAsync(new DiscoveryOptions { Source = primary.Address, Duration = TimeSpan.FromSeconds(3) });
         _report.Check("ONVIF discovery sends its probes and finishes", !discovery.Cancelled, $"{discovery.Devices.Count} device(s), {discovery.Datagrams} datagram(s) in {discovery.Elapsed.TotalSeconds:0.0} s");

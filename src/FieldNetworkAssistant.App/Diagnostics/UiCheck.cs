@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.App.ViewModels;
 using FieldNetworkAssistant.App.Views;
 using FieldNetworkAssistant.Core.Localization;
@@ -12,7 +14,8 @@ namespace FieldNetworkAssistant.App.Diagnostics;
 /// <summary>
 /// <c>--ui-check &lt;folder&gt;</c>: starts the real window, walks through every page, scans the local subnet while
 /// measuring how long the interface thread is ever blocked, saves screenshots and closes the application.
-/// It changes no network settings.
+/// It changes no network settings. It leaves its window maximized, so that a second run into the same folder can
+/// check that the window opens as it was closed.
 /// </summary>
 public sealed partial class UiCheck(string directory)
 {
@@ -33,11 +36,13 @@ public sealed partial class UiCheck(string directory)
             _report.Line($"UI check of {window.Title}, {DateTimeOffset.Now:O}, {Environment.OSVersion}");
             _report.Check("The main window opens", window.IsVisible, $"{window.Bounds.Width:0}x{window.Bounds.Height:0}, scaling {window.RenderScaling}");
             await Task.Delay(1500);
+            await CheckRestoredWindowAsync(window);
             _report.Check("The adapter list is populated", vm.Network.Adapters.Count > 0, string.Join(" | ", vm.Network.Adapters.Select(a => a.Display)));
             _report.Line($"Status: {vm.Network.ConnectionStatus}; DHCP {vm.Network.DhcpStatus}; gateway {vm.Network.Gateway}");
             Capture(window, "1-network");
 
             await ScanAsync(window, vm);
+            await LoopScanAsync(window, vm);
 
             vm.CurrentPage = vm.Devices;
             await Task.Delay(700);
@@ -75,6 +80,7 @@ public sealed partial class UiCheck(string directory)
             _report.Check("Vendor database is available", vm.Settings.VendorInfo.Contains("assignments"), vm.Settings.VendorInfo);
 
             await CheckLanguagesAsync(window, vm);
+            await LeaveWindowAsync(window);
 
             // Closing with monitoring active verifies that background work is stopped.
             var closed = new TaskCompletionSource();
@@ -85,6 +91,11 @@ public sealed partial class UiCheck(string directory)
                 _report.Check("The window closes and monitoring stops", !window.Services!.Monitor.IsRunning, $"{timer.ElapsedMilliseconds} ms {window.ShutdownProblems}");
                 var saved = Path.Combine(window.Services.DataDirectory, "devices.json");
                 _report.Check("Devices and favorites are saved", File.Exists(saved) && File.ReadAllText(saved).Contains("\"IsFavorite\": true"), saved);
+                var placement = Placement(window);
+                _report.Check(
+                    "The window position is saved, with the size from before it was maximized",
+                    placement is { Maximized: true, X: LeftPixels, Y: TopPixels } && Math.Abs(placement.Width - LeftWidth) <= 2 && Math.Abs(placement.Height - LeftHeight) <= 2,
+                    $"{placement}");
                 ExitCode = _report.Finish();
             };
             window.Close();
@@ -96,6 +107,82 @@ public sealed partial class UiCheck(string directory)
             ExitCode = _report.Finish();
             window.Close();
         }
+    }
+
+    private const int LeftPixels = 40;
+    private const int TopPixels = 30;
+    private const double LeftWidth = 940;
+    private const double LeftHeight = 640;
+
+    private WindowPlacement? Placement(MainWindow window) =>
+        new WindowPlacementStore(window.Services!.DataDirectory, window.Services.Log).Load();
+
+    /// <summary>On a second run into the same folder, the window must be as the first run left it.</summary>
+    private async Task CheckRestoredWindowAsync(MainWindow window)
+    {
+        if (Placement(window) is not { Maximized: true } saved)
+        {
+            return;
+        }
+
+        var maximized = window.WindowState == WindowState.Maximized;
+        var large = $"{window.Bounds.Width:0}x{window.Bounds.Height:0}";
+        window.WindowState = WindowState.Normal;
+        await Task.Delay(1500);
+        _report.Check(
+            "The window opens as it was closed",
+            maximized && Math.Abs(window.Bounds.Width - saved.Width) <= 2 && Math.Abs(window.Bounds.Height - saved.Height) <= 2
+            && Math.Abs(window.Position.X - saved.X!.Value) <= 2 && Math.Abs(window.Position.Y - saved.Y!.Value) <= 2,
+            $"maximized {maximized} ({large}), restored {window.Bounds.Width:0}x{window.Bounds.Height:0} at {window.Position}; saved {saved}");
+    }
+
+    /// <summary>Gives the window a size and place of its own and maximizes it before closing.</summary>
+    private static async Task LeaveWindowAsync(MainWindow window)
+    {
+        window.WindowState = WindowState.Normal;
+        await Task.Delay(500);
+        (window.Width, window.Height) = (LeftWidth, LeftHeight);
+        window.Position = new PixelPoint(LeftPixels, TopPixels);
+        await Task.Delay(1000);
+        window.WindowState = WindowState.Maximized;
+        await Task.Delay(1500);
+    }
+
+    /// <summary>The subnet list and the repeated scan on the real network.</summary>
+    private async Task LoopScanAsync(MainWindow window, MainViewModel vm)
+    {
+        var adapter = vm.Network.Snapshot.FindAdapter(vm.Network.SelectedAdapter?.Id);
+        var dhcp = adapter?.Addresses.FirstOrDefault(a => a.Origin == AddressOrigin.Dhcp);
+        if (dhcp is null)
+        {
+            return;
+        }
+
+        var offered = (dhcp.PrefixLength < Core.Scanning.SubnetScanner.MinPrefixLength ? new Ipv4Subnet(dhcp.Address, 24) : dhcp.Subnet).ToString();
+        _report.Check(
+            "The scanner offers the DHCP network first",
+            vm.Scanner.Suggestions.Count > 0 && vm.Scanner.Suggestions[0] == offered,
+            string.Join(", ", vm.Scanner.Suggestions));
+
+        vm.OpenScanner(new Ipv4Subnet(dhcp.Address, 28));
+        vm.Scanner.SelectCommand.Execute(null);
+        vm.Scanner.LoopPause = TimeSpan.FromMilliseconds(300);
+        var loop = vm.Scanner.LoopCommand.ExecuteAsync(null);
+        for (var i = 0; i < 600 && vm.Scanner.Passes < 3 && vm.Scanner.IsScanning; i++)
+        {
+            await Task.Delay(100);
+        }
+
+        await Task.Delay(300);
+        Capture(window, "2b-scanner-loop");
+        var passes = vm.Scanner.Passes;
+        var answered = vm.Scanner.Tiles.Where(t => t.IsResponded && !t.IsLocal).Select(t => t.Marker).ToList();
+        vm.Scanner.CancelCommand.Execute(null);
+        await loop.WaitAsync(TimeSpan.FromSeconds(20));
+        _report.Check(
+            "A loop scan repeats until stopped and keeps a change log",
+            passes >= 3 && vm.Scanner.Log.Any(r => r.IsNote) && !vm.Scanner.IsScanning && answered.All(m => m.EndsWith("ms", StringComparison.Ordinal)),
+            $"{passes} passes; {vm.Scanner.Log.Count} log line(s); ping tiles: {string.Join(", ", answered)}; {vm.Scanner.ProgressText} {vm.Scanner.Message}");
     }
 
     /// <summary>Switches the language while running and checks that no text is cut off, at two window sizes.</summary>

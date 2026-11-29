@@ -31,8 +31,12 @@ public sealed partial class UiCheck
 
         vm.CurrentPage = vm.Traceroute;
         vm.Traceroute.Target = own.ToString();
+        vm.Traceroute.Rounds = 3;
         await vm.Traceroute.StartCommand.ExecuteAsync(null);
-        _report.Check("Traceroute to an own address reaches it", vm.Traceroute.Hops.Count == 1, $"{vm.Traceroute.Summary} {vm.Traceroute.Message}");
+        _report.Check(
+            "Traceroute to an own address reaches it and measures it",
+            vm.Traceroute.Hops is [{ Statistics: { Sent: 3, Lost: 0 } }] && vm.Traceroute.Timelines.Count == 1,
+            $"{vm.Traceroute.Summary} {vm.Traceroute.RoundTrip} {vm.Traceroute.Message}");
         await Task.Delay(300);
         Capture(window, "8-traceroute");
 

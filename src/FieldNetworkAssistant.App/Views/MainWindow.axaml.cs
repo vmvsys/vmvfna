@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Layout;
@@ -21,6 +22,12 @@ public sealed partial class MainWindow : Window, IUserInterface
     private readonly AppServices? _services;
     private bool _shuttingDown;
     private bool _shutdownComplete;
+    private readonly WindowPlacementStore? _placements;
+
+    // Size and position while the window is neither maximized nor minimized.
+    private PixelPoint? _normalPosition;
+    private Size _normalSize;
+    private bool _wasMaximized;
 
     /// <summary>For the XAML previewer only.</summary>
     public MainWindow() => AvaloniaXamlLoader.Load(this);
@@ -30,8 +37,13 @@ public sealed partial class MainWindow : Window, IUserInterface
         : this()
     {
         _services = services;
+        _placements = new WindowPlacementStore(services.DataDirectory, services.Log);
         ViewModel = new MainViewModel(services, ui ?? this);
         DataContext = ViewModel;
+        RestorePlacement();
+        PositionChanged += (_, _) => RememberNormalPlacement();
+        SizeChanged += (_, _) => RememberNormalPlacement();
+        Opened += (_, _) => RememberNormalPlacement();
         L.Changed += OnLanguageChanged;
         Closed += (_, _) => L.Changed -= OnLanguageChanged;
     }
@@ -114,9 +126,108 @@ public sealed partial class MainWindow : Window, IUserInterface
         }
     }
 
+    /// <summary>
+    /// Puts the window where it was: the same size and position, and maximized if it was. A position that is no
+    /// longer on any screen is ignored, so the window cannot open out of sight.
+    /// </summary>
+    private void RestorePlacement()
+    {
+        if (_placements?.Load() is not { } saved)
+        {
+            return;
+        }
+
+        Width = Math.Max(saved.Width, MinWidth);
+        Height = Math.Max(saved.Height, MinHeight);
+        _normalSize = new Size(Width, Height);
+        if (saved is { X: { } x, Y: { } y } && IsOnScreen(new PixelPoint(x, y), Width))
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = new PixelPoint(x, y);
+            _normalPosition = Position;
+        }
+
+        if (saved.Maximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    /// <summary>True when enough of the title bar is on a screen to take hold of the window.</summary>
+    private bool IsOnScreen(PixelPoint position, double width)
+    {
+        var screens = Screens.All;
+        if (screens.Count == 0)
+        {
+            return true;
+        }
+
+        return screens.Any(screen =>
+        {
+            var title = new PixelRect(position, new PixelSize((int)(width * screen.Scaling), (int)(32 * screen.Scaling)));
+            var visible = screen.WorkingArea.Intersect(title);
+            return visible.Width >= 100 * screen.Scaling && visible.Height >= 16 * screen.Scaling;
+        });
+    }
+
+    // Posted: while a window is being maximized, position and size change before the state says so.
+    private void RememberNormalPlacement() => Dispatcher.UIThread.Post(
+        () =>
+        {
+            if (WindowState != WindowState.Normal || !IsVisible || Bounds.Width <= 0)
+            {
+                return;
+            }
+
+            _normalSize = Bounds.Size;
+            _normalPosition = Position;
+        },
+        DispatcherPriority.Background);
+
+    /// <summary>Saves the placement for the next start.</summary>
+    private void SavePlacement()
+    {
+        if (_placements is null)
+        {
+            return;
+        }
+
+        var normal = WindowState == WindowState.Normal && Bounds.Width > 0;
+        var size = normal ? Bounds.Size : _normalSize;
+        var position = normal ? Position : _normalPosition;
+        if (size.Width <= 0 || size.Height <= 0)
+        {
+            return;
+        }
+
+        _placements.Save(new WindowPlacement
+        {
+            X = position?.X,
+            Y = position?.Y,
+            Width = size.Width,
+            Height = size.Height,
+
+            // Closed while minimized, it opens as it was before that.
+            Maximized = WindowState == WindowState.Maximized || (WindowState == WindowState.Minimized && _wasMaximized),
+        });
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty && WindowState != WindowState.Minimized)
+        {
+            _wasMaximized = WindowState == WindowState.Maximized;
+        }
+    }
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
+        if (!_shuttingDown)
+        {
+            SavePlacement();
+        }
 
         // Windows shutting down must not be blocked; the helper still cleans up when this process ends.
         if (_shutdownComplete || _services is null || e.CloseReason == WindowCloseReason.OSShutdown)

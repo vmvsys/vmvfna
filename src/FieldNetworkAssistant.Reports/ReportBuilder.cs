@@ -107,6 +107,32 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
             (L.T("Source address"), trace.Request.Source?.ToString() ?? string.Empty),
             (L.T("Started"), Time(trace.Started)),
             (L.T("Result"), Describe(trace.Outcome))));
+        if (trace.Hops.Any(h => h.Statistics is not null))
+        {
+            static string Ms(double? value) => value is { } ms ? Math.Round(ms).ToString(CultureInfo.InvariantCulture) : "*";
+            yield return new ReportTable(
+                [L.T("Hop"), L.T("Address"), L.T("Host name"), L.T("Probes"), L.T("Loss, %"), L.T("Min, ms"), L.T("Average, ms"), L.T("Max, ms"), L.T("Result")],
+                [1, 3, 4, 1.4, 1.4, 1.4, 1.6, 1.4, 3],
+                trace.Hops.Select(h =>
+                {
+                    var s = h.Statistics ?? PathStatistics.Empty;
+                    return (IReadOnlyList<string>)
+                    [
+                        h.Ttl.ToString(CultureInfo.InvariantCulture),
+                        string.Join(", ", h.Addresses),
+                        h.HostName ?? string.Empty,
+                        s.Sent.ToString(CultureInfo.InvariantCulture),
+                        s.LossPercent.ToString("0.#", CultureInfo.InvariantCulture),
+                        Ms(s.Minimum),
+                        Ms(s.Average),
+                        Ms(s.Maximum),
+                        Describe(h.Status),
+                    ];
+                }).ToList(),
+                L.T("Delays and losses over all samples of the trace. Routers answer probes with low priority, so loss at one hop alone does not mean traffic is lost there."));
+            yield break;
+        }
+
         yield return new ReportTable(
             [L.T("Hop"), L.T("Address"), L.T("Host name"), L.T("Response times, ms"), L.T("Result")],
             [1, 3.2, 5, 3, 3.5],

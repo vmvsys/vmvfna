@@ -69,6 +69,9 @@ public sealed record TraceHop
 
     public string? Error { get; init; }
 
+    /// <summary>Figures over all samples when the hop was measured repeatedly; null for a plain trace.</summary>
+    public PathStatistics? Statistics { get; init; }
+
     public int Lost => Times.Count(t => t is null);
 }
 

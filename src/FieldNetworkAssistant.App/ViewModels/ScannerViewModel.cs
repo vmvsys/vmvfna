@@ -21,6 +21,18 @@ public sealed partial class TileViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSelected;
 
+    /// <summary>The device appeared, vanished or was replaced a moment ago.</summary>
+    [ObservableProperty]
+    private bool _isChanged;
+
+    /// <summary>Phase of the blinking frame of a changed tile.</summary>
+    [ObservableProperty]
+    private bool _isBlinkOn;
+
+    /// <summary>An open port of the device is typical for the chosen port profile.</summary>
+    [ObservableProperty]
+    private bool _isMatch;
+
     public TileViewModel(Ipv4Address address) => Address = address;
 
     public Ipv4Address Address { get; }
@@ -34,11 +46,13 @@ public sealed partial class TileViewModel : ObservableObject
     /// <summary>Text under the number, so the state does not depend on colour alone.</summary>
     public string Marker => State switch
     {
-        HostState.Responded => Result!.IsLocal ? L.T("self") : "ping",
+        HostState.Responded => Result!.IsLocal ? L.T("self") : PingText(Result.PingMs),
         HostState.ArpOnly => Result!.Arp == ArpEvidence.Fresh ? "arp" : L.T("cache"),
         HostState.Scanning => "...",
         _ => string.Empty,
     };
+
+    private static string PingText(long? ms) => ms is { } value && value > 0 ? L.F("{0} ms", value) : L.T("<1 ms");
 
     public bool IsPending => State == HostState.Pending;
 
@@ -107,6 +121,29 @@ public enum TileFilter
     Responded,
     ArpOnly,
     NoResponse,
+
+    /// <summary>Devices with an open port typical for the chosen port profile.</summary>
+    ProfileMatch,
+}
+
+/// <summary>One line of the change log. The text is a recipe, so that it can be written again in another language.</summary>
+public sealed class ScanLogRow(DateTimeOffset time, Func<string> text, ScanChange? change = null) : ObservableObject
+{
+    public ScanChange? Change => change;
+
+    public string Time => time.LocalDateTime.ToString("HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+
+    public string Text => text();
+
+    public bool IsAppeared => change?.Kind == ScanChangeKind.Appeared;
+
+    public bool IsVanished => change?.Kind == ScanChangeKind.Vanished;
+
+    public bool IsReplaced => change?.Kind == ScanChangeKind.MacChanged;
+
+    public bool IsNote => change is null;
+
+    public void Relocalize() => OnPropertyChanged(nameof(Text));
 }
 
 public sealed partial class ScannerViewModel : PageViewModel
@@ -128,14 +165,34 @@ public sealed partial class ScannerViewModel : PageViewModel
     private Guid _scanId;
     private bool _loadingProfiles;
 
+    private const int MaxLogRows = 500;
+
+    private readonly ScanWatch _watch = new();
+    private readonly Dictionary<Ipv4Address, DateTimeOffset> _changed = [];
+    private readonly HashSet<Ipv4Address> _observed = [];
+    private readonly DispatcherTimer _blinkTimer;
+    private (Ipv4Subnet Subnet, string AdapterId)? _watched;
+    private IReadOnlyList<int> _matchPorts = [];
+    private IReadOnlyList<int> _checkedPorts = [];
+    private string? _scannedPortKey;
+    private bool _followSuggestions = true;
+    private bool _settingSubnet;
+    private int _pass;
+
+    /// <summary>The subnet to scan: picked from the list or typed.</summary>
     [ObservableProperty]
     private string _subnetText = string.Empty;
 
+    /// <summary>The subnets the selected interface can reach, the one from DHCP first.</summary>
     [ObservableProperty]
     private IReadOnlyList<string> _suggestions = [];
 
+    /// <summary>A loop scan is running: the subnet is scanned again and again.</summary>
     [ObservableProperty]
-    private string? _pickedSuggestion;
+    private bool _isLooping;
+
+    [ObservableProperty]
+    private string _profileNote = string.Empty;
 
     [ObservableProperty]
     private Choice<ScanMode> _selectedMode = null!;
@@ -152,6 +209,7 @@ public sealed partial class ScannerViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyCanExecuteChangedFor(nameof(LoopCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
     private bool _isScanning;
 
@@ -186,6 +244,7 @@ public sealed partial class ScannerViewModel : PageViewModel
     private bool _hasBlocks;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLog))]
     private DeviceDetailsViewModel? _details;
 
     [ObservableProperty]
@@ -200,8 +259,11 @@ public sealed partial class ScannerViewModel : PageViewModel
         SetProgress(() => L.T("Choose a subnet and press Scan."));
         _flushTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _flushTimer.Tick += (_, _) => Flush();
+        _blinkTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _blinkTimer.Tick += (_, _) => Blink();
         services.Settings.Changed += (_, _) => OnUi(LoadProfiles);
         services.Platform.Environment.Changed += OnNetworkChanged;
+        network.SnapshotChanged += (_, _) => RefreshSuggestions();
         network.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(NetworkViewModel.SelectedAdapter))
@@ -215,6 +277,25 @@ public sealed partial class ScannerViewModel : PageViewModel
     public override string Title => L.T("Network scanner");
 
     public override string Icon => "M3,3H9V9H3Z M11,3H17V9H11Z M3,11H9V17H3Z M14,11A4,4 0 1 0 14.01,11Z M16.5,17.5L21,22L22,21L17.5,16.5Z";
+
+    /// <summary>A tile chosen away from the grid should be scrolled into view.</summary>
+    public event Action<TileViewModel>? TileRequested;
+
+    /// <summary>How long a changed tile blinks.</summary>
+    public TimeSpan HighlightDuration { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Rest between two passes of a loop scan.</summary>
+    public TimeSpan LoopPause { get; set; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>What appeared and vanished, the newest first.</summary>
+    public ObservableCollection<ScanLogRow> Log { get; } = [];
+
+    public bool ShowLog => Details is null;
+
+    public bool IsLogEmpty => Log.Count == 0;
+
+    /// <summary>Completed passes of the current or last scan.</summary>
+    public int Passes => _pass;
 
     /// <summary>The interface selection is shared by all pages.</summary>
     public NetworkViewModel Network => _network;
@@ -252,6 +333,12 @@ public sealed partial class ScannerViewModel : PageViewModel
         OnPropertyChanged(nameof(ArpOnlyText));
         OnPropertyChanged(nameof(NoResponseText));
         Details?.Relocalize();
+        foreach (var row in Log)
+        {
+            row.Relocalize();
+        }
+
+        ShowProfileNote();
     }
 
     private void BuildChoices(ScanMode mode, TileFilter filter)
@@ -264,6 +351,7 @@ public sealed partial class ScannerViewModel : PageViewModel
             new(TileFilter.Responded, L.T("Ping reply (green)")),
             new(TileFilter.ArpOnly, L.T("ARP only (yellow)")),
             new(TileFilter.NoResponse, L.T("Nothing detected (gray)")),
+            new(TileFilter.ProfileMatch, L.T("Matches the port profile")),
         ];
         OnPropertyChanged(nameof(Modes));
         OnPropertyChanged(nameof(Filters));
@@ -307,6 +395,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         }
 
         SubnetText = subnet.ToString();
+        _followSuggestions = false;
         if (_scanned != subnet)
         {
             Prepare(subnet);
@@ -315,19 +404,72 @@ public sealed partial class ScannerViewModel : PageViewModel
         Fail(null);
     }
 
+    /// <summary>
+    /// Lists the subnets in which the selected interface has an address: only those can be scanned. With automatic
+    /// configuration off that is the network from DHCP; with it on, the configured subnets as well.
+    /// </summary>
     public void RefreshSuggestions()
     {
         var adapter = _network.Snapshot.FindAdapter(_network.SelectedAdapter?.Id);
-        var local = adapter?.Addresses.Where(a => !a.IsLinkLocal).Select(a => a.Subnet.ToString()) ?? [];
-        Suggestions = local.Concat(_services.Settings.Current.Profiles.Select(p => p.Subnet.ToString())).Distinct().ToList();
-        if (SubnetText.Length == 0 && Suggestions.Count > 0)
+        var found = (adapter?.Addresses ?? [])
+            .Where(a => !a.IsLinkLocal && a.State is DadState.Preferred or DadState.Deprecated && a.PrefixLength <= 30)
+            .OrderBy(a => a.Origin != AddressOrigin.Dhcp)
+            .ThenBy(a => a.Address)
+
+            // A network wider than the scanner handles is offered as the /24 around the own address.
+            .Select(a => (a.PrefixLength < SubnetScanner.MinPrefixLength ? new Ipv4Subnet(a.Address, 24) : a.Subnet).ToString())
+            .Distinct()
+            .ToList();
+        if (found.SequenceEqual(Suggestions))
         {
-            SubnetText = Suggestions[0];
+            return;
+        }
+
+        var current = SubnetText;
+        var left = Suggestions.Contains(current) && !found.Contains(current);
+        var follow = !IsScanning && (current.Length == 0 || _followSuggestions || left);
+
+        // Replacing the list may clear the field of the drop-down, so the value is written afterwards.
+        _settingSubnet = true;
+        try
+        {
+            Suggestions = found;
+            var next = follow ? found.FirstOrDefault() ?? (left || _followSuggestions ? string.Empty : current) : current;
+            SubnetText = next;
+            OnPropertyChanged(nameof(SubnetText));
+            _followSuggestions |= follow;
+        }
+        finally
+        {
+            _settingSubnet = false;
         }
     }
 
+    partial void OnSubnetTextChanged(string value)
+    {
+        // The drop-down writes null when its list is replaced.
+        if (value is null)
+        {
+            SubnetText = string.Empty;
+            return;
+        }
+
+        // Something the user typed or picked is not replaced while it can still be scanned.
+        if (!_settingSubnet)
+        {
+            _followSuggestions = value.Length == 0;
+        }
+    }
+
+    /// <summary>Scans the subnet once.</summary>
     [RelayCommand(CanExecute = nameof(CanStart))]
-    private async Task StartAsync()
+    private Task StartAsync() => RunAsync(loop: false);
+
+    /// <summary>Scans the subnet again and again until stopped, to see devices come and go.</summary>
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private Task LoopAsync() => RunAsync(loop: true);
+
+    private async Task RunAsync(bool loop)
     {
         CanAddSubnet = false;
         if (!Ipv4Subnet.TryParse(SubnetText, out var subnet))
@@ -336,10 +478,7 @@ public sealed partial class ScannerViewModel : PageViewModel
             return;
         }
 
-        var settings = _services.Settings.Current;
-        var profile = SelectedPortProfile ?? settings.PortProfiles[0];
-        var portText = profile.Id == PortProfile.CustomId ? CustomPorts : profile.Ports;
-        if (!PortSpec.TryParse(portText, out var ports, out var portError))
+        if (!TryReadPorts(out _, out var profile, out var portText, out var portError))
         {
             Fail(portError);
             return;
@@ -347,7 +486,7 @@ public sealed partial class ScannerViewModel : PageViewModel
 
         var adapterId = _network.SelectedAdapter?.Id;
         var snapshot = await Task.Run(_services.Platform.Environment.Capture);
-        if (!SubnetScanner.TryCreateRequest(snapshot, adapterId, subnet, out var request, out var error))
+        if (!SubnetScanner.TryCreateRequest(snapshot, adapterId, subnet, out _, out var error))
         {
             Fail(error);
             var adapter = snapshot.FindAdapter(adapterId);
@@ -376,47 +515,67 @@ public sealed partial class ScannerViewModel : PageViewModel
         });
 
         Fail(null);
-        Prepare(subnet);
         var scanned = snapshot.FindAdapter(adapterId)!;
+
+        // Scanning the same network again continues the picture, so that changes show.
+        if (!_watch.HasBaseline || _watched != (subnet, scanned.Id) || _scanned != subnet)
+        {
+            Prepare(subnet);
+        }
+
         _scanAdapterId = scanned.Id;
-        var owned = await _services.Platform.Broker.GetOwnedAsync();
-        var context = new ScanContext(
-            subnet,
-            scanned.Category == InterfaceCategory.WiFi,
-            scanned.Gateways,
-            PrimarySubnet: !owned.Any(o => o.Address == request!.Source));
-        _scanId = Guid.NewGuid();
+        _watched = (subnet, scanned.Id);
         _abortReason = null;
+        _pass = 0;
+        IsLooping = loop;
         IsScanning = true;
         using var cancel = new CancellationTokenSource();
         _scan = cancel;
         _flushTimer.Start();
-        var scan = request! with
-        {
-            Mode = SelectedMode.Value,
-            Ports = ports,
-            Concurrency = settings.Scanner.Concurrency,
-            IcmpTimeoutMs = settings.Scanner.IcmpTimeoutMs,
-            TcpTimeoutMs = settings.Scanner.TcpTimeoutMs,
-            TcpConcurrency = settings.Scanner.TcpConcurrency,
-        };
+        ScanRequest? last = null;
         try
         {
-            var summary = await Task.Run(
-                () => _services.Scanner.ScanAsync(scan, _updates.Enqueue, p => Volatile.Write(ref _latestProgress, p), cancel.Token),
-                cancel.Token);
-            Flush();
-            Progress = 100;
-            SaveSnapshot(scan, scanned.Name);
-            SetProgress(() => L.F("Finished in {0:0.0} s on '{1}' from {2}: {3} device(s) detected out of {4} addresses.", summary.Duration.TotalSeconds, scanned.Name, scan.Source, summary.Present, summary.Total));
-            _notesContext = context;
-            ShowNotes();
+            do
+            {
+                var summary = await PassAsync(subnet, scanned, cancel.Token);
+                _pass++;
+                var first = _pass == 1;
+                if (first || !loop)
+                {
+                    SaveSnapshot(summary.Request, scanned.Name);
+                }
+                else
+                {
+                    last = summary.Request;
+                }
+
+                Observe(scanned.Name);
+                ShowNotes();
+                if (loop)
+                {
+                    var number = _pass;
+                    var present = RespondedCount + ArpOnlyCount;
+                    SetProgress(() => L.F("Loop scan: pass {0} finished, {1} device(s) detected. The next pass follows.", number, present));
+                    await Task.Delay(LoopPause, cancel.Token);
+                }
+                else
+                {
+                    var duration = summary.Duration.TotalSeconds;
+                    var present = RespondedCount + ArpOnlyCount;
+                    var total = summary.Total;
+                    var source = summary.Request.Source;
+                    SetProgress(() => L.F("Finished in {0:0.0} s on '{1}' from {2}: {3} device(s) detected out of {4} addresses.", duration, scanned.Name, source, present, total));
+                }
+            }
+            while (loop);
         }
         catch (OperationCanceledException)
         {
             Flush();
             var reason = _abortReason;
-            SetProgress(() => reason ?? L.T("Scan cancelled. Results so far are shown."));
+            var passes = _pass;
+            SetProgress(() => reason
+                ?? (loop ? L.F("Loop scan stopped after {0} complete pass(es).", passes) : L.T("Scan cancelled. Results so far are shown.")));
             if (_abortReason is not null)
             {
                 Fail(_abortReason);
@@ -435,11 +594,127 @@ public sealed partial class ScannerViewModel : PageViewModel
         }
         finally
         {
+            // The state at the end of a loop is kept for comparison, like the state at its start.
+            if (last is not null)
+            {
+                SaveSnapshot(last, scanned.Name);
+            }
+
             _flushTimer.Stop();
             _scan = null;
             IsScanning = false;
-            Observe(scanned.Name);
+            IsLooping = false;
+            if (_pass == 0)
+            {
+                Observe(scanned.Name);
+            }
         }
+    }
+
+    private sealed record PassResult(ScanRequest Request, TimeSpan Duration, int Total);
+
+    /// <summary>One pass over the subnet, followed by a second look at the devices it missed.</summary>
+    private async Task<PassResult> PassAsync(Ipv4Subnet subnet, AdapterSnapshot scanned, CancellationToken cancellationToken)
+    {
+        var snapshot = await Task.Run(_services.Platform.Environment.Capture, cancellationToken);
+        if (!SubnetScanner.TryCreateRequest(snapshot, scanned.Id, subnet, out var request, out var error))
+        {
+            _abortReason = L.F("Scan stopped: {0}", error);
+            throw new OperationCanceledException(error);
+        }
+
+        // A loop takes up a changed profile or mode with the next pass.
+        if (!TryReadPorts(out var ports, out var profile, out _, out _))
+        {
+            ports = _checkedPorts;
+        }
+
+        var settings = _services.Settings.Current;
+        var scan = request! with
+        {
+            Mode = SelectedMode.Value,
+            Ports = ports,
+            Concurrency = settings.Scanner.Concurrency,
+            IcmpTimeoutMs = settings.Scanner.IcmpTimeoutMs,
+            TcpTimeoutMs = settings.Scanner.TcpTimeoutMs,
+            TcpConcurrency = settings.Scanner.TcpConcurrency,
+        };
+        _checkedPorts = ports;
+        _matchPorts = ProfileMatch.Ports(profile.Id, ports);
+        _scannedPortKey = PortKey(profile.Id, ports);
+        ShowProfileNote();
+        _scanId = Guid.NewGuid();
+        _observed.Clear();
+        _latestProgress = null;
+        var summary = await Task.Run(
+            () => _services.Scanner.ScanAsync(scan, _updates.Enqueue, p => Volatile.Write(ref _latestProgress, p), cancellationToken),
+            cancellationToken);
+        Flush();
+
+        if (!_watch.HasBaseline)
+        {
+            _watch.Baseline(_results.Values);
+            var found = _watch.Count;
+            AddLog(new ScanLogRow(DateTimeOffset.Now, () => L.F("Watching {0}: {1} device(s) detected. Changes will be listed here.", subnet, found)));
+        }
+        else if (_watch.Doubtful is { Count: > 0 } doubtful)
+        {
+            // A lost packet must not count as a vanished device: look once more, with retries.
+            _observed.Clear();
+            _latestProgress = null;
+            var again = scan with { Targets = doubtful, Mode = ScanMode.Detailed };
+            await Task.Run(() => _services.Scanner.ScanAsync(again, _updates.Enqueue, null, cancellationToken), cancellationToken);
+            Flush();
+        }
+
+        Progress = 100;
+        _notesContext = new ScanContext(
+            subnet,
+            scanned.Category == InterfaceCategory.WiFi,
+            scanned.Gateways,
+            PrimarySubnet: !(await _services.Platform.Broker.GetOwnedAsync(cancellationToken)).Any(o => o.Address == scan.Source));
+        return new PassResult(scan, summary.Duration, summary.Total);
+    }
+
+    private bool TryReadPorts(out IReadOnlyList<int> ports, out PortProfile profile, out string text, out string error)
+    {
+        profile = SelectedPortProfile ?? _services.Settings.Current.PortProfiles[0];
+        text = profile.Id == PortProfile.CustomId ? CustomPorts : profile.Ports;
+        var parsed = PortSpec.TryParse(text, out var list, out error);
+        ports = list;
+        return parsed;
+    }
+
+    private static string PortKey(string profileId, IReadOnlyList<int> ports) => $"{profileId}:{string.Join(',', ports)}";
+
+    /// <summary>Says what the chosen profile does: it never changes which devices are found.</summary>
+    private void ShowProfileNote()
+    {
+        if (!TryReadPorts(out var ports, out var profile, out _, out var error))
+        {
+            ProfileNote = error;
+            return;
+        }
+
+        var match = ProfileMatch.Ports(profile.Id, ports);
+        var note = ports.Count == 0
+            ? L.T("Devices are found by ping and ARP. This profile checks no TCP ports.")
+            : L.F("Found by ping and ARP. TCP ports checked: {0}.", string.Join(", ", ports.Take(8)) + (ports.Count > 8 ? ", ..." : string.Empty));
+        if (match.Count > 0 && match.Count < ports.Count)
+        {
+            note += " " + L.F("Dot: port {0} open.", string.Join(", ", match));
+        }
+        else if (match.Count > 0)
+        {
+            note += " " + L.T("Dot: one of them open.");
+        }
+
+        if (_scannedPortKey is { } done && !IsLooping && done != PortKey(profile.Id, ports))
+        {
+            note += " " + L.T("Scan again to apply the change.");
+        }
+
+        ProfileNote = note;
     }
 
     [RelayCommand(CanExecute = nameof(IsScanning))]
@@ -481,11 +756,15 @@ public sealed partial class ScannerViewModel : PageViewModel
         _scanned = null;
         _notesContext = null;
         Details = null;
+        ForgetChanges();
+        _scannedPortKey = null;
         Tiles.Clear();
         Blocks = [];
         HasBlocks = false;
         Progress = 0;
         SubnetText = string.Empty;
+        _followSuggestions = true;
+        Suggestions = [];
         CustomPorts = string.Empty;
         Fail(null);
         CanAddSubnet = false;
@@ -520,12 +799,36 @@ public sealed partial class ScannerViewModel : PageViewModel
             : new DeviceDetailsViewModel(_actions, tile.Address, tile.Result, _services.Inventory.Find(tile.Address, tile.Result?.Mac));
     }
 
-    partial void OnPickedSuggestionChanged(string? value)
+    /// <summary>Closes the device details; the change log shows again.</summary>
+    [RelayCommand]
+    private void CloseDetails() => Select(null);
+
+    /// <summary>Opens the device a log line is about.</summary>
+    [RelayCommand]
+    private void ShowChange(ScanLogRow? row)
     {
-        if (value is not null)
+        if (row?.Change is not { } change)
         {
-            SubnetText = value;
+            return;
         }
+
+        if (HasBlocks && Blocks.FirstOrDefault(b => b.Contains(change.Address)) is { PrefixLength: > 0 } block && block != SelectedBlock)
+        {
+            SelectedBlock = block;
+        }
+
+        if (Tiles.FirstOrDefault(t => t.Address == change.Address) is { } tile)
+        {
+            Select(tile);
+            TileRequested?.Invoke(tile);
+        }
+    }
+
+    [RelayCommand]
+    private void ClearLog()
+    {
+        Log.Clear();
+        OnPropertyChanged(nameof(IsLogEmpty));
     }
 
     partial void OnSelectedBlockChanged(Ipv4Subnet? value) => ShowBlock();
@@ -544,6 +847,19 @@ public sealed partial class ScannerViewModel : PageViewModel
         {
             CustomPorts = value.Ports;
         }
+
+        if (!_loadingProfiles && value is not null)
+        {
+            ShowProfileNote();
+        }
+    }
+
+    partial void OnCustomPortsChanged(string value)
+    {
+        if (!_loadingProfiles && SelectedPortProfile is not null)
+        {
+            ShowProfileNote();
+        }
     }
 
     private void LoadProfiles()
@@ -559,6 +875,7 @@ public sealed partial class ScannerViewModel : PageViewModel
             CustomPorts = settings.PortProfiles.FirstOrDefault(p => p.Id == PortProfile.CustomId)?.Ports ?? string.Empty;
         }
 
+        ShowProfileNote();
         RefreshSuggestions();
     }
 
@@ -571,6 +888,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         Details = null;
         Progress = 0;
         _notesContext = null;
+        ForgetChanges();
         SetProgress(() => L.T("Ready to scan."));
         UpdateCounts();
 
@@ -616,9 +934,102 @@ public sealed partial class ScannerViewModel : PageViewModel
 
         foreach (var tile in Tiles)
         {
-            tile.IsSelected = false;
-            tile.Apply(_results.GetValueOrDefault(tile.Address));
-            tile.IsVisible = Matches(tile);
+            tile.IsSelected = Details?.Address == tile.Address;
+            tile.IsChanged = _changed.ContainsKey(tile.Address);
+            tile.IsBlinkOn = tile.IsChanged;
+            Show(tile, _results.GetValueOrDefault(tile.Address));
+        }
+    }
+
+    private void Show(TileViewModel tile, HostResult? result)
+    {
+        tile.Apply(result);
+        tile.IsMatch = result is not null && ProfileMatch.Matches(result, _matchPorts.ToList());
+        tile.IsVisible = Matches(tile);
+    }
+
+    private void ForgetChanges()
+    {
+        _watch.Reset();
+        _watched = null;
+        _changed.Clear();
+        _observed.Clear();
+        _blinkTimer.Stop();
+        ClearLog();
+    }
+
+    private void AddLog(ScanLogRow row)
+    {
+        Log.Insert(0, row);
+        while (Log.Count > MaxLogRows)
+        {
+            Log.RemoveAt(Log.Count - 1);
+        }
+
+        OnPropertyChanged(nameof(IsLogEmpty));
+    }
+
+    private void Report(ScanChange change)
+    {
+        var host = change.Result;
+        AddLog(new ScanLogRow(change.Time, () => Describe(change), change));
+        _changed[change.Address] = DateTimeOffset.Now + HighlightDuration;
+        if (Tiles.FirstOrDefault(t => t.Address == change.Address) is { } tile)
+        {
+            tile.IsChanged = true;
+            tile.IsBlinkOn = true;
+            tile.IsVisible = true;
+        }
+
+        _blinkTimer.Start();
+        _services.Log.Info("Scan change", ("kind", change.Kind), ("address", change.Address), ("mac", host.Mac));
+    }
+
+    private static string Describe(ScanChange change)
+    {
+        var host = change.Result;
+        var details = new[]
+        {
+            host.Mac?.ToString(),
+            host.Vendor is { } vendor ? L.T(vendor) : null,
+            host.HostName,
+            change.Kind == ScanChangeKind.Appeared && host.PingMs is { } ms ? L.F("Ping {0} ms", ms) : null,
+        };
+        var title = change.Kind switch
+        {
+            ScanChangeKind.Appeared => L.F("{0} appeared", change.Address),
+            ScanChangeKind.Vanished => L.F("{0} disappeared", change.Address),
+            _ => L.F("{0}: another device answers (MAC was {1})", change.Address, change.PreviousMac),
+        };
+        var rest = string.Join(", ", details.Where(d => !string.IsNullOrEmpty(d)));
+        return rest.Length == 0 ? title : title + Environment.NewLine + rest;
+    }
+
+    private void Blink()
+    {
+        var now = DateTimeOffset.Now;
+        foreach (var address in _changed.Where(c => c.Value <= now).Select(c => c.Key).ToList())
+        {
+            _changed.Remove(address);
+        }
+
+        foreach (var tile in Tiles.Where(t => t.IsChanged))
+        {
+            if (_changed.ContainsKey(tile.Address))
+            {
+                tile.IsBlinkOn = !tile.IsBlinkOn;
+            }
+            else
+            {
+                tile.IsChanged = false;
+                tile.IsBlinkOn = false;
+                tile.IsVisible = Matches(tile);
+            }
+        }
+
+        if (_changed.Count == 0)
+        {
+            _blinkTimer.Stop();
         }
     }
 
@@ -629,15 +1040,37 @@ public sealed partial class ScannerViewModel : PageViewModel
             var changed = new HashSet<Ipv4Address>();
             while (_updates.TryDequeue(out var update))
             {
-                var current = _results.GetValueOrDefault(update.Address);
-                _results[update.Address] = update with { State = HostStateRules.Advance(current?.State ?? HostState.Pending, update.State) };
-                changed.Add(update.Address);
+                if (!_watch.HasBaseline)
+                {
+                    // The first pass builds the picture as results come in.
+                    var current = _results.GetValueOrDefault(update.Address);
+                    _results[update.Address] = update with { State = HostStateRules.Advance(current?.State ?? HostState.Pending, update.State) };
+                    changed.Add(update.Address);
+                }
+                else if (update.State != HostState.Scanning)
+                {
+                    // Later passes keep what is shown until they know better.
+                    if (_observed.Add(update.Address))
+                    {
+                        var (change, show) = _watch.Observe(update, keepPorts: _checkedPorts.Count > 0);
+                        _results[update.Address] = show;
+                        changed.Add(update.Address);
+                        if (change is not null)
+                        {
+                            Report(change);
+                        }
+                    }
+                    else if (_watch.Enrich(update) is { } richer)
+                    {
+                        _results[update.Address] = richer;
+                        changed.Add(update.Address);
+                    }
+                }
             }
 
             foreach (var tile in Tiles.Where(t => changed.Contains(t.Address)))
             {
-                tile.Apply(_results[tile.Address]);
-                tile.IsVisible = Matches(tile);
+                Show(tile, _results[tile.Address]);
                 if (Details?.Address == tile.Address)
                 {
                     Details.Show(tile.Result!);
@@ -650,7 +1083,9 @@ public sealed partial class ScannerViewModel : PageViewModel
         if (Volatile.Read(ref _latestProgress) is { } progress && IsScanning)
         {
             Progress = 100.0 * progress.Completed / progress.Total;
-            ProgressText = L.F("Scanning: {0} of {1} addresses", progress.Completed, progress.Total);
+            ProgressText = IsLooping
+                ? L.F("Loop scan, pass {0}: {1} of {2} addresses", _pass + 1, progress.Completed, progress.Total)
+                : L.F("Scanning: {0} of {1} addresses", progress.Completed, progress.Total);
         }
     }
 
@@ -691,8 +1126,10 @@ public sealed partial class ScannerViewModel : PageViewModel
         NoResponseCount = _results.Values.Count(r => r.State == HostState.NoResponse);
     }
 
-    private bool Matches(TileViewModel tile) => SelectedFilter.Value switch
+    // A tile that has just changed stays in view whatever the filter says.
+    private bool Matches(TileViewModel tile) => tile.IsChanged || SelectedFilter.Value switch
     {
+        TileFilter.ProfileMatch => tile.IsMatch,
         TileFilter.Detected => tile.IsResponded || tile.IsArpOnly,
         TileFilter.Responded => tile.IsResponded,
         TileFilter.ArpOnly => tile.IsArpOnly,

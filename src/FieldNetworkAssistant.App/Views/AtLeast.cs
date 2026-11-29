@@ -10,15 +10,23 @@ namespace FieldNetworkAssistant.App.Views;
 /// </summary>
 public sealed class AtLeast : IValueConverter
 {
-    public static readonly AtLeast Instance = new();
+    /// <summary>For the height of a page.</summary>
+    public static readonly AtLeast Instance = new(PageMargin);
+
+    /// <summary>For the width of a table that scrolls sideways when the window is narrow.</summary>
+    public static readonly AtLeast Width = new(0);
 
     /// <summary>Top and bottom margin of such a page, which must fit into the window as well.</summary>
     private const double PageMargin = 32;
 
+    private readonly double _margin;
+
+    private AtLeast(double margin) => _margin = margin;
+
     public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
         var minimum = parameter is string text && double.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
-        return value is double available && available - PageMargin > minimum ? available - PageMargin : minimum;
+        return value is double available && available - _margin > minimum ? available - _margin : minimum;
     }
 
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>

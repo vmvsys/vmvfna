@@ -4,68 +4,163 @@
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
              xmlns:v="using:FieldNetworkAssistant.App.Views"
              x:Class="FieldNetworkAssistant.App.Views.TracerouteView"
-             x:DataType="vm:TracerouteViewModel">
+             x:DataType="vm:TracerouteViewModel"
+             x:Name="Root">
+  <UserControl.Styles>
+    <Style Selector="StackPanel.hopcells > TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="3,0" />
+      <Setter Property="FontSize" Value="12" />
+    </Style>
+    <Style Selector="StackPanel.hopcells > TextBlock.number">
+      <Setter Property="TextAlignment" Value="Right" />
+    </Style>
+    <!-- Column widths, shared by the header and the rows. -->
+    <Style Selector="StackPanel.hopcells > TextBlock.mark"><Setter Property="Width" Value="10" /></Style>
+    <Style Selector="StackPanel.hopcells > TextBlock.hopnumber"><Setter Property="Width" Value="18" /></Style>
+    <Style Selector="StackPanel.hopcells > TextBlock.ip"><Setter Property="Width" Value="102" /></Style>
+    <Style Selector="StackPanel.hopcells > TextBlock.hostname"><Setter Property="Width" Value="132" /></Style>
+    <Style Selector="StackPanel.hopcells > TextBlock.sent"><Setter Property="Width" Value="36" /></Style>
+    <Style Selector="StackPanel.hopcells > TextBlock.loss"><Setter Property="Width" Value="58" /></Style>
+    <Style Selector="StackPanel.hopcells > TextBlock.time"><Setter Property="Width" Value="36" /></Style>
+    <!-- In a narrow window the graph matters more than the name and the extremes, which the tooltip still shows. -->
+    <Style Selector=":is(UserControl).compact StackPanel.hopcells > TextBlock.extra"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector="Button.hop">
+      <Setter Property="Height" Value="26" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
   <ScrollViewer x:Name="PageScroll">
-    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=520}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,*,Auto">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=700}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
       <TextBlock Classes="title" Text="{l:T 'Traceroute'}" Margin="0,0,0,10" />
       <WrapPanel Grid.Row="1">
-          <WrapPanel.Styles>
-            <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
-          </WrapPanel.Styles>
-          <StackPanel>
-            <TextBlock Classes="label" Text="{l:T 'Interface'}" />
-            <ComboBox Width="270" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Interface'}" />
+          <ComboBox Width="260" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Destination (address or name)'}" />
+          <TextBox HorizontalAlignment="Left" Width="210" Text="{Binding Target}" PlaceholderText="192.168.1.1" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Interval'}" />
+          <ComboBox Width="100" ItemsSource="{Binding Intervals}" SelectedItem="{Binding SelectedInterval}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Figures over'}" />
+          <ComboBox Width="150" ItemsSource="{Binding FocusChoices}" SelectedItem="{Binding SelectedFocus}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Rounds in one trace'}" />
+          <NumericUpDown Value="{Binding Rounds}" Minimum="1" Maximum="100" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Hop limit'}" />
+          <NumericUpDown Value="{Binding MaxHops}" Minimum="1" Maximum="64" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Timeout, ms'}" />
+          <NumericUpDown Value="{Binding TimeoutMs}" Minimum="100" Maximum="10000" Increment="100" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <CheckBox Content="{l:T 'Resolve host names'}" IsChecked="{Binding ResolveNames}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="{l:T 'Loop trace'}" Command="{Binding LoopCommand}" />
+            <Button Classes="accent" Content="{l:T 'Trace / retrace'}" Command="{Binding StartCommand}" />
+            <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
           </StackPanel>
-          <StackPanel>
-            <TextBlock Classes="label" Text="{l:T 'Destination (address or name)'}" />
-            <TextBox HorizontalAlignment="Left" Width="220" Text="{Binding Target}" PlaceholderText="192.168.1.1" />
-          </StackPanel>
-          <StackPanel>
-            <TextBlock Classes="label" Text="{l:T 'Hop limit'}" />
-            <NumericUpDown Value="{Binding MaxHops}" Minimum="1" Maximum="64" />
-          </StackPanel>
-          <StackPanel>
-            <TextBlock Classes="label" Text="{l:T 'Timeout, ms'}" />
-            <NumericUpDown Value="{Binding TimeoutMs}" Minimum="100" Maximum="10000" Increment="100" />
-          </StackPanel>
-          <StackPanel>
-            <TextBlock Classes="label" Text="{l:T 'Probes per hop'}" />
-            <NumericUpDown Value="{Binding Probes}" Minimum="1" Maximum="5" />
-          </StackPanel>
-          <StackPanel>
-            <TextBlock Classes="label" Text=" " />
-            <CheckBox Content="{l:T 'Resolve host names'}" IsChecked="{Binding ResolveNames}" />
-          </StackPanel>
-          <StackPanel>
-            <TextBlock Classes="label" Text=" " />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Classes="accent" Content="{l:T 'Start'}" Command="{Binding StartCommand}" />
-              <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
-            </StackPanel>
-          </StackPanel>
+        </StackPanel>
       </WrapPanel>
-      <StackPanel Grid.Row="2" Spacing="6" Margin="0,0,0,8">
+      <StackPanel Grid.Row="2" Spacing="4" Margin="0,0,0,8">
         <Border Classes="banner" Classes.error="{Binding IsError}"
                 IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
           <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
         </Border>
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
         <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding RoundTrip}" TextWrapping="Wrap" FontWeight="SemiBold"
+                   IsVisible="{Binding RoundTrip, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <TextBlock Text="{Binding RouteChange}" TextWrapping="Wrap" Classes="replaced"
+                   IsVisible="{Binding RouteChange, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </StackPanel>
+
+      <!-- Hop table with the latency graph beside it; both use rows of the same height. -->
       <Border Grid.Row="3" Classes="card" Padding="0">
-        <DataGrid ItemsSource="{Binding Hops}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True"
-                  SelectionMode="Single" GridLinesVisibility="Horizontal">
-          <DataGrid.Columns>
-            <DataGridTextColumn Header="{l:T 'Hop'}" Binding="{Binding Number}" Width="104" x:DataType="vm:HopRow" />
-            <DataGridTextColumn Header="{l:T 'Address'}" Binding="{Binding Address}" Width="170" x:DataType="vm:HopRow" />
-            <DataGridTextColumn Header="{l:T 'Host name'}" Binding="{Binding HostName}" Width="240" x:DataType="vm:HopRow" />
-            <DataGridTextColumn Header="{l:T 'Times, ms'}" Binding="{Binding Times}" Width="130" x:DataType="vm:HopRow" />
-            <DataGridTextColumn Header="{l:T 'Lost'}" Binding="{Binding Loss}" Width="90" x:DataType="vm:HopRow" />
-            <DataGridTextColumn Header="{l:T 'Result'}" Binding="{Binding Status}" Width="265" x:DataType="vm:HopRow" />
-          </DataGrid.Columns>
-        </DataGrid>
+        <ScrollViewer x:Name="HopScroll" HorizontalScrollBarVisibility="Auto">
+          <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Top"
+                Width="{Binding #HopScroll.Viewport.Width, Converter={x:Static v:AtLeast.Width}, ConverterParameter=520}">
+            <StackPanel>
+              <StackPanel Classes="hopcells" Orientation="Horizontal" Height="28">
+                <TextBlock Classes="mark" Text="" />
+                <TextBlock Classes="label number hopnumber" Text="#" />
+                <TextBlock Classes="label ip" Text="{l:T 'IP address'}" />
+                <TextBlock Classes="label hostname extra" Text="{l:T 'Name'}" />
+                <TextBlock Classes="label number sent" Text="{l:T 'Sent'}" />
+                <TextBlock Classes="label number loss" Text="{l:T 'Loss, %'}" />
+                <TextBlock Classes="label number time" Text="{l:T 'Now'}" />
+                <TextBlock Classes="label number time" Text="{l:T 'Avg'}" />
+                <TextBlock Classes="label number time extra" Text="{l:T 'Min'}" />
+                <TextBlock Classes="label number time extra" Text="{l:T 'Max'}" />
+              </StackPanel>
+              <ItemsControl ItemsSource="{Binding Hops}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HopRow">
+                    <Button Classes="hop" ToolTip.Tip="{Binding Tooltip}"
+                            Command="{Binding #Root.((vm:TracerouteViewModel)DataContext).ToggleGraphCommand}" CommandParameter="{Binding}">
+                      <StackPanel Classes="hopcells" Orientation="Horizontal">
+                        <TextBlock Classes="mark" Text="{Binding Mark}" Foreground="#0078D7" />
+                        <TextBlock Classes="number hopnumber" Text="{Binding Number}" FontWeight="SemiBold" />
+                        <TextBlock Classes="ip" Text="{Binding Address}" />
+                        <TextBlock Classes="hostname extra" Text="{Binding HostName}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="number sent" Text="{Binding Sent}" />
+                        <TextBlock Classes="number loss" Classes.vanished="{Binding HasLoss}" Text="{Binding Loss}" />
+                        <TextBlock Classes="number time" Text="{Binding Current}" />
+                        <TextBlock Classes="number time" Text="{Binding Average}" />
+                        <TextBlock Classes="number time extra" Text="{Binding Minimum}" />
+                        <TextBlock Classes="number time extra" Text="{Binding Maximum}" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <v:TraceGraph Grid.Column="1" Margin="6,0,6,0" HeaderHeight="28" RowHeight="26" VerticalAlignment="Top" Rows="{Binding GraphRows}" />
+          </Grid>
+        </ScrollViewer>
       </Border>
-      <TextBlock Grid.Row="4" Classes="label" Margin="0,6,0,0" TextWrapping="Wrap"
+
+      <StackPanel Grid.Row="4" Margin="0,8,0,0" Spacing="4">
+        <TextBlock Classes="label" TextWrapping="Wrap"
+                   Text="{l:T 'Red dot: average. Blue cross: latest. Grey line: lowest to highest. Red bar: lost share. Bands: up to 100 ms green, up to 200 ms yellow, above red. Click a hop to show or hide its graph over time.'}" />
+        <ScrollViewer MaxHeight="230">
+          <ItemsControl ItemsSource="{Binding Timelines}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TimelineRow">
+                <Border Classes="card" Padding="8,4" Margin="0,0,0,6">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <v:TimelineGraph Height="92" Samples="{Binding Samples}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
+      <TextBlock Grid.Row="5" Classes="label" Margin="0,2,0,0" TextWrapping="Wrap"
                  Text="{l:T '* means no answer. Routers often do not answer or filter ICMP, so silence at one hop does not mean the path ends there. Names are looked up through the system DNS.'}" />
     </Grid>
   </ScrollViewer>

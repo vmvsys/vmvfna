@@ -77,6 +77,24 @@ public sealed class ReportTests : IDisposable
         };
     }
 
+    [Fact]
+    public void A_measured_trace_is_reported_with_its_figures()
+    {
+        L.Use(false);
+        var data = Sample() with
+        {
+            Traceroute = new TraceResult(
+                new TraceRequest { Target = A("10.9.9.9") }, TraceOutcome.Reached,
+                [new TraceHop { Ttl = 1, Status = HopStatus.Destination, Addresses = [A("10.9.9.9")], Statistics = new PathStatistics(40, 2, 7, 6.4, 3, 90) }],
+                DateTimeOffset.Now, TimeSpan.FromSeconds(100)),
+        };
+
+        var table = Assert.IsType<ReportTable>(Builder.Build(data, ReportSections.Traceroute).Sections.Single().Blocks[1]);
+
+        Assert.Equal(["Hop", "Address", "Host name", "Probes", "Loss, %", "Min, ms", "Average, ms", "Max, ms", "Result"], table.Columns);
+        Assert.Equal(["1", "10.9.9.9", "", "40", "5", "3", "6", "90", "Destination reached"], table.Rows[0]);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

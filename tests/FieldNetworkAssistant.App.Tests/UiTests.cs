@@ -122,7 +122,8 @@ internal sealed class Harness : IAsyncDisposable
 {
     private readonly bool _ownsDirectory;
 
-    public Harness(TempDirectory? directory = null, bool systemRussian = false, System.Net.IPEndPoint? discovery = null, System.Net.IPEndPoint? ssdp = null)
+    /// <param name="keepWindow">Leave the window as the program restored it instead of giving it the usual test size.</param>
+    public Harness(TempDirectory? directory = null, bool systemRussian = false, System.Net.IPEndPoint? discovery = null, System.Net.IPEndPoint? ssdp = null, bool keepWindow = false)
     {
         _ownsDirectory = directory is null;
         Directory = directory ?? new TempDirectory();
@@ -142,7 +143,12 @@ internal sealed class Harness : IAsyncDisposable
             platform,
             NullLog.Instance,
             new AutoConfigurationOptions { Debounce = TimeSpan.FromMilliseconds(10), PollInterval = TimeSpan.FromMilliseconds(100) });
-        Window = new MainWindow(Services, Ui) { Width = 1280, Height = 820 };
+        Window = new MainWindow(Services, Ui);
+        if (!keepWindow)
+        {
+            Window.Width = 1280;
+            Window.Height = 820;
+        }
 
         AddHost("192.168.1.1", "00:00:0C:11:22:33", ping: 1);
         AddHost("192.168.1.23", "28:57:BE:10:20:30", ping: 4);
@@ -237,6 +243,14 @@ internal sealed class Harness : IAsyncDisposable
         {
             Directory.Dispose();
         }
+    }
+
+    /// <summary>The device is unplugged: it answers neither ARP nor ping.</summary>
+    public void RemoveHost(string ip)
+    {
+        Network.ArpResponders.Remove(A(ip));
+        Network.Neighbors.Remove(A(ip));
+        Ping.Responders.TryRemove(A(ip), out _);
     }
 
     public void AddHost(string ip, string mac, long? ping)
@@ -404,8 +418,13 @@ public class ScannerPageTests
         await scanner.StartCommand.ExecuteAsync(null);
         Assert.Same(first, scanner.Tiles[0]);
         Assert.True(Tile(65).IsNoResponse);
-        Assert.All(scanner.Tiles, t => Assert.False(t.IsSelected));
         Assert.Equal(3, scanner.RespondedCount);
+
+        // Scanning the same network again continues the picture: the details stay open and the change is listed.
+        Assert.True(Tile(1).IsSelected);
+        Assert.NotNull(scanner.Details);
+        Assert.True(Tile(65).IsChanged);
+        Assert.StartsWith("192.168.1.65 disappeared", scanner.Log[0].Text);
     }
 
     [AvaloniaFact]

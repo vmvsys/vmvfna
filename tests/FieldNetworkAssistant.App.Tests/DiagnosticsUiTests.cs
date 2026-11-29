@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using FieldNetworkAssistant.App.ViewModels;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Configuration;
@@ -151,6 +153,8 @@ public class DhcpAndRouteUiTests
         Assert.True(page.IsError);
 
         page.Target = "10.9.9.9";
+        page.Rounds = 3;
+        page.SinglePause = TimeSpan.Zero;
         await page.StartCommand.ExecuteAsync(null);
         await Harness.SettleAsync();
         Assert.All(h.Path.Sources, source => Assert.Equal(A("192.168.1.50"), source));
@@ -167,10 +171,51 @@ public class DhcpAndRouteUiTests
         Assert.NotEmpty(h.Path.Sources);
         Assert.All(h.Path.Sources, source => Assert.Equal(A("192.168.1.60"), source));
         Assert.Equal(["192.168.1.1", "*", "10.9.9.9"], page.Hops.Select(r => r.Address));
-        Assert.Equal("* / * / *", page.Hops[1].Times);
+        Assert.Equal(["3", "0", "1", "1", "1", "1"], Figures(page.Hops[0]));
+        Assert.Equal(["3", "100", "*", "*", "*", "*"], Figures(page.Hops[1]));
+        Assert.Equal(["3", "0", "12", "12", "12", "12"], Figures(page.Hops[2]));
         Assert.Equal("The destination answered.", page.Summary);
-        Assert.NotNull(h.Services.LastTrace);
+        Assert.Contains("average 12 ms", page.RoundTrip);
+        Assert.Equal(3, page.GraphRows.Count);
+
+        // The end of the path is graphed over time; clicking other hops adds or removes theirs.
+        Assert.Equal(3, Assert.Single(page.Timelines).Ttl);
+        Assert.Equal(3, page.Timelines[0].Samples.Count);
+        page.ToggleGraphCommand.Execute(page.Hops[0]);
+        Assert.Equal([1, 3], page.Timelines.Select(l => l.Ttl));
+        page.ToggleGraphCommand.Execute(page.Hops[2]);
+        Assert.Equal([1], page.Timelines.Select(l => l.Ttl));
+        Assert.Equal([true, false, false], page.Hops.Select(r => r.IsGraphed));
+        Assert.Equal(3, h.Services.LastTrace!.Hops[0].Statistics!.Sent);
+        page.ToggleGraphCommand.Execute(page.Hops[2]);
         await h.ScreenshotAsync("traceroute");
+
+        // In a narrow window the name and the extremes make room for the graph, and come back in a wide one.
+        TextBlock[] Extras() => h.Window.GetVisualDescendants().OfType<TextBlock>().Where(b => b.Classes.Contains("extra") && b.IsEffectivelyVisible).ToArray();
+        double GraphWidth() => h.Find<Views.TraceGraph>().Bounds.Width;
+        Assert.NotEmpty(Extras());
+        h.Window.Width = 880;
+        await Harness.SettleAsync(300);
+        Assert.Empty(Extras());
+        Assert.True(GraphWidth() >= 200, $"The graph is only {GraphWidth():0} wide.");
+        h.Window.Width = 1280;
+        await Harness.SettleAsync(300);
+        Assert.NotEmpty(Extras());
+        Assert.True(GraphWidth() >= 200);
+
+        // A loop trace goes on, measuring every hop each round, until it is stopped.
+        page.SelectedInterval = page.Intervals[0];
+        var looping = page.LoopCommand.ExecuteAsync(null);
+        await Harness.Until(() => page.Hops.Count == 3 && page.Session!.Rounds >= 2);
+        Assert.True(page.IsRunning && page.IsLooping);
+        Assert.False(page.StartCommand.CanExecute(null));
+        Assert.StartsWith("Loop trace to", page.Summary);
+        page.SelectedFocus = page.FocusChoices.Single(c => c.Value == 10);
+        page.Stop();
+        await looping;
+        Assert.False(page.IsRunning);
+        Assert.StartsWith("Trace stopped after", page.Summary);
+        Assert.NotEmpty(page.Hops);
 
         h.Path.Delay = TimeSpan.FromSeconds(30);
         var running = page.StartCommand.ExecuteAsync(null);
@@ -179,6 +224,8 @@ public class DhcpAndRouteUiTests
         await running;
         Assert.False(page.IsRunning);
         Assert.StartsWith("Trace stopped", page.Summary);
+
+        static string[] Figures(HopRow row) => [row.Sent, row.Loss, row.Current, row.Average, row.Minimum, row.Maximum];
     }
 }
 
