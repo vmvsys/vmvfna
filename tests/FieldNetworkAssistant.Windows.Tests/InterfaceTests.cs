@@ -55,7 +55,7 @@ public class WirelessApiTests(ITestOutputHelper output)
     {
         Require.Windows();
         using var environment = new WindowsNetworkEnvironment(new OutputLog(output));
-        var scanner = new WindowsWirelessScanner(new OutputLog(output));
+        var scanner = new WindowsWirelessScanner(new OutputLog(output)) { Trace = Step };
 
         foreach (var adapter in environment.Capture().Adapters.Where(a => a.Category != InterfaceCategory.WiFi))
         {
@@ -75,7 +75,7 @@ public class WirelessApiTests(ITestOutputHelper output)
     public async Task Profile_requests_for_an_adapter_that_does_not_exist_fail_with_a_message()
     {
         Require.Windows();
-        var scanner = new WindowsWirelessScanner(new OutputLog(output));
+        var scanner = new WindowsWirelessScanner(new OutputLog(output)) { Trace = Step };
         var token = TestContext.Current.CancellationToken;
         var nowhere = Guid.NewGuid().ToString("B");
 

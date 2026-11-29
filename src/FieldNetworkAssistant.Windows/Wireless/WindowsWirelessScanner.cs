@@ -8,7 +8,8 @@ namespace FieldNetworkAssistant.Windows.Wireless;
 /// <summary>
 /// Scanning, connecting, disconnecting and saved profiles with the Native Wifi API. Each call opens its own handle
 /// and closes it again, so that nothing keeps listening between the requests of the user. Profile descriptions may
-/// hold passwords and are therefore never written to the log.
+/// hold passwords and are therefore never written to the log. No request waits for Windows forever: a function that
+/// does not return is given up, and the user gets a message.
 /// </summary>
 public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScanner
 {
@@ -35,17 +36,27 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
     // Windows requires drivers to finish a scan within four seconds.
     private static readonly TimeSpan ScanLimit = TimeSpan.FromSeconds(4.5);
     private static readonly TimeSpan ConnectLimit = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan AnswerLimit = TimeSpan.FromSeconds(15);
 
     private readonly IAppLog _log = log ?? NullLog.Instance;
 
+    /// <summary>Names each step before it is taken; for finding a call of Windows that does not return.</summary>
+    public Action<string>? Trace { get; set; }
+
+    private static string NoAnswer => L.T("Windows did not answer in time. The Wi-Fi service or the driver may be stuck.");
+
     public Task<WifiScanResult> ScanAsync(string adapterId, CancellationToken cancellationToken = default) =>
-        Task.Run(() => Scan(adapterId, cancellationToken), cancellationToken);
+        Bounded(
+            () => Scan(adapterId, cancellationToken),
+            ScanLimit + AnswerLimit,
+            () => new WifiScanResult { AdapterId = adapterId, Time = DateTimeOffset.Now, Problem = NoAnswer },
+            cancellationToken);
 
     public Task<string?> ConnectAsync(string adapterId, string profileName, CancellationToken cancellationToken = default) =>
-        Task.Run(() => Connect(adapterId, profileName, cancellationToken), cancellationToken);
+        Bounded(() => Connect(adapterId, profileName, cancellationToken), ConnectLimit + AnswerLimit, () => NoAnswer, cancellationToken);
 
     public Task<string?> DisconnectAsync(string adapterId, CancellationToken cancellationToken = default) =>
-        Task.Run(
+        Bounded<string?>(
             () =>
             {
                 using var session = Session.Open(adapterId);
@@ -64,13 +75,15 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
 
                 return Refused(status);
             },
+            AnswerLimit,
+            () => NoAnswer,
             cancellationToken);
 
     public Task<WifiProfileList> ListProfilesAsync(string adapterId, CancellationToken cancellationToken = default) =>
-        Task.Run(() => ListProfiles(adapterId, cancellationToken), cancellationToken);
+        Bounded(() => ListProfiles(adapterId, cancellationToken), AnswerLimit, () => new WifiProfileList([], NoAnswer), cancellationToken);
 
     public Task<WifiProfileRead> ReadProfileAsync(string adapterId, string name, bool withKey, CancellationToken cancellationToken = default) =>
-        Task.Run(
+        Bounded(
             () =>
             {
                 using var session = Session.Open(adapterId);
@@ -78,10 +91,12 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
                     ? new WifiProfileRead(new(WifiProfileStatus.Failed, problem))
                     : Read(session, name, withKey);
             },
+            AnswerLimit,
+            () => new WifiProfileRead(new(WifiProfileStatus.Failed, NoAnswer)),
             cancellationToken);
 
     public Task<WifiProfileResult> SaveProfileAsync(string adapterId, string xml, WifiProfileScope scope, bool overwrite, CancellationToken cancellationToken = default) =>
-        Task.Run(
+        Bounded(
             () =>
             {
                 if (scope == WifiProfileScope.GroupPolicy)
@@ -109,10 +124,12 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
                     ? new(WifiProfileStatus.Failed, L.F("Windows did not accept the profile: {0}", ReasonText(reason)))
                     : Failure(status);
             },
+            AnswerLimit,
+            () => new WifiProfileResult(WifiProfileStatus.Failed, NoAnswer),
             cancellationToken);
 
     public Task<WifiProfileResult> DeleteProfileAsync(string adapterId, string name, CancellationToken cancellationToken = default) =>
-        Task.Run(
+        Bounded(
             () =>
             {
                 using var session = Session.Open(adapterId);
@@ -131,7 +148,26 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
 
                 return Failure(status);
             },
+            AnswerLimit,
+            () => new WifiProfileResult(WifiProfileStatus.Failed, NoAnswer),
             cancellationToken);
+
+    /// <summary>
+    /// Runs calls of Windows on another thread and stops waiting after a limit, or at once when cancelled. A call
+    /// that never returns keeps its thread, but not the user.
+    /// </summary>
+    private async Task<T> Bounded<T>(Func<T> work, TimeSpan limit, Func<T> late, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await Task.Run(work, cancellationToken).WaitAsync(limit, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            _log.Warn("A Wi-Fi function of Windows did not return in time");
+            return late();
+        }
+    }
 
     private WifiProfileList ListProfiles(string adapterId, CancellationToken cancellationToken)
     {
@@ -222,6 +258,7 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
     private WifiScanResult Scan(string adapterId, CancellationToken cancellationToken)
     {
         var result = new WifiScanResult { AdapterId = adapterId, Time = DateTimeOffset.Now };
+        Trace?.Invoke("open");
         using var session = Session.Open(adapterId);
         if (session.Problem is { } problem)
         {
@@ -233,6 +270,7 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
             var id = session.Id;
             using var done = new ManualResetEventSlim();
             var completed = false;
+            Trace?.Invoke("register");
             session.Listen(notification =>
             {
                 if (notification.Code is AcmScanComplete or AcmScanFail)
@@ -242,7 +280,9 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
                 }
             });
 
+            Trace?.Invoke("WlanScan");
             var status = WlanNative.WlanScan(session.Handle, in id, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            Trace?.Invoke($"WlanScan returned {status}");
             if (status == ErrorAccessDenied)
             {
                 return result with { LocationDenied = true };
@@ -258,9 +298,12 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
                 _log.Warn("The Wi-Fi scan was not started", ("error", status));
             }
 
+            Trace?.Invoke("unregister");
             session.StopListening();
 
+            Trace?.Invoke("WlanGetNetworkBssList");
             status = WlanNative.WlanGetNetworkBssList(session.Handle, in id, IntPtr.Zero, BssTypeAny, 0, IntPtr.Zero, out var bssList);
+            Trace?.Invoke($"WlanGetNetworkBssList returned {status}");
             if (status == ErrorAccessDenied)
             {
                 return result with { LocationDenied = true };

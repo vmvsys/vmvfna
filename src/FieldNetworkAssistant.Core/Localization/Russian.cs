@@ -1229,5 +1229,6 @@ internal static class Russian
         { "Copy", "Копировать" },
         { "Hide", "Скрыть" },
         { "This card only reads information; scanning, connecting and saved networks are on the Wi-Fi page. Client isolation, firewall rules or wireless policies can prevent access to other devices.", "Эта карточка только читает сведения; сканирование, подключение и сохранённые сети — на странице Wi-Fi. Изоляция клиентов, правила брандмауэра или политики сети могут не давать доступа к другим устройствам." },
+        { "Windows did not answer in time. The Wi-Fi service or the driver may be stuck.", "Windows не ответила вовремя. Возможно, служба Wi-Fi или драйвер зависли." },
     };
 }
