@@ -66,6 +66,17 @@ public interface IAddressBroker
     Task<BrokerResult> SetIpv4Async(string adapterId, Ipv4Configuration configuration, CancellationToken cancellationToken = default) =>
         Task.FromResult(new BrokerResult(BrokerStatus.Rejected, Localization.L.T("Changing the IP settings is not available.")));
 
+    /// <summary>
+    /// Reads the password of a saved Wi-Fi profile with administrator rights. Only ever called when the user asks to
+    /// see it. The password is returned only on success.
+    /// </summary>
+    Task<(BrokerResult Result, string? Key)> ReadWifiKeyAsync(string adapterId, string profile, CancellationToken cancellationToken = default) =>
+        Task.FromResult<(BrokerResult, string?)>((new BrokerResult(BrokerStatus.Rejected, Localization.L.T("Reading saved Wi-Fi passwords is not available.")), null));
+
+    /// <summary>Removes a saved Wi-Fi profile with administrator rights, after the user has confirmed it.</summary>
+    Task<BrokerResult> DeleteWifiProfileAsync(string adapterId, string profile, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new BrokerResult(BrokerStatus.Rejected, Localization.L.T("Removing saved Wi-Fi profiles is not available.")));
+
     Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default);
 }
 

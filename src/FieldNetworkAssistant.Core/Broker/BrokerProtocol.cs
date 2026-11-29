@@ -10,8 +10,9 @@ namespace FieldNetworkAssistant.Core.Broker;
 
 /// <summary>
 /// Line-delimited JSON protocol between the unprivileged user interface and the elevated helper. The vocabulary is
-/// deliberately tiny: the helper manages this application's addresses and, on the user's request, renews a lease or
-/// switches an interface between DHCP and manual settings given as addresses. It runs nothing it is handed.
+/// deliberately tiny: the helper manages this application's addresses and, on the user's request, renews a lease,
+/// switches an interface between DHCP and manual settings given as addresses, or reads the password of or removes one
+/// saved Wi-Fi profile named in the request. It runs nothing it is handed.
 /// </summary>
 public static class BrokerProtocol
 {
@@ -28,6 +29,8 @@ public static class BrokerProtocol
     public const string Shutdown = "shutdown";
     public const string RenewDhcp = "renewDhcp";
     public const string SetIpv4 = "setIpv4";
+    public const string ReadWifiKey = "readWifiKey";
+    public const string DeleteWifiProfile = "deleteWifiProfile";
 
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -55,6 +58,9 @@ public static class BrokerProtocol
 
         public List<string>? DnsServers { get; init; }
 
+        /// <summary>The name of a saved Wi-Fi profile.</summary>
+        public string? Profile { get; init; }
+
         public long TargetId { get; init; }
 
         /// <summary>Whether the helper removes owned addresses when the user interface process ends.</summary>
@@ -78,6 +84,11 @@ public static class BrokerProtocol
         public int ProtocolVersion { get; init; } = Version;
 
         public List<OwnedAddress>? Owned { get; init; }
+
+        /// <summary>A Wi-Fi password the user asked to see. Travels only over the protected pipe; never logged.</summary>
+        public string? Secret { get; init; }
+
+        public override string ToString() => $"Response {{ {Id}, {Status} }}";
     }
 
     /// <summary>Reads one line with an upper bound; returns null at end of stream.</summary>
@@ -244,6 +255,7 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
     {
         BrokerResult result;
         List<OwnedAddress>? owned = null;
+        string? secret = null;
         try
         {
             switch (request.Op)
@@ -272,6 +284,21 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
                     result = ReadConfiguration(request) is { } configuration && !string.IsNullOrWhiteSpace(request.AdapterId)
                         ? await broker.SetIpv4Async(request.AdapterId, configuration, cancellationToken).ConfigureAwait(false)
                         : new(BrokerStatus.Rejected, L.T("Invalid adapter or address."));
+                    break;
+                case BrokerProtocol.ReadWifiKey or BrokerProtocol.DeleteWifiProfile:
+                    if (string.IsNullOrWhiteSpace(request.AdapterId) || string.IsNullOrEmpty(request.Profile) || request.Profile.Length > 255)
+                    {
+                        result = new(BrokerStatus.Rejected, L.T("Invalid adapter or profile."));
+                    }
+                    else if (request.Op == BrokerProtocol.ReadWifiKey)
+                    {
+                        (result, secret) = await broker.ReadWifiKeyAsync(request.AdapterId, request.Profile, cancellationToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        result = await broker.DeleteWifiProfileAsync(request.AdapterId, request.Profile, cancellationToken).ConfigureAwait(false);
+                    }
+
                     break;
                 case BrokerProtocol.Add or BrokerProtocol.Remove:
                     if (string.IsNullOrWhiteSpace(request.AdapterId) || !Ipv4Address.TryParse(request.Address, out var address))
@@ -304,7 +331,7 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
             result = new(BrokerStatus.Failed, ex.Message);
         }
 
-        return new BrokerProtocol.Response { Id = request.Id, Status = result.Status, Message = result.Message, Owned = owned };
+        return new BrokerProtocol.Response { Id = request.Id, Status = result.Status, Message = result.Message, Owned = owned, Secret = secret };
     }
 
     /// <summary>The requested settings, or null when a field cannot be read. Nothing is passed on as text.</summary>
@@ -433,6 +460,15 @@ public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
             },
             cancellationToken,
             TimeSpan.FromSeconds(120)).ConfigureAwait(false));
+
+    public async Task<(BrokerResult Result, string? Key)> ReadWifiKeyAsync(string adapterId, string profile, CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new() { Op = BrokerProtocol.ReadWifiKey, AdapterId = adapterId, Profile = profile }, cancellationToken).ConfigureAwait(false);
+        return (ToResult(response), response.Status == BrokerStatus.Success ? response.Secret : null);
+    }
+
+    public async Task<BrokerResult> DeleteWifiProfileAsync(string adapterId, string profile, CancellationToken cancellationToken = default) =>
+        ToResult(await SendAsync(new() { Op = BrokerProtocol.DeleteWifiProfile, AdapterId = adapterId, Profile = profile }, cancellationToken).ConfigureAwait(false));
 
     public async Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default)
     {

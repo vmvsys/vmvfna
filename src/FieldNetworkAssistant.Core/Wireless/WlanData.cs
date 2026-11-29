@@ -33,6 +33,7 @@ public static class WlanData
     public const int QualityHeaderSize = 24;
     public const int QualityLinkSize = 272;
     public const int NetworkEntrySize = 628;
+    public const int ProfileEntrySize = 516;
 
     private const int MaxItems = 4096;
 
@@ -136,6 +137,7 @@ public static class WlanData
                 LegacyMaxMbps = fastest,
                 // The name in the entry is used when the elements carry none.
                 Details = details with { Ssid = details.Ssid ?? Ssid(item) },
+                SsidHex = Ssid(item) is null ? null : Convert.ToHexString(item.Slice(4, (int)Math.Min(UInt(item, 0), 32))),
             });
         }
 
@@ -166,6 +168,30 @@ public static class WlanData
 
         return result;
     }
+
+    /// <summary>WLAN_PROFILE_INFO_LIST: the names of the saved profiles and who they belong to.</summary>
+    public static IReadOnlyList<(string Name, WifiProfileScope Scope)> ParseProfileList(ReadOnlySpan<byte> data)
+    {
+        var count = Count(data, 0, 8, ProfileEntrySize);
+        var result = new List<(string, WifiProfileScope)>(count);
+        for (var i = 0; i < count; i++)
+        {
+            var item = data.Slice(8 + (i * ProfileEntrySize), ProfileEntrySize);
+            var name = Encoding.Unicode.GetString(item[..512]);
+            var end = name.IndexOf('\0');
+            name = end < 0 ? name : name[..end];
+            if (name.Length > 0)
+            {
+                result.Add((name, ProfileScope(UInt(item, 512))));
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>WLAN_PROFILE_GROUP_POLICY and WLAN_PROFILE_USER.</summary>
+    public static WifiProfileScope ProfileScope(uint flags) =>
+        (flags & 1) != 0 ? WifiProfileScope.GroupPolicy : (flags & 2) != 0 ? WifiProfileScope.CurrentUser : WifiProfileScope.AllUsers;
 
     /// <summary>WLAN_REALTIME_CONNECTION_QUALITY (Windows 11 24H2 and later); needs no Location access.</summary>
     public static WlanQuality ParseQuality(ReadOnlySpan<byte> data)

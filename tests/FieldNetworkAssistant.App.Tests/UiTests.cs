@@ -129,7 +129,7 @@ internal sealed class Harness : IAsyncDisposable
         Directory = directory ?? new TempDirectory();
         Network = FakeNetwork.WithDhcpLan();
         Configurator = new FakeConfigurator(Network);
-        var broker = new AddressBroker(Network, Network, new MemoryOwnedStore(), options: new AddressBrokerOptions { PollInterval = TimeSpan.FromMilliseconds(5), Configurator = Configurator });
+        var broker = new AddressBroker(Network, Network, new MemoryOwnedStore(), options: new AddressBrokerOptions { PollInterval = TimeSpan.FromMilliseconds(5), Configurator = Configurator, WifiProfiles = WifiScanner.Administrator });
         var platform = new PlatformServices(Network, broker, Network, Ping, Tcp, new FakeNames(), Startup, Wireless, systemRussian)
         {
             DhcpInfo = Dhcp,

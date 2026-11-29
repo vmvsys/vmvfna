@@ -232,6 +232,254 @@ public class WifiUiTests
         Assert.Equal(6, page.Rows.Count);
     }
 
+    private static async Task<WifiViewModel> ScannedAsync(Harness h)
+    {
+        await h.Vm.Wifi.ScanCommand.ExecuteAsync(null);
+        await Harness.SettleAsync(250);
+        return h.Vm.Wifi;
+    }
+
+    private static WifiRow Row(WifiViewModel page, string name) => page.Rows.First(r => r.Name.StartsWith(name, StringComparison.Ordinal) && !r.IsConnected);
+
+    [AvaloniaFact]
+    public async Task A_new_network_is_saved_with_its_password_after_confirmation()
+    {
+        await using var h = await WithWifiAsync();
+        var page = await ScannedAsync(h);
+        page.Selected = Row(page, "Neighbour");
+        await Harness.SettleAsync(250);
+        Assert.True(page.IsJoinFormShown);
+        Assert.True(page.NeedsPassword);
+        Assert.False(page.NeedsName);
+        Assert.False(page.CanChangePassword);
+        var box = h.Find<TextBox>(t => t.Name == "PasswordBox");
+        Assert.Equal('●', box.PasswordChar);
+        Assert.False(box.RevealPassword);
+
+        page.Password = "short";
+        await page.JoinCommand.ExecuteAsync(null);
+        Assert.True(page.IsError);
+        Assert.Empty(h.Ui.Confirmations);
+
+        page.Password = "neighbour-key-1";
+        h.Ui.Answer = false;
+        await page.JoinCommand.ExecuteAsync(null);
+        Assert.Empty(h.WifiScanner.Actions);
+        await h.ScreenshotAsync("wifi-join");
+
+        // A wrong password leaves nothing behind, in Windows or in the field.
+        h.Ui.Answer = true;
+        h.WifiScanner.ConnectProblem = "Windows could not connect: the password was refused";
+        await page.JoinCommand.ExecuteAsync(null);
+        Assert.True(page.IsError);
+        Assert.Contains("password was refused", page.Message);
+        Assert.Contains("removed again", page.Message);
+        Assert.Equal(3, h.WifiScanner.Saved.Count);
+        Assert.Equal(string.Empty, page.Password);
+
+        h.WifiScanner.ConnectProblem = null;
+        page.Password = "neighbour-key-1";
+        page.AutoConnect = true;
+        await page.JoinCommand.ExecuteAsync(null);
+        await Harness.SettleAsync(300);
+        Assert.False(page.IsError, page.Message);
+        var saved = h.WifiScanner.Saved["Neighbour with a very long netwo"];
+        Assert.Equal(WifiProfileScope.CurrentUser, saved.Scope);
+        var details = WifiProfileXml.Parse(saved.Xml)!;
+        Assert.Equal(("neighbour-key-1", true), (details.Key, details.AutoConnect));
+        Assert.True(page.Selected!.IsConnected);
+        Assert.False(page.IsJoinFormShown);
+        Assert.Equal(string.Empty, page.Password);
+        Assert.All(h.Ui.Messages, m => Assert.DoesNotContain("neighbour-key-1", m));
+    }
+
+    [AvaloniaFact]
+    public async Task A_hidden_network_needs_its_name_and_unsupported_ones_point_to_Windows()
+    {
+        await using var h = await WithWifiAsync();
+        var enterprise = h.WifiScanner.AccessPoints[4];
+        var page = await ScannedAsync(h);
+        page.Selected = Row(page, "(hidden");
+        Assert.False(page.IsJoinFormShown);
+        Assert.Contains("Windows Wi-Fi settings", page.JoinNote);
+
+        h.WifiScanner.AccessPoints[4] = enterprise with { Details = enterprise.Details with { Authentication = ["PSK"] } };
+        page = await ScannedAsync(h);
+        Assert.True(page.IsJoinFormShown);
+        Assert.True(page.NeedsName);
+        page.NetworkName = "Back office";
+        page.Password = "back office 2026";
+        await page.JoinCommand.ExecuteAsync(null);
+
+        var xml = h.WifiScanner.Saved["Back office"].Xml;
+        Assert.Contains("<nonBroadcast>true</nonBroadcast>", xml);
+        Assert.Contains(Convert.ToHexString("Back office"u8), xml);
+    }
+
+    [AvaloniaFact]
+    public async Task A_saved_password_can_be_replaced_and_typing_survives_a_loop()
+    {
+        await using var h = await WithWifiAsync();
+        var page = await ScannedAsync(h);
+        page.Selected = Row(page, "Site-Office");
+        Assert.True(page.CanChangePassword);
+        Assert.False(page.IsJoinFormShown);
+        page.ChangePasswordCommand.Execute(null);
+        Assert.True(page.IsJoinFormShown);
+        Assert.False(page.CanChooseAutoConnect);
+
+        page.Password = "typing";
+        page.Pause = TimeSpan.FromMilliseconds(20);
+        var run = page.LoopCommand.ExecuteAsync(null);
+        var before = h.WifiScanner.Scans;
+        await Harness.Until(() => h.WifiScanner.Scans >= before + 4);
+        page.Stop();
+        await run;
+        Assert.Equal("typing", page.Password);
+        Assert.True(page.IsJoinFormShown);
+
+        // A profile of all users that this account may not change stays as it was.
+        var old = h.WifiScanner.Saved["Site-Office"];
+        h.WifiScanner.ProtectAllUserProfiles = true;
+        page.Password = "new-office-key";
+        await page.JoinCommand.ExecuteAsync(null);
+        Assert.Contains("replaced", h.Ui.Messages[^1]);
+        Assert.Contains("does not let your account", page.Message);
+        Assert.Equal(old, h.WifiScanner.Saved["Site-Office"]);
+
+        h.WifiScanner.ProtectAllUserProfiles = false;
+        page.Password = "new-office-key";
+        await page.JoinCommand.ExecuteAsync(null);
+        Assert.False(page.IsError, page.Message);
+        Assert.Equal("new-office-key", WifiProfileXml.Parse(h.WifiScanner.Saved["Site-Office"].Xml)!.Key);
+    }
+
+    [AvaloniaFact]
+    public async Task A_new_password_goes_into_the_profile_Windows_uses_for_the_network()
+    {
+        await using var h = await WithWifiAsync();
+        var page = h.Vm.Wifi;
+        h.WifiScanner.Add("Neighbour at home", WifiJoinSecurity.Wpa2Personal, "old password 1", WifiProfileScope.CurrentUser, ssid: "Neighbour with a very long netwo");
+        h.WifiScanner.Networks.Add(new WifiNetwork { Ssid = "Neighbour with a very long netwo", ProfileName = "Neighbour at home" });
+        await ScannedAsync(h);
+        page.Selected = Row(page, "Neighbour");
+        page.ChangePasswordCommand.Execute(null);
+        page.Password = "new password 2";
+        await page.JoinCommand.ExecuteAsync(null);
+
+        Assert.False(page.IsError, page.Message);
+        Assert.Contains("'Neighbour at home' will be replaced", h.Ui.Messages[^1]);
+        Assert.Equal(4, h.WifiScanner.Saved.Count);
+        var details = WifiProfileXml.Parse(h.WifiScanner.Saved["Neighbour at home"].Xml)!;
+        Assert.Equal(("new password 2", "Neighbour with a very long netwo"), (details.Key, details.Ssid));
+    }
+
+    [AvaloniaFact]
+    public async Task Saved_passwords_are_shown_only_on_request_and_taken_off_the_screen_again()
+    {
+        await using var h = await WithWifiAsync();
+        var page = h.Vm.Wifi;
+        var tabs = h.Window.GetVisualDescendants().OfType<TabControl>().Single();
+        tabs.SelectedIndex = WifiViewModel.SavedTab;
+        await Harness.Until(() => page.Profiles.Count == 3);
+        Assert.Equal(["Guest network", "Site-Office", "Workshop router"], page.Profiles.Select(p => p.Name));
+        Assert.Equal("All users", page.Profiles[1].Owner);
+        Assert.False(page.ShowKeyCommand.CanExecute(null));
+        Assert.DoesNotContain(h.WifiScanner.Actions, a => a.Action == "read-key");
+
+        var workshop = page.Profiles[2];
+        page.SelectedProfile = workshop;
+        h.Ui.Answer = false;
+        await page.ShowKeyCommand.ExecuteAsync(null);
+        Assert.False(page.IsKeyShown);
+        Assert.DoesNotContain(h.WifiScanner.Actions, a => a.Action == "read-key");
+
+        h.Ui.Answer = true;
+        await page.ShowKeyCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+        Assert.Equal("workshop pass 7", page.ShownKey);
+        Assert.Equal("workshop pass 7", h.Find<SelectableTextBlock>(t => t.Name == "ShownKeyText").Text);
+        await h.ScreenshotAsync("wifi-saved-password");
+        await page.CopyKeyCommand.ExecuteAsync(null);
+        Assert.Equal("workshop pass 7", h.Ui.Clipboard);
+
+        // Another network, another tab and another page each take it off the screen.
+        page.SelectedProfile = page.Profiles[0];
+        Assert.False(page.IsKeyShown);
+        page.SelectedProfile = workshop;
+        await page.ShowKeyCommand.ExecuteAsync(null);
+        tabs.SelectedIndex = 0;
+        await Harness.SettleAsync();
+        Assert.False(page.IsKeyShown);
+        tabs.SelectedIndex = WifiViewModel.SavedTab;
+        await Harness.SettleAsync();
+        await page.ShowKeyCommand.ExecuteAsync(null);
+        h.Vm.CurrentPage = h.Vm.Reports;
+        Assert.False(page.IsKeyShown);
+        var report = JsonExport.Write(await h.Vm.Reports.CollectAsync(null), ReportSections.Default);
+        Assert.DoesNotContain("workshop pass 7", report);
+        h.Vm.CurrentPage = page;
+        await Harness.SettleAsync(200);
+
+        page.SelectedProfile = page.Profiles[0];
+        await page.ShowKeyCommand.ExecuteAsync(null);
+        Assert.False(page.IsKeyShown);
+        Assert.Equal("This network has no shared password.", page.Message);
+
+        // A password of all users needs administrator rights, which are explained first.
+        page.SelectedProfile = page.Profiles[1];
+        var asked = h.Ui.Confirmations.Count;
+        h.Ui.Answers.Enqueue(true);
+        h.Ui.Answers.Enqueue(false);
+        await page.ShowKeyCommand.ExecuteAsync(null);
+        Assert.Equal(asked + 2, h.Ui.Confirmations.Count);
+        Assert.Contains("administrator", h.Ui.Messages[^1]);
+        Assert.False(page.IsKeyShown);
+        Assert.DoesNotContain(h.WifiScanner.Actions, a => a.Action == "admin-read-key");
+        await page.ShowKeyCommand.ExecuteAsync(null);
+        Assert.Equal("office-secret-1", page.ShownKey);
+        Assert.Contains(h.WifiScanner.Actions, a => a.Action == "admin-read-key");
+        page.HideKeyCommand.Execute(null);
+        Assert.False(page.IsKeyShown);
+    }
+
+    [AvaloniaFact]
+    public async Task Saved_networks_are_removed_and_used_only_after_confirmation()
+    {
+        await using var h = await WithWifiAsync();
+        var page = h.Vm.Wifi;
+        page.Tab = WifiViewModel.SavedTab;
+        await Harness.Until(() => page.Profiles.Count == 3);
+
+        page.SelectedProfile = page.Profiles.Single(p => p.Name == "Workshop router");
+        h.Ui.Answer = false;
+        await page.DeleteProfileCommand.ExecuteAsync(null);
+        await page.ConnectProfileCommand.ExecuteAsync(null);
+        Assert.Empty(h.WifiScanner.Actions);
+
+        h.Ui.Answer = true;
+        await page.ConnectProfileCommand.ExecuteAsync(null);
+        Assert.Equal(("connect", FakeNetwork.WifiId, "Workshop router"), h.WifiScanner.Actions[^1]);
+        await page.DeleteProfileCommand.ExecuteAsync(null);
+        await Harness.SettleAsync(200);
+        Assert.False(page.IsError, page.Message);
+        Assert.Equal(2, page.Profiles.Count);
+
+        h.WifiScanner.ProtectAllUserProfiles = true;
+        page.SelectedProfile = page.Profiles.Single(p => p.Name == "Site-Office");
+        h.Ui.Answers.Enqueue(true);
+        h.Ui.Answers.Enqueue(false);
+        await page.DeleteProfileCommand.ExecuteAsync(null);
+        Assert.Equal(2, h.WifiScanner.Saved.Count);
+        Assert.Equal("Nothing was changed.", page.Message);
+
+        page.SelectedProfile = page.Profiles.Single(p => p.Name == "Site-Office");
+        await page.DeleteProfileCommand.ExecuteAsync(null);
+        await Harness.SettleAsync(200);
+        Assert.Contains(h.WifiScanner.Actions, a => a.Action == "admin-delete");
+        Assert.Equal(["Guest network"], page.Profiles.Select(p => p.Name));
+    }
+
     [AvaloniaFact]
     public async Task The_language_switches_while_results_are_shown()
     {

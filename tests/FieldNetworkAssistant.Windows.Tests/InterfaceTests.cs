@@ -20,10 +20,10 @@ public class WirelessApiTests(ITestOutputHelper output)
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        // Scanning, connecting through a saved profile and disconnecting act only on request. No WlanSetProfile,
-        // WlanDeleteProfile, WlanGetProfile, WlanSetInterface, WlanSetProfileList or similar.
+        // Scanning, connecting, disconnecting and single saved profiles, each only on request. No WlanSetInterface,
+        // WlanSetProfileList, WlanSetProfilePosition, WlanSetSecuritySettings, WlanSaveTemporaryProfile or similar.
         Assert.Equal(
-            ["WlanCloseHandle", "WlanConnect", "WlanDisconnect", "WlanEnumInterfaces", "WlanFreeMemory", "WlanGetAvailableNetworkList", "WlanGetNetworkBssList", "WlanOpenHandle", "WlanQueryInterface", "WlanReasonCodeToString", "WlanRegisterNotification", "WlanScan"],
+            ["WlanCloseHandle", "WlanConnect", "WlanDeleteProfile", "WlanDisconnect", "WlanEnumInterfaces", "WlanFreeMemory", "WlanGetAvailableNetworkList", "WlanGetNetworkBssList", "WlanGetProfile", "WlanGetProfileList", "WlanOpenHandle", "WlanQueryInterface", "WlanReasonCodeToString", "WlanRegisterNotification", "WlanScan", "WlanSetProfile"],
             imports.Distinct(StringComparer.Ordinal));
     }
 
@@ -54,6 +54,29 @@ public class WirelessApiTests(ITestOutputHelper output)
         }
 
         Assert.NotNull(await scanner.ConnectAsync("not an adapter", "profile", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Profile_requests_for_an_adapter_that_does_not_exist_fail_with_a_message()
+    {
+        Require.Windows();
+        var scanner = new WindowsWirelessScanner(new OutputLog(output));
+        var token = TestContext.Current.CancellationToken;
+        var nowhere = Guid.NewGuid().ToString("B");
+
+        // Calls the real functions (where the component exists), which proves their declarations.
+        var list = await scanner.ListProfilesAsync(nowhere, token);
+        var read = await scanner.ReadProfileAsync(nowhere, "VMVFNA test", withKey: true, token);
+        var saved = await scanner.SaveProfileAsync(nowhere, "<WLANProfile/>", WifiProfileScope.CurrentUser, overwrite: false, token);
+        var removed = await scanner.DeleteProfileAsync(nowhere, "VMVFNA test", token);
+
+        output.WriteLine($"list: {list.Problem}; read: {read.Result}; save: {saved}; delete: {removed}");
+        Assert.Empty(list.Profiles);
+        Assert.NotNull(list.Problem);
+        Assert.False(read.Result.IsDone);
+        Assert.Null(read.Xml);
+        Assert.False(saved.IsDone);
+        Assert.False(removed.IsDone);
     }
 
     [Fact]

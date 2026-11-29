@@ -101,6 +101,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnCurrentPageChanged(PageViewModel value)
     {
+        // A password shown for a moment does not stay behind another page.
+        Wifi.HidePassword();
         Routes.IsShown = value == Routes;
         value.Activate();
     }

@@ -3,9 +3,10 @@ using System.Runtime.InteropServices;
 namespace FieldNetworkAssistant.Windows.Wireless;
 
 /// <summary>
-/// The Native Wifi functions in use. Besides reading, only three act, each on an explicit request of the user:
-/// scanning, connecting through a profile Windows already has, and disconnecting. The application has no means to
-/// create, change, read out or delete profiles and passwords, or to change adapter settings. A test enforces this list.
+/// The Native Wifi functions in use. Besides reading the state, they act only on an explicit request of the user:
+/// scanning, connecting through a saved profile, disconnecting, and reading, saving and deleting single profiles.
+/// The application has no means to change adapter settings, radio state, profile order or permissions. A test
+/// enforces this list.
 /// </summary>
 internal static class WlanNative
 {
@@ -55,6 +56,19 @@ internal static class WlanNative
 
     [DllImport("wlanapi.dll")]
     public static extern int WlanDisconnect(IntPtr handle, in Guid interfaceId, IntPtr reserved);
+
+    [DllImport("wlanapi.dll")]
+    public static extern int WlanGetProfileList(IntPtr handle, in Guid interfaceId, IntPtr reserved, out IntPtr list);
+
+    /// <param name="flags">In: whether the key is wanted readable. Out: the scope of the profile.</param>
+    [DllImport("wlanapi.dll", CharSet = CharSet.Unicode)]
+    public static extern int WlanGetProfile(IntPtr handle, in Guid interfaceId, string name, IntPtr reserved, out IntPtr xml, ref uint flags, out uint grantedAccess);
+
+    [DllImport("wlanapi.dll", CharSet = CharSet.Unicode)]
+    public static extern int WlanSetProfile(IntPtr handle, in Guid interfaceId, uint flags, string xml, string? allUserSecurity, int overwrite, IntPtr reserved, out uint reasonCode);
+
+    [DllImport("wlanapi.dll", CharSet = CharSet.Unicode)]
+    public static extern int WlanDeleteProfile(IntPtr handle, in Guid interfaceId, string name, IntPtr reserved);
 
     [DllImport("wlanapi.dll", CharSet = CharSet.Unicode)]
     public static extern int WlanReasonCodeToString(uint reasonCode, uint bufferLength, [Out] char[] buffer, IntPtr reserved);

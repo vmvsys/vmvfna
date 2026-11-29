@@ -21,6 +21,9 @@ internal sealed class RecordingUi : IUserInterface
 
     public bool Answer { get; set; } = true;
 
+    /// <summary>Answers for the next confirmations, one each; afterwards <see cref="Answer"/> applies again.</summary>
+    public Queue<bool> Answers { get; } = new();
+
     public string? SavePath { get; set; }
 
     public string? OpenPath { get; set; }
@@ -31,7 +34,7 @@ internal sealed class RecordingUi : IUserInterface
     {
         Confirmations.Add(title);
         Messages.Add(message);
-        return Task.FromResult(Answer);
+        return Task.FromResult(Answers.TryDequeue(out var next) ? next : Answer);
     }
 
     public Task<string?> PickSaveFileAsync(string title, string suggestedName, string typeName, string extension) => Task.FromResult(SavePath);

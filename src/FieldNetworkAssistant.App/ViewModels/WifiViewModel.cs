@@ -71,10 +71,13 @@ public sealed record SignalSeries(string Name, IReadOnlyList<SignalSample> Sampl
 
 /// <summary>
 /// Wi-Fi networks around the computer: a scan on request or in a loop, details of each access point, channel use,
-/// signal over time, and connecting through profiles Windows already has.
+/// signal over time, connecting, and the networks Windows has saved.
 /// </summary>
 public sealed partial class WifiViewModel : PageViewModel
 {
+    /// <summary>The position of the tab with the saved networks.</summary>
+    public const int SavedTab = 3;
+
     private const string LocationSettings = "ms-settings:privacy-location";
     private const string WifiSettings = "ms-settings:network-wifi";
     private const int GraphedStrongest = 4;
@@ -87,6 +90,7 @@ public sealed partial class WifiViewModel : PageViewModel
     private Func<string>? _statusText;
     private string? _heardThrough;
     private bool _building;
+    private (MacAddress, int)? _formFor;
 
     [ObservableProperty]
     private IReadOnlyList<AdapterChoice> _adapters = [];
@@ -130,6 +134,9 @@ public sealed partial class WifiViewModel : PageViewModel
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
     [NotifyCanExecuteChangedFor(nameof(DisconnectCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ShowKeyCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteProfileCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ConnectProfileCommand))]
     private bool _isChangingConnection;
 
     [ObservableProperty]
@@ -236,14 +243,20 @@ public sealed partial class WifiViewModel : PageViewModel
         {
             Clear();
         }
+        else if (value is not null && _savedFor is not null && value.Id != _savedFor)
+        {
+            ForgetProfiles();
+        }
     }
 
     public override void Relocalize()
     {
         base.Relocalize();
+        HidePassword();
         BuildChoices();
         Status = _statusText?.Invoke() ?? string.Empty;
         Rebuild();
+        ShowProfiles();
     }
 
     private void BuildChoices()
@@ -461,7 +474,6 @@ public sealed partial class WifiViewModel : PageViewModel
 
         // The table may clear the selection while its rows move.
         _building = true;
-        var changed = false;
         foreach (var entry in _services.WifiSurvey.Entries.OrderByDescending(e => e.HeardNow).ThenByDescending(e => e.Latest.RssiDbm).ToList())
         {
             var key = WifiSurvey.Key(entry.Latest);
@@ -482,13 +494,12 @@ public sealed partial class WifiViewModel : PageViewModel
                 {
                     Rows.Add(row);
                 }
-
-                changed = true;
             }
         }
 
-        // Keeps a sort order chosen by the user up to date.
-        if (!changed || View.SortDescriptions.Count > 0)
+        // Keeps a sort order chosen by the user up to date; not while something is being typed beside the table,
+        // because reordering takes the keyboard away.
+        if (View.SortDescriptions.Count > 0 && Password.Length == 0 && NetworkName.Length == 0)
         {
             View.Refresh();
         }
@@ -515,6 +526,7 @@ public sealed partial class WifiViewModel : PageViewModel
 
     private void ShowSelected()
     {
+        ShowJoinForm();
         if (Selected is not { } row)
         {
             SelectedFields = [];
@@ -653,11 +665,14 @@ public sealed partial class WifiViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanConnect))]
     private async Task ConnectAsync()
     {
-        if (SelectedAdapter is not { } adapter || Selected is not { } row || NetworkOf(row.AccessPoint) is not { ProfileName: { } profile })
+        if (SelectedAdapter is { } adapter && Selected is { } row && NetworkOf(row.AccessPoint) is { ProfileName: { } profile })
         {
-            return;
+            await ConnectWithAsync(adapter, profile);
         }
+    }
 
+    private async Task ConnectWithAsync(AdapterChoice adapter, string profile)
+    {
         var message = L.F("'{0}' will connect '{1}' using the profile Windows has saved. An existing Wi-Fi connection of this adapter is ended, and connections through it are interrupted. Windows chooses the access point.", profile, adapter.Name);
         if (!await _ui.ConfirmAsync(L.T("Connect to the network"), message, L.T("Connect")))
         {
@@ -710,6 +725,7 @@ public sealed partial class WifiViewModel : PageViewModel
             }
 
             await _network.RefreshAsync();
+            await ReloadProfilesAsync(adapter);
 
             // The table shows which access point is in use; a running loop will see it by itself.
             if (!IsScanning && Last is not null)
@@ -762,6 +778,7 @@ public sealed partial class WifiViewModel : PageViewModel
         _stop?.Cancel();
         _services.WifiSurvey.Clear();
         _heardThrough = null;
+        ForgetProfiles();
         _all.Clear();
         Rows.Clear();
         IsLocationDenied = false;

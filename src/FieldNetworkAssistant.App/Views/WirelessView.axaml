@@ -38,7 +38,7 @@
         <Button Content="{l:T 'Open Location settings'}" Command="{Binding OpenLocationSettingsCommand}" IsVisible="{Binding IsNameDenied}" />
       </StackPanel>
       <TextBlock Classes="label" TextWrapping="Wrap"
-                 Text="{l:T 'The application only reads Wi-Fi information. It never connects, disconnects or changes Wi-Fi profiles, passwords or preferences. Client isolation, firewall rules or wireless policies can prevent access to other devices.'}" />
+                 Text="{l:T 'This card only reads information; scanning, connecting and saved networks are on the Wi-Fi page. Client isolation, firewall rules or wireless policies can prevent access to other devices.'}" />
     </StackPanel>
   </Border>
 </UserControl>

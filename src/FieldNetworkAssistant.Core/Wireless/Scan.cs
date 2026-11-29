@@ -16,6 +16,9 @@ public sealed record WifiAccessPoint
 {
     public required MacAddress Bssid { get; init; }
 
+    /// <summary>The name exactly as received, in hexadecimal; needed to save the network. Null when hidden.</summary>
+    public string? SsidHex { get; init; }
+
     public int RssiDbm { get; init; }
 
     /// <summary>Driver reported link quality, 0-100.</summary>
@@ -192,10 +195,11 @@ public sealed record WifiScanResult
 }
 
 /// <summary>
-/// Active Wi-Fi functions, each used only when the user asks: scanning, connecting through a profile Windows already
-/// has, and disconnecting. Nothing here creates, changes, reads out or removes profiles or passwords.
+/// Active Wi-Fi functions, each used only when the user asks: scanning, connecting and disconnecting, and the saved
+/// profiles of Windows - listing, creating, reading out and removing them. Passwords pass through; the application
+/// never stores or logs them.
 /// </summary>
-public interface IWirelessScanner
+public interface IWirelessScanner : IWifiProfileStore
 {
     Task<WifiScanResult> ScanAsync(string adapterId, CancellationToken cancellationToken = default);
 
@@ -204,6 +208,12 @@ public interface IWirelessScanner
 
     /// <summary>Returns null on success, otherwise what went wrong.</summary>
     Task<string?> DisconnectAsync(string adapterId, CancellationToken cancellationToken = default);
+
+    /// <summary>The saved profiles of the adapter, without passwords.</summary>
+    Task<WifiProfileList> ListProfilesAsync(string adapterId, CancellationToken cancellationToken = default);
+
+    /// <summary>Stores a profile description in Windows.</summary>
+    Task<WifiProfileResult> SaveProfileAsync(string adapterId, string xml, WifiProfileScope scope, bool overwrite, CancellationToken cancellationToken = default);
 }
 
 public sealed class NoWirelessScanner : IWirelessScanner
@@ -220,4 +230,16 @@ public sealed class NoWirelessScanner : IWirelessScanner
 
     public Task<string?> DisconnectAsync(string adapterId, CancellationToken cancellationToken = default) =>
         Task.FromResult<string?>(Unsupported);
+
+    public Task<WifiProfileList> ListProfilesAsync(string adapterId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new WifiProfileList([], Unsupported));
+
+    public Task<WifiProfileRead> ReadProfileAsync(string adapterId, string name, bool withKey, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new WifiProfileRead(new(WifiProfileStatus.Failed, Unsupported)));
+
+    public Task<WifiProfileResult> SaveProfileAsync(string adapterId, string xml, WifiProfileScope scope, bool overwrite, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new WifiProfileResult(WifiProfileStatus.Failed, Unsupported));
+
+    public Task<WifiProfileResult> DeleteProfileAsync(string adapterId, string name, CancellationToken cancellationToken = default) =>
+        Task.FromResult(new WifiProfileResult(WifiProfileStatus.Failed, Unsupported));
 }

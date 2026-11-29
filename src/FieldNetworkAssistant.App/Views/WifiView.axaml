@@ -54,10 +54,10 @@
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsScanning}" />
         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
         <TextBlock Classes="label" TextWrapping="Wrap"
-                   Text="{l:T 'A scan reads the names of nearby networks, which needs Windows Location access; it runs only when you press a button. Connecting uses profiles Windows has saved. Profiles and passwords are never read, changed or deleted.'}" />
+                   Text="{l:T 'A scan reads the names of nearby networks, which needs Windows Location access; it runs only when you press a button. Passwords and saved networks are read or changed only when you ask; the program never stores or logs a password.'}" />
       </StackPanel>
 
-      <TabControl Grid.Row="3" x:Name="Tabs">
+      <TabControl Grid.Row="3" x:Name="Tabs" SelectedIndex="{Binding Tab, Mode=TwoWay}">
         <TabItem Header="{l:T 'Networks'}">
           <Grid RowDefinitions="Auto,*" ColumnDefinitions="*,Auto">
             <WrapPanel Grid.ColumnSpan="2">
@@ -96,16 +96,36 @@
               <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="12,8,8,0">
                   <Button Classes="close" DockPanel.Dock="Right" Content="✕" ToolTip.Tip="{l:T 'Close'}" Command="{Binding CloseDetailsCommand}" />
-                  <StackPanel Orientation="Horizontal" Spacing="8">
+                  <WrapPanel>
+                    <WrapPanel.Styles>
+                      <Style Selector="Button"><Setter Property="Margin" Value="0,0,6,4" /></Style>
+                    </WrapPanel.Styles>
                     <Button Classes="accent" Content="{l:T 'Connect'}" Command="{Binding ConnectCommand}" />
                     <Button Content="{l:T 'Copy address'}" Command="{Binding CopyBssidCommand}" />
-                  </StackPanel>
+                  </WrapPanel>
                 </DockPanel>
                 <ScrollViewer>
                   <StackPanel Margin="12,8" Spacing="8">
                     <Border Classes="banner warning" IsVisible="{Binding SelectedNote, Converter={x:Static ObjectConverters.IsNotNull}}">
                       <TextBlock Text="{Binding SelectedNote}" TextWrapping="Wrap" />
                     </Border>
+                    <TextBlock IsVisible="{Binding JoinNote, Converter={x:Static ObjectConverters.IsNotNull}}" Text="{Binding JoinNote}" TextWrapping="Wrap" />
+                    <Button x:Name="ChangePasswordButton" Content="{l:T 'Enter a new password'}" Command="{Binding ChangePasswordCommand}" IsVisible="{Binding CanChangePassword}" />
+                    <StackPanel x:Name="JoinForm" Spacing="6" IsVisible="{Binding IsJoinFormShown}">
+                      <StackPanel Spacing="3" IsVisible="{Binding NeedsName}">
+                        <TextBlock Classes="label" Text="{l:T 'Network name'}" />
+                        <TextBox x:Name="NetworkNameBox" Text="{Binding NetworkName}" />
+                      </StackPanel>
+                      <StackPanel Spacing="3" IsVisible="{Binding NeedsPassword}">
+                        <TextBlock Classes="label" Text="{l:T 'Password'}" />
+                        <TextBox x:Name="PasswordBox" PasswordChar="●" RevealPassword="{Binding ShowTyped}" Text="{Binding Password}" />
+                        <CheckBox Content="{l:T 'Show characters'}" IsChecked="{Binding ShowTyped}" />
+                      </StackPanel>
+                      <CheckBox IsChecked="{Binding AutoConnect}" IsVisible="{Binding CanChooseAutoConnect}">
+                        <TextBlock Text="{l:T 'Connect automatically when in range'}" TextWrapping="Wrap" />
+                      </CheckBox>
+                      <Button Classes="accent" Content="{l:T 'Save and connect'}" Command="{Binding JoinCommand}" />
+                    </StackPanel>
                     <ItemsControl ItemsSource="{Binding SelectedFields}" />
                   </StackPanel>
                 </ScrollViewer>
@@ -157,6 +177,42 @@
                        Text="{l:T 'The network selected in the table (thick line), the connected one and the strongest others. Use Loop scan and walk around to find weak spots; a gap means the network was not heard.'}" />
             <Border Grid.Row="1" Classes="card" Padding="8">
               <v:SignalGraph Series="{Binding Signals}" />
+            </Border>
+          </Grid>
+        </TabItem>
+        <TabItem Header="{l:T 'Saved networks'}">
+          <Grid RowDefinitions="Auto,*,Auto">
+            <WrapPanel>
+              <WrapPanel.Styles>
+                <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,8,8" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+              </WrapPanel.Styles>
+              <Button Content="{l:T 'Refresh'}" Command="{Binding LoadProfilesCommand}" />
+              <Button Content="{l:T 'Connect'}" Command="{Binding ConnectProfileCommand}" />
+              <Button Content="{l:T 'Show password'}" Command="{Binding ShowKeyCommand}" />
+              <Button Content="{l:T 'Remove'}" Command="{Binding DeleteProfileCommand}" />
+              <TextBlock Text="{Binding ProfilesStatus}" />
+            </WrapPanel>
+            <Border Grid.Row="1" Classes="card" Padding="0">
+              <DataGrid x:Name="ProfileGrid" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=TwoWay}" IsReadOnly="True" AutoGenerateColumns="False"
+                        CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T 'Saved network'}" Binding="{Binding Name}" SortMemberPath="Name" Width="230" x:DataType="vm:WifiProfileRow" />
+                  <DataGridTextColumn Header="{l:T 'Security'}" Binding="{Binding Security}" SortMemberPath="Security" Width="250" x:DataType="vm:WifiProfileRow" />
+                  <DataGridTextColumn Header="{l:T 'Auto-connect'}" Binding="{Binding Automatic}" SortMemberPath="Automatic" Width="160" x:DataType="vm:WifiProfileRow" />
+                  <DataGridTextColumn Header="{l:T 'Saved for'}" Binding="{Binding Owner}" SortMemberPath="Owner" Width="220" x:DataType="vm:WifiProfileRow" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <Border x:Name="KeyPanel" Grid.Row="2" Classes="banner warning" Margin="0,8,0,0" IsVisible="{Binding IsKeyShown}">
+              <WrapPanel>
+                <WrapPanel.Styles>
+                  <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,2,10,2" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+                </WrapPanel.Styles>
+                <TextBlock Text="{l:T 'Password:'}" />
+                <SelectableTextBlock x:Name="ShownKeyText" Text="{Binding ShownKey}" FontFamily="Consolas, monospace" FontSize="15" TextWrapping="Wrap" MaxWidth="520" />
+                <Button Content="{l:T 'Copy'}" Command="{Binding CopyKeyCommand}" />
+                <Button Content="{l:T 'Hide'}" Command="{Binding HideKeyCommand}" />
+              </WrapPanel>
             </Border>
           </Grid>
         </TabItem>

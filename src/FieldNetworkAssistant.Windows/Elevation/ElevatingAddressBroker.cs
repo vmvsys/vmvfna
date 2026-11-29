@@ -29,7 +29,7 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
         _log = log ?? NullLog.Instance;
         if (runDirectly ?? Elevation.IsElevated)
         {
-            _local = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, _log), _log, new AddressBrokerOptions { Dhcp = new WindowsDhcpRenewer(), Configurator = new WindowsIpConfigurator(_log) });
+            _local = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, _log), _log, new AddressBrokerOptions { Dhcp = new WindowsDhcpRenewer(), Configurator = new WindowsIpConfigurator(_log), WifiProfiles = new Wireless.WindowsWirelessScanner(_log) });
         }
     }
 
@@ -119,6 +119,24 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
         }
 
         return await ((IAddressBroker?)_local ?? _remote!).SetIpv4Async(adapterId, configuration, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A user action, so it may show the elevation prompt.</summary>
+    public async Task<(BrokerResult Result, string? Key)> ReadWifiKeyAsync(string adapterId, string profile, CancellationToken cancellationToken = default)
+    {
+        var ready = await PrepareAsync(cancellationToken).ConfigureAwait(false);
+        return ready.IsSuccess
+            ? await ((IAddressBroker?)_local ?? _remote!).ReadWifiKeyAsync(adapterId, profile, cancellationToken).ConfigureAwait(false)
+            : (ready, null);
+    }
+
+    /// <summary>A user action, so it may show the elevation prompt.</summary>
+    public async Task<BrokerResult> DeleteWifiProfileAsync(string adapterId, string profile, CancellationToken cancellationToken = default)
+    {
+        var ready = await PrepareAsync(cancellationToken).ConfigureAwait(false);
+        return ready.IsSuccess
+            ? await ((IAddressBroker?)_local ?? _remote!).DeleteWifiProfileAsync(adapterId, profile, cancellationToken).ConfigureAwait(false)
+            : ready;
     }
 
     public async Task<BrokerResult> RemoveAsync(string adapterId, Ipv4Address address, CancellationToken cancellationToken = default)

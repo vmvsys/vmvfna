@@ -177,14 +177,28 @@ public static class WifiBytes
         ("Lab 6E", "", 0, 50)));
 }
 
-/// <summary>Answers scans from a list and remembers what was asked of it.</summary>
+/// <summary>Answers scans from a list, keeps saved profiles like Windows and remembers what was asked of it.</summary>
 public sealed class FakeWifiScanner : IWirelessScanner
 {
     private DateTimeOffset _time = new(2026, 11, 29, 12, 0, 0, TimeSpan.Zero);
 
+    public FakeWifiScanner()
+    {
+        Add("Site-Office", WifiJoinSecurity.Wpa3Transition, "office-secret-1", WifiProfileScope.AllUsers);
+        Add("Guest network", WifiJoinSecurity.Open, null, WifiProfileScope.CurrentUser, ssid: "Guest");
+        Add("Workshop router", WifiJoinSecurity.Wpa2Personal, "workshop pass 7", WifiProfileScope.CurrentUser);
+        Administrator = new ElevatedStore(this);
+    }
+
     public List<WifiAccessPoint> AccessPoints { get; } = [.. WifiBytes.Office()];
 
     public List<WifiNetwork> Networks { get; } = [.. WifiBytes.OfficeNetworks()];
+
+    /// <summary>The profile store: the description with the key readable, and the scope.</summary>
+    public Dictionary<string, (string Xml, WifiProfileScope Scope)> Saved { get; } = [];
+
+    /// <summary>The same store as a process with administrator rights sees it.</summary>
+    public IWifiProfileStore Administrator { get; }
 
     public MacAddress? Connected { get; set; } = MacAddress.Parse("00:11:22:33:44:01");
 
@@ -195,11 +209,23 @@ public sealed class FakeWifiScanner : IWirelessScanner
     /// <summary>The message a connection attempt ends with; null for success.</summary>
     public string? ConnectProblem { get; set; }
 
+    /// <summary>Windows refuses to change or delete profiles of all users without administrator rights.</summary>
+    public bool ProtectAllUserProfiles { get; set; }
+
     public TimeSpan Delay { get; set; }
 
     public int Scans { get; private set; }
 
     public List<(string Action, string AdapterId, string Profile)> Actions { get; } = [];
+
+    public void Add(string name, WifiJoinSecurity security, string? password, WifiProfileScope scope, string? ssid = null) =>
+        Saved[name] = (WifiProfileXml.Build(new WifiJoin
+        {
+            Name = name,
+            Ssid = System.Text.Encoding.UTF8.GetBytes(ssid ?? name),
+            Security = security,
+            Password = password,
+        }), scope);
 
     public async Task<WifiScanResult> ScanAsync(string adapterId, CancellationToken cancellationToken = default)
     {
@@ -223,8 +249,8 @@ public sealed class FakeWifiScanner : IWirelessScanner
         Actions.Add(("connect", adapterId, profileName));
         if (ConnectProblem is null)
         {
-            var network = Networks.First(n => n.ProfileName == profileName);
-            Connected = AccessPoints.First(a => a.Ssid == network.Ssid).Bssid;
+            var ssid = WifiProfileXml.Parse(Saved[profileName].Xml)!.Ssid;
+            Connected = AccessPoints.FirstOrDefault(a => a.Ssid == ssid)?.Bssid ?? Connected;
             for (var i = 0; i < Networks.Count; i++)
             {
                 Networks[i] = Networks[i] with { IsConnected = Networks[i].ProfileName == profileName };
@@ -244,5 +270,113 @@ public sealed class FakeWifiScanner : IWirelessScanner
         }
 
         return Task.FromResult<string?>(null);
+    }
+
+    public Task<WifiProfileList> ListProfilesAsync(string adapterId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Problem is { } problem
+            ? new WifiProfileList([], problem)
+            : new WifiProfileList(Saved.Select(p =>
+            {
+                var details = WifiProfileXml.Parse(p.Value.Xml)!;
+                return new WifiProfile(p.Key, p.Value.Scope, details.Ssid, details.Security, details.AutoConnect);
+            }).ToList()));
+
+    public Task<WifiProfileRead> ReadProfileAsync(string adapterId, string name, bool withKey, CancellationToken cancellationToken = default)
+    {
+        Actions.Add((withKey ? "read-key" : "read", adapterId, name));
+        return Task.FromResult(Read(name, withKey, administrator: false));
+    }
+
+    public Task<WifiProfileResult> SaveProfileAsync(string adapterId, string xml, WifiProfileScope scope, bool overwrite, CancellationToken cancellationToken = default)
+    {
+        var details = WifiProfileXml.Parse(xml)!;
+        Actions.Add(("save", adapterId, details.Name));
+        if (Saved.TryGetValue(details.Name, out var old))
+        {
+            if (!overwrite || old.Scope != scope)
+            {
+                return Task.FromResult(new WifiProfileResult(WifiProfileStatus.AlreadyExists));
+            }
+
+            if (ProtectAllUserProfiles && old.Scope == WifiProfileScope.AllUsers)
+            {
+                return Task.FromResult(new WifiProfileResult(WifiProfileStatus.AccessDenied));
+            }
+        }
+
+        Saved[details.Name] = (xml, scope);
+        var index = Networks.FindIndex(n => n.Ssid == details.Ssid);
+        var entry = new WifiNetwork { Ssid = details.Ssid, ProfileName = details.Name };
+        if (index < 0)
+        {
+            Networks.Add(entry);
+        }
+        else
+        {
+            Networks[index] = Networks[index] with { ProfileName = details.Name };
+        }
+
+        return Task.FromResult(WifiProfileResult.Done);
+    }
+
+    public Task<WifiProfileResult> DeleteProfileAsync(string adapterId, string name, CancellationToken cancellationToken = default)
+    {
+        Actions.Add(("delete", adapterId, name));
+        return Task.FromResult(Delete(name, administrator: false));
+    }
+
+    private WifiProfileRead Read(string name, bool withKey, bool administrator)
+    {
+        if (!Saved.TryGetValue(name, out var profile))
+        {
+            return new(new(WifiProfileStatus.NotFound, "Windows has no saved profile with this name."));
+        }
+
+        // As Windows does: without the permission the call succeeds, but the key stays encrypted.
+        var readable = withKey && (administrator || profile.Scope != WifiProfileScope.AllUsers);
+        var xml = readable ? profile.Xml : System.Text.RegularExpressions.Regex.Replace(
+            profile.Xml.Replace("<protected>false</protected>", "<protected>true</protected>"),
+            "<keyMaterial>.*?</keyMaterial>",
+            "<keyMaterial>01000000D08C9DDF</keyMaterial>");
+        return new(WifiProfileResult.Done, xml, profile.Scope);
+    }
+
+    private WifiProfileResult Delete(string name, bool administrator)
+    {
+        if (!Saved.TryGetValue(name, out var profile))
+        {
+            return new(WifiProfileStatus.NotFound);
+        }
+
+        if (!administrator && ProtectAllUserProfiles && profile.Scope == WifiProfileScope.AllUsers)
+        {
+            return new(WifiProfileStatus.AccessDenied);
+        }
+
+        Saved.Remove(name);
+        for (var i = 0; i < Networks.Count; i++)
+        {
+            if (Networks[i].ProfileName == name)
+            {
+                Networks[i] = Networks[i] with { ProfileName = null, IsConnected = false };
+            }
+        }
+
+        return WifiProfileResult.Done;
+    }
+
+    private sealed class ElevatedStore(FakeWifiScanner owner) : IWifiProfileStore
+    {
+        public Task<WifiProfileRead> ReadProfileAsync(string adapterId, string name, bool withKey, CancellationToken cancellationToken = default)
+        {
+            owner.Actions.Add(("admin-read-key", adapterId, name));
+            return Task.FromResult(owner.Read(name, withKey, administrator: true));
+        }
+
+        public Task<WifiProfileResult> DeleteProfileAsync(string adapterId, string name, CancellationToken cancellationToken = default)
+        {
+            owner.Actions.Add(("admin-delete", adapterId, name));
+            return Task.FromResult(owner.Delete(name, administrator: true));
+        }
     }
 }

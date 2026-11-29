@@ -133,7 +133,8 @@ public class LayoutTests
         // Names the simulated devices report about themselves, and a term that is the same in Russian.
         || text is "Gate camera" or "ICMP ping" || text.StartsWith("Lab ", StringComparison.Ordinal)
         // Network names and the names of Wi-Fi standards.
-        || text.StartsWith("Neighbour", StringComparison.Ordinal) || text.StartsWith("Example Networks", StringComparison.Ordinal) || text.StartsWith("Guest network", StringComparison.Ordinal);
+        || text.StartsWith("Neighbour", StringComparison.Ordinal) || text.StartsWith("Example Networks", StringComparison.Ordinal) || text.StartsWith("Guest network", StringComparison.Ordinal)
+        || text.StartsWith("Workshop router", StringComparison.Ordinal) || text.StartsWith("workshop pass", StringComparison.Ordinal);
 
     private static async Task<Harness> PopulatedAsync(bool russian, double width, double height, System.Net.IPEndPoint discovery, int cameraPort, System.Net.IPEndPoint ssdp, int agentPort)
     {
@@ -286,10 +287,19 @@ public class LayoutTests
             if (page == h.Vm.Wifi)
             {
                 var wifiTabs = h.Window.GetVisualDescendants().OfType<TabControl>().Single();
-                foreach (var (index, name) in new[] { (1, "WifiChannels"), (2, "WifiSignal") })
+                foreach (var (index, name) in new[] { (1, "WifiChannels"), (2, "WifiSignal"), (3, "WifiSaved") })
                 {
                     wifiTabs.SelectedIndex = index;
                     await Harness.SettleAsync(250);
+                    if (index == WifiViewModel.SavedTab)
+                    {
+                        // With a password on screen, the fullest state of the tab.
+                        h.Vm.Wifi.SelectedProfile = h.Vm.Wifi.Profiles.Single(p => p.Name == "Workshop router");
+                        await h.Vm.Wifi.ShowKeyCommand.ExecuteAsync(null);
+                        Assert.True(h.Vm.Wifi.IsKeyShown);
+                        await Harness.SettleAsync(200);
+                    }
+
                     await ExamineAsync(name);
                     await ScrollThroughAsync(name);
                 }

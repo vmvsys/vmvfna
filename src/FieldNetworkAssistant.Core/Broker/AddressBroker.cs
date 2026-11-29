@@ -4,6 +4,7 @@ using FieldNetworkAssistant.Core.Diagnostics;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
+using FieldNetworkAssistant.Core.Wireless;
 
 namespace FieldNetworkAssistant.Core.Broker;
 
@@ -16,6 +17,9 @@ public sealed record AddressBrokerOptions
     public IDhcpRenewer? Dhcp { get; init; }
 
     public IIpConfigurator? Configurator { get; init; }
+
+    /// <summary>Saved Wi-Fi profiles, for the requests that need administrator rights.</summary>
+    public IWifiProfileStore? WifiProfiles { get; init; }
 
     /// <summary>How long to wait for Windows to show new IP settings.</summary>
     public TimeSpan ApplyTimeout { get; init; } = TimeSpan.FromSeconds(10);
@@ -280,6 +284,62 @@ public sealed class AddressBroker : IAddressBroker
         }
 
         return await ConfirmAsync(adapter, configuration, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<(BrokerResult Result, string? Key)> ReadWifiKeyAsync(string adapterId, string profile, CancellationToken cancellationToken = default)
+    {
+        var (store, adapter, refusal) = WifiRequest(adapterId, profile, L.T("Reading saved Wi-Fi passwords is not available."));
+        if (refusal is not null)
+        {
+            return (refusal, null);
+        }
+
+        // The fact is recorded; neither the network name nor the password is.
+        _log.Info("A saved Wi-Fi password was requested by the user", ("adapter", adapter!.Name));
+        var key = await WifiProfiles.ReadKeyAsync(store!, adapter.Id, profile, cancellationToken).ConfigureAwait(false);
+        return key.State switch
+        {
+            WifiKeyState.Found => (BrokerResult.Ok, key.Key),
+            WifiKeyState.NoKey => (new(BrokerStatus.Failed, L.T("This network has no shared password.")), null),
+            WifiKeyState.NeedsElevation => (new(BrokerStatus.AccessDenied, L.T("Windows did not reveal the password, even with administrator rights.")), null),
+            _ => (new(BrokerStatus.Failed, key.Message ?? L.T("Windows did not return the saved profile.")), null),
+        };
+    }
+
+    public async Task<BrokerResult> DeleteWifiProfileAsync(string adapterId, string profile, CancellationToken cancellationToken = default)
+    {
+        var (store, adapter, refusal) = WifiRequest(adapterId, profile, L.T("Removing saved Wi-Fi profiles is not available."));
+        if (refusal is not null)
+        {
+            return refusal;
+        }
+
+        _log.Info("Removal of a saved Wi-Fi profile requested by the user", ("adapter", adapter!.Name));
+        var result = await store!.DeleteProfileAsync(adapter.Id, profile, cancellationToken).ConfigureAwait(false);
+        return result.Status switch
+        {
+            WifiProfileStatus.Done => BrokerResult.Ok,
+            WifiProfileStatus.AccessDenied => new(BrokerStatus.AccessDenied, L.T("Windows denied the change. Administrator rights are required.")),
+            _ => new(BrokerStatus.Failed, result.Message ?? L.T("Windows did not remove the profile.")),
+        };
+    }
+
+    private (IWifiProfileStore? Store, AdapterSnapshot? Adapter, BrokerResult? Refusal) WifiRequest(string adapterId, string profile, string unavailable)
+    {
+        if (_options.WifiProfiles is not { } store)
+        {
+            return (null, null, new(BrokerStatus.Rejected, unavailable));
+        }
+
+        if (string.IsNullOrEmpty(profile) || profile.Length > 255)
+        {
+            return (null, null, new(BrokerStatus.Rejected, L.T("Invalid adapter or profile.")));
+        }
+
+        var adapter = _environment.Capture().FindAdapter(adapterId);
+        return adapter is null ? (null, null, new(BrokerStatus.AdapterUnavailable, L.T("The network adapter is not present.")))
+            : adapter.Kind != AdapterKind.Wireless ? (null, null, new(BrokerStatus.Rejected, L.T("Invalid adapter or profile.")))
+            : (store, adapter, null);
     }
 
     /// <summary>Reports success only when Windows shows what was asked for.</summary>

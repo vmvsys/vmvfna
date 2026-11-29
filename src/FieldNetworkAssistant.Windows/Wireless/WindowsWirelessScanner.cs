@@ -6,8 +6,9 @@ using FieldNetworkAssistant.Core.Wireless;
 namespace FieldNetworkAssistant.Windows.Wireless;
 
 /// <summary>
-/// Scanning, connecting through a saved profile and disconnecting, with the Native Wifi API. Each call opens its own
-/// handle and closes it again, so that nothing keeps listening between the requests of the user.
+/// Scanning, connecting, disconnecting and saved profiles with the Native Wifi API. Each call opens its own handle
+/// and closes it again, so that nothing keeps listening between the requests of the user. Profile descriptions may
+/// hold passwords and are therefore never written to the log.
 /// </summary>
 public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScanner
 {
@@ -21,6 +22,12 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
     private const uint AcmConnectionComplete = 10;
     private const uint AcmConnectionAttemptFail = 11;
     private const int MaxListBytes = 8 * 1024 * 1024;
+    private const int ErrorAlreadyExists = 183;
+    private const int ErrorBadProfile = 1206;
+    private const int ErrorNotFound = 1168;
+    private const uint ProfileFlagUser = 2;
+    private const uint ProfileFlagPlaintextKey = 4;
+    private const int MaxProfileChars = 256 * 1024;
 
     /// <summary>Offset of the reason code in WLAN_CONNECTION_NOTIFICATION_DATA.</summary>
     private const int ReasonOffset = 560;
@@ -58,6 +65,159 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
                 return Refused(status);
             },
             cancellationToken);
+
+    public Task<WifiProfileList> ListProfilesAsync(string adapterId, CancellationToken cancellationToken = default) =>
+        Task.Run(() => ListProfiles(adapterId, cancellationToken), cancellationToken);
+
+    public Task<WifiProfileRead> ReadProfileAsync(string adapterId, string name, bool withKey, CancellationToken cancellationToken = default) =>
+        Task.Run(
+            () =>
+            {
+                using var session = Session.Open(adapterId);
+                return session.Problem is { } problem
+                    ? new WifiProfileRead(new(WifiProfileStatus.Failed, problem))
+                    : Read(session, name, withKey);
+            },
+            cancellationToken);
+
+    public Task<WifiProfileResult> SaveProfileAsync(string adapterId, string xml, WifiProfileScope scope, bool overwrite, CancellationToken cancellationToken = default) =>
+        Task.Run(
+            () =>
+            {
+                if (scope == WifiProfileScope.GroupPolicy)
+                {
+                    return new WifiProfileResult(WifiProfileStatus.AccessDenied, L.T("This profile is set by your organisation and cannot be changed."));
+                }
+
+                using var session = Session.Open(adapterId);
+                if (session.Problem is { } problem)
+                {
+                    return new WifiProfileResult(WifiProfileStatus.Failed, problem);
+                }
+
+                var id = session.Id;
+                var flags = scope == WifiProfileScope.CurrentUser ? ProfileFlagUser : 0;
+                var status = WlanNative.WlanSetProfile(session.Handle, in id, flags, xml, null, overwrite ? 1 : 0, IntPtr.Zero, out var reason);
+                if (status == 0)
+                {
+                    _log.Info("A Wi-Fi profile was saved on request");
+                    return WifiProfileResult.Done;
+                }
+
+                _log.Warn("Windows did not save a Wi-Fi profile", ("error", status), ("reason", reason));
+                return status == ErrorBadProfile
+                    ? new(WifiProfileStatus.Failed, L.F("Windows did not accept the profile: {0}", ReasonText(reason)))
+                    : Failure(status);
+            },
+            cancellationToken);
+
+    public Task<WifiProfileResult> DeleteProfileAsync(string adapterId, string name, CancellationToken cancellationToken = default) =>
+        Task.Run(
+            () =>
+            {
+                using var session = Session.Open(adapterId);
+                if (session.Problem is { } problem)
+                {
+                    return new WifiProfileResult(WifiProfileStatus.Failed, problem);
+                }
+
+                var id = session.Id;
+                var status = WlanNative.WlanDeleteProfile(session.Handle, in id, name, IntPtr.Zero);
+                if (status == 0)
+                {
+                    _log.Info("A Wi-Fi profile was removed on request");
+                    return WifiProfileResult.Done;
+                }
+
+                return Failure(status);
+            },
+            cancellationToken);
+
+    private WifiProfileList ListProfiles(string adapterId, CancellationToken cancellationToken)
+    {
+        using var session = Session.Open(adapterId);
+        if (session.Problem is { } problem)
+        {
+            return new([], problem);
+        }
+
+        var id = session.Id;
+        var status = WlanNative.WlanGetProfileList(session.Handle, in id, IntPtr.Zero, out var pointer);
+        if (status != 0)
+        {
+            return new([], L.F("Windows did not return the saved networks (error {0}).", status));
+        }
+
+        try
+        {
+            var count = Math.Clamp(Marshal.ReadInt32(pointer), 0, 4096);
+            var names = WlanData.ParseProfileList(Copy(pointer, 8 + (count * WlanData.ProfileEntrySize)));
+            var profiles = new List<WifiProfile>(names.Count);
+            foreach (var (name, scope) in names)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                // Without the key; a profile whose description cannot be read is still listed.
+                var read = Read(session, name, withKey: false);
+                var details = read.Xml is null ? null : WifiProfileXml.Parse(read.Xml);
+                profiles.Add(new WifiProfile(name, scope, details?.Ssid, details?.Security, details?.AutoConnect));
+            }
+
+            return new(profiles);
+        }
+        catch (InvalidDataException ex)
+        {
+            _log.Error("The saved Wi-Fi profiles could not be decoded", ex);
+            return new([], L.T("The wireless driver returned data that could not be read."));
+        }
+        finally
+        {
+            WlanNative.WlanFreeMemory(pointer);
+        }
+    }
+
+    private static WifiProfileRead Read(Session session, string name, bool withKey)
+    {
+        var id = session.Id;
+        var flags = withKey ? ProfileFlagPlaintextKey : 0;
+        var status = WlanNative.WlanGetProfile(session.Handle, in id, name, IntPtr.Zero, out var pointer, ref flags, out _);
+        if (status != 0)
+        {
+            return new(Failure(status));
+        }
+
+        try
+        {
+            var length = 0;
+            while (length < MaxProfileChars && Marshal.ReadInt16(pointer, length * 2) != 0)
+            {
+                length++;
+            }
+
+            return new(WifiProfileResult.Done, Marshal.PtrToStringUni(pointer, length), WlanData.ProfileScope(flags));
+        }
+        finally
+        {
+            WlanNative.WlanFreeMemory(pointer);
+        }
+    }
+
+    private static WifiProfileResult Failure(int status) => status switch
+    {
+        ErrorAccessDenied => new(WifiProfileStatus.AccessDenied, L.T("Windows did not allow this. Check Location access and the permissions of your account.")),
+        ErrorAlreadyExists => new(WifiProfileStatus.AlreadyExists, L.T("A saved profile with this name exists.")),
+        ErrorNotFound => new(WifiProfileStatus.NotFound, L.T("Windows has no saved profile with this name.")),
+        _ => new(WifiProfileStatus.Failed, L.F("Windows refused the request (error {0}).", status)),
+    };
+
+    private static string ReasonText(uint reason)
+    {
+        var text = new char[512];
+        var described = WlanNative.WlanReasonCodeToString(reason, (uint)text.Length, text, IntPtr.Zero) == 0
+            ? new string(text).TrimEnd('\0').Trim()
+            : string.Empty;
+        return described.Length > 0 ? described : L.F("reason code {0}", reason);
+    }
 
     private WifiScanResult Scan(string adapterId, CancellationToken cancellationToken)
     {
@@ -222,11 +382,7 @@ public sealed class WindowsWirelessScanner(IAppLog? log = null) : IWirelessScann
 
         if (reason is { } failure)
         {
-            var text = new char[512];
-            var described = WlanNative.WlanReasonCodeToString(failure, (uint)text.Length, text, IntPtr.Zero) == 0
-                ? new string(text).TrimEnd('\0').Trim()
-                : string.Empty;
-            return L.F("Windows could not connect: {0}", described.Length > 0 ? described : L.F("reason code {0}", failure));
+            return L.F("Windows could not connect: {0}", ReasonText(failure));
         }
 
         return finished ? null : L.T("Windows did not confirm the connection in time. Check the connection state.");
