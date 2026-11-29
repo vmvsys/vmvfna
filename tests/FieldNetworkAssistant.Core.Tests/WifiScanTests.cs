@@ -176,6 +176,77 @@ public class WifiScanTests
         Assert.Equal(15, ChannelAnalysis.Channels(WifiBand.Band6, []).Count);
     }
 
+    private static WifiAccessPoint At(ulong address, int mhz, int rssi, string name, params byte[][] more) =>
+        Heard(mhz, [Ssid(name), .. more]) with { Bssid = new MacAddress(address), RssiDbm = rssi };
+
+    [Fact]
+    public void The_own_network_is_not_counted_against_its_channel()
+    {
+        var mine = At(0x001122334401, 2412, -35, "Mine", BssLoad(5, 200));
+        var heard = new[]
+        {
+            mine,
+            At(0x021122334402, 2412, -36, "Mine-guest"),      // a second name of the same radio
+            At(0x00AABBCCDDEE, 5180, -50, "Mine"),            // the same network on another band
+            At(0x0000AA000001, 2437, -60, "Neighbour"),
+            At(0x0000AA000002, 2462, -55, "Neighbour 2"),
+        };
+        var own = ChannelAnalysis.OwnNetwork(heard, mine.Bssid);
+        Assert.Equal(3, own.Count);
+
+        var advice = ChannelAnalysis.Advise(WifiBand.Band2400, heard, own, mine.Bssid)!;
+        Assert.Equal((1, ChannelQuality.Clean, 0), (advice.Best.Channel, advice.Best.Quality, advice.Best.Networks));
+        Assert.Equal(1, advice.Current!.Channel);
+        Assert.True(advice.KeepCurrent);
+
+        // Counted as a neighbour, the own network would make its channel the worst.
+        var counted = ChannelAnalysis.Advise(WifiBand.Band2400, heard, [])!;
+        Assert.NotEqual(1, counted.Best.Channel);
+        Assert.Null(counted.Current);
+
+        // Chosen by name instead of by the connection.
+        Assert.Equal(2, ChannelAnalysis.OwnNetwork(heard, null, "Mine").Count);
+
+        // A neighbour takes the own channel over: another one is proposed.
+        var crowded = heard.Append(At(0x0000AA000003, 2412, -45, "Loud")).ToList();
+        var move = ChannelAnalysis.Advise(WifiBand.Band2400, crowded, ChannelAnalysis.OwnNetwork(crowded, mine.Bssid), mine.Bssid)!;
+        Assert.False(move.KeepCurrent);
+        Assert.NotEqual(1, move.Best.Channel);
+        Assert.Equal(ChannelQuality.Busy, move.Current!.Quality);
+    }
+
+    [Fact]
+    public void Strength_overlap_and_airtime_decide_how_disturbed_a_channel_is()
+    {
+        double Score(int channel, params WifiAccessPoint[] heard) => ChannelAnalysis.Channels(WifiBand.Band2400, heard).Single(c => c.Channel == channel).Score;
+
+        // Nothing at -90 dBm, fully at -50 dBm.
+        Assert.Equal(0, Score(6, At(1, 2437, -90, "a")));
+        Assert.Equal(0.5, Score(6, At(1, 2437, -70, "a")));
+        Assert.Equal(1, Score(6, At(1, 2437, -30, "a")));
+
+        // Partial overlap disturbs more than sharing the channel.
+        Assert.True(Score(6, At(1, 2432, -70, "a")) > Score(6, At(1, 2437, -70, "a")));
+
+        // Busy airtime of a neighbour on the channel counts.
+        Assert.Equal(1, Score(6, At(1, 2437, -70, "a", BssLoad(3, 255))));
+    }
+
+    [Fact]
+    public void In_5_GHz_a_channel_with_a_clean_wide_block_is_preferred()
+    {
+        var channels = ChannelAnalysis.Channels(WifiBand.Band5, [At(1, 5180, -60, "a")]);
+
+        // 40 is free itself but shares the 80 MHz block with the neighbour on 36.
+        Assert.Equal(40, channels.Single(c => c.Channel == 44).CleanWidthMhz);
+        Assert.Equal(20, channels.Single(c => c.Channel == 40).CleanWidthMhz);
+        Assert.Equal(80, channels.Single(c => c.Channel == 149).CleanWidthMhz);
+        Assert.Equal(20, channels.Single(c => c.Channel == 165).CleanWidthMhz);
+        var best = ChannelAnalysis.Recommend(channels)!;
+        Assert.Equal((149, 80, false), (best.Channel, best.CleanWidthMhz, best.IsDfs));
+        Assert.Equal(80, ChannelAnalysis.Recommend(ChannelAnalysis.Channels(WifiBand.Band6, []))!.CleanWidthMhz);
+    }
+
     [Fact]
     public void The_survey_keeps_history_names_and_missing_networks()
     {

@@ -66,6 +66,9 @@ public sealed class WifiRow(SurveyEntry entry, string? vendor) : ObservableObjec
 
 public sealed record ChannelRow(string Channel, string Networks, string Strongest, double Load, string Note, bool IsRecommended);
 
+/// <summary>The recommended channel of one band, as shown above the tabs.</summary>
+public sealed record AdviceCard(string Band, string Channel, string Rating, bool IsClean, bool IsBusy, string Detail, string Current);
+
 /// <summary>One line of the signal graph.</summary>
 public sealed record SignalSeries(string Name, IReadOnlyList<SignalSample> Samples, int Color);
 
@@ -91,6 +94,7 @@ public sealed partial class WifiViewModel : PageViewModel
     private string? _heardThrough;
     private bool _building;
     private (MacAddress, int)? _formFor;
+    private bool _readingConnection;
 
     [ObservableProperty]
     private IReadOnlyList<AdapterChoice> _adapters = [];
@@ -129,7 +133,30 @@ public sealed partial class WifiViewModel : PageViewModel
     [NotifyCanExecuteChangedFor(nameof(ScanCommand))]
     [NotifyCanExecuteChangedFor(nameof(LoopCommand))]
     [NotifyCanExecuteChangedFor(nameof(StopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleLoopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleScanCommand))]
+    [NotifyPropertyChangedFor(nameof(LoopButtonText))]
+    [NotifyPropertyChangedFor(nameof(ScanButtonText))]
     private bool _isScanning;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ToggleLoopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleScanCommand))]
+    [NotifyPropertyChangedFor(nameof(LoopButtonText))]
+    [NotifyPropertyChangedFor(nameof(ScanButtonText))]
+    private bool _isLooping;
+
+    /// <summary>The recommended channel of each band.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAdvice))]
+    private IReadOnlyList<AdviceCard> _advice = [];
+
+    /// <summary>Which network is the user's own and so is not counted as a neighbour.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<Choice<string>> _ownChoices = [];
+
+    [ObservableProperty]
+    private Choice<string>? _selectedOwn;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ConnectCommand))]
@@ -180,6 +207,7 @@ public sealed partial class WifiViewModel : PageViewModel
         _ui = ui;
         _network = network;
         View = new DataGridCollectionView(Rows);
+        Connection = new WirelessViewModel(services, ui, RefreshConnectionAsync);
         BuildChoices();
         SetStatus(Prompt);
         ShowChannels();
@@ -194,6 +222,58 @@ public sealed partial class WifiViewModel : PageViewModel
 
     public DataGridCollectionView View { get; }
 
+    /// <summary>The state of the adapter's own connection.</summary>
+    public WirelessViewModel Connection { get; }
+
+    /// <summary>The page is the visible one; only then is the connection read.</summary>
+    public bool IsShown { get; set; }
+
+    public bool HasAdvice => Advice.Count > 0;
+
+    public string LoopButtonText => IsLooping ? L.T("Stop loop") : L.T("Loop scan");
+
+    public string ScanButtonText => IsScanning && !IsLooping ? L.T("Stop") : L.T("Scan");
+
+    private bool CanToggleLoop => IsScanning ? IsLooping : SelectedAdapter is not null;
+
+    private bool CanToggleScan => IsScanning ? !IsLooping : SelectedAdapter is not null;
+
+    public override void Activate() => _ = RefreshConnectionAsync();
+
+    public async Task RefreshConnectionAsync()
+    {
+        if (SelectedAdapter is not { } adapter)
+        {
+            Connection.Hide();
+            return;
+        }
+
+        if (_readingConnection)
+        {
+            return;
+        }
+
+        _readingConnection = true;
+        try
+        {
+            var includeName = _services.Settings.Current.ReadWirelessNetworkName;
+            var info = await Task.Run(() => _services.Platform.Wireless.Query(adapter.Id, includeName));
+            if (SelectedAdapter?.Id == adapter.Id)
+            {
+                Connection.Show(info, _services.Platform.Wireless.History(adapter.Id));
+            }
+        }
+        catch (Exception ex)
+        {
+            // Wi-Fi details are optional; nothing else may depend on them.
+            _services.Log.Error("Wi-Fi information could not be read", ex);
+            Connection.Show(WirelessInfo.Unavailable(adapter.Id, L.T("Wi-Fi information could not be read.")), []);
+        }
+        finally
+        {
+            _readingConnection = false;
+        }
+    }
     public bool HasSelection => Selected is not null;
 
     /// <summary>Tests shorten the pause between the scans of a loop.</summary>
@@ -233,6 +313,13 @@ public sealed partial class WifiViewModel : PageViewModel
         }
 
         DisconnectCommand.NotifyCanExecuteChanged();
+        ToggleLoopCommand.NotifyCanExecuteChanged();
+        ToggleScanCommand.NotifyCanExecuteChanged();
+        if (IsShown)
+        {
+            _ = RefreshConnectionAsync();
+        }
+
         return present.Count > 0;
     }
 
@@ -247,6 +334,13 @@ public sealed partial class WifiViewModel : PageViewModel
         {
             ForgetProfiles();
         }
+
+        ToggleLoopCommand.NotifyCanExecuteChanged();
+        ToggleScanCommand.NotifyCanExecuteChanged();
+        if (IsShown)
+        {
+            _ = RefreshConnectionAsync();
+        }
     }
 
     public override void Relocalize()
@@ -254,6 +348,8 @@ public sealed partial class WifiViewModel : PageViewModel
         base.Relocalize();
         HidePassword();
         BuildChoices();
+        OnPropertyChanged(nameof(LoopButtonText));
+        OnPropertyChanged(nameof(ScanButtonText));
         Status = _statusText?.Invoke() ?? string.Empty;
         Rebuild();
         ShowProfiles();
@@ -326,6 +422,33 @@ public sealed partial class WifiViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(IsScanning))]
     public void Stop() => _stop?.Cancel();
 
+    /// <summary>The loop button starts the loop and, pressed again, stops it.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleLoop))]
+    private void ToggleLoop()
+    {
+        if (IsScanning)
+        {
+            Stop();
+        }
+        else
+        {
+            LoopCommand.Execute(null);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanToggleScan))]
+    private void ToggleScan()
+    {
+        if (IsScanning)
+        {
+            Stop();
+        }
+        else
+        {
+            ScanCommand.Execute(null);
+        }
+    }
+
     private async Task RunAsync(bool loop)
     {
         if (SelectedAdapter is not { } adapter)
@@ -335,6 +458,7 @@ public sealed partial class WifiViewModel : PageViewModel
 
         Fail(null);
         IsLocationDenied = false;
+        IsLooping = loop;
         IsScanning = true;
         using var stop = new CancellationTokenSource();
         _stop = stop;
@@ -365,6 +489,7 @@ public sealed partial class WifiViewModel : PageViewModel
         {
             _stop = null;
             IsScanning = false;
+            IsLooping = false;
             if (Last is null)
             {
                 SetStatus(Prompt);
@@ -600,20 +725,101 @@ public sealed partial class WifiViewModel : PageViewModel
             : d.Wps && !d.WpsSetupLocked ? L.T("WPS is announced. Its PIN method is a known weakness; consider switching WPS off on the access point.") : null;
     }
 
+    private const string OwnConnected = "";
+    private const string OwnNone = "\u0001";
+
+    partial void OnSelectedOwnChanged(Choice<string>? value)
+    {
+        if (!_building && value is not null)
+        {
+            ShowChannels();
+        }
+    }
+
+    /// <summary>The networks that can be chosen as the own one; the connected one is the default.</summary>
+    private void ShowOwnChoices()
+    {
+        var selected = SelectedOwn?.Value ?? OwnConnected;
+        var connected = Last is { } last ? ConnectedEntry(last)?.Latest.Ssid : null;
+        var choices = new List<Choice<string>>
+        {
+            new(OwnConnected, connected is null ? L.T("The connected network") : L.F("Connected: {0}", connected)),
+            new(OwnNone, L.T("None: count every network")),
+        };
+        choices.AddRange((Last?.AccessPoints ?? [])
+            .Select(a => a.Ssid)
+            .OfType<string>()
+            .Append(selected is OwnConnected or OwnNone ? null : selected)
+            .OfType<string>()
+            .Distinct()
+            .Order(StringComparer.CurrentCultureIgnoreCase)
+            .Select(name => new Choice<string>(name, name)));
+
+        // Replacing the list clears the drop-down, so it happens only when something changed.
+        var building = _building;
+        _building = true;
+        if (!choices.SequenceEqual(OwnChoices))
+        {
+            OwnChoices = choices;
+        }
+
+        SelectedOwn = OwnChoices.First(c => c.Value == selected);
+        _building = building;
+    }
+
+    private IReadOnlyList<WifiAccessPoint> OwnAccessPoints(WifiScanResult last) => (SelectedOwn?.Value ?? OwnConnected) switch
+    {
+        OwnConnected => ChannelAnalysis.OwnNetwork(last.AccessPoints, last.ConnectedBssid),
+        OwnNone => [],
+        var name => ChannelAnalysis.OwnNetwork(last.AccessPoints, null, name),
+    };
+
+    private static string Describe(ChannelQuality quality) => quality switch
+    {
+        ChannelQuality.Clean => L.T("clean"),
+        ChannelQuality.Good => L.T("good"),
+        _ => L.T("busy"),
+    };
+
+    private AdviceCard Card(WifiBand band, WifiScanResult last, IReadOnlyList<WifiAccessPoint> own)
+    {
+        var advice = ChannelAnalysis.Advise(band, last.AccessPoints, own, last.ConnectedBssid)!;
+
+        // An adapter without 6 GHz hears nothing there; proposing a channel would mislead.
+        if (!advice.AnyHeard && band == WifiBand.Band6)
+        {
+            return new(BandText(band), "-", L.T("Nothing heard"), false, false, L.T("The adapter may not support this band."), string.Empty);
+        }
+
+        var best = advice.Best;
+        var channel = L.F("channel {0}", best.Channel) + (best.CleanWidthMhz > 20 ? L.F(", up to {0} MHz", best.CleanWidthMhz) : string.Empty) + (best.IsDfs ? " (DFS)" : string.Empty);
+        var detail = !advice.AnyHeard ? L.T("Nothing heard in this band.")
+            : best.Networks == 0 ? L.T("No other networks on it.")
+            : L.F("Other networks: {0}, strongest {1} dBm.", best.Networks, best.StrongestDbm);
+        var current = advice.Current is not { } mine ? string.Empty
+            : advice.KeepCurrent ? L.F("Your channel {0}: keep it.", mine.Channel)
+            : L.F("Your channel now: {0} ({1}).", mine.Channel, Describe(mine.Quality));
+        return new(BandText(band), channel, Describe(best.Quality), best.Quality == ChannelQuality.Clean, best.Quality == ChannelQuality.Busy, detail, current);
+    }
+
     private void ShowChannels()
     {
+        ShowOwnChoices();
         var band = SelectedGraphBand?.Value ?? WifiBand.Band2400;
         var heard = Last?.AccessPoints ?? [];
         GraphBand = band;
         GraphAccessPoints = heard.Where(a => a.Band == band).ToList();
-        if (Last is null)
+        if (Last is not { } last)
         {
+            Advice = [];
             Channels = [];
             Recommendation = L.T("Scan first to see how the channels are used.");
             return;
         }
 
-        var loads = ChannelAnalysis.Channels(band, heard);
+        var own = OwnAccessPoints(last);
+        Advice = new[] { WifiBand.Band2400, WifiBand.Band5, WifiBand.Band6 }.Select(b => Card(b, last, own)).ToList();
+        var loads = ChannelAnalysis.Channels(band, heard.Except(own));
         var best = ChannelAnalysis.Recommend(loads);
         var scale = Math.Max(1, loads.Max(l => l.Score));
         Channels = loads.Select(l => new ChannelRow(
@@ -631,6 +837,7 @@ public sealed partial class WifiViewModel : PageViewModel
         else if (best is not null)
         {
             Recommendation = L.F("Least crowded here: channel {0} (overlapping networks: {1}).", best.Channel, best.Networks) + " "
+                + (own.Count > 0 ? L.T("Your own network is not counted.") + " " : string.Empty)
                 + L.T("An estimate from the networks heard at this place; it does not measure traffic or other interference.");
         }
     }

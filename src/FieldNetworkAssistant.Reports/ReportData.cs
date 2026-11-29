@@ -36,7 +36,7 @@ public enum ReportSections
 }
 
 /// <summary>A Wi-Fi network heard during this session.</summary>
-public sealed record WifiHeard(WifiAccessPoint AccessPoint, DateTimeOffset LastHeard, bool HeardInLastScan, string? Vendor);
+public sealed record WifiHeard(WifiAccessPoint AccessPoint, DateTimeOffset LastHeard, bool HeardInLastScan, string? Vendor, bool IsConnected = false);
 
 /// <summary>Everything a report can show. Collected by the application; credentials are never part of it.</summary>
 public sealed record ReportData

@@ -125,16 +125,17 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
             }).ToList(),
             L.T("Networks heard by this computer at the place of the scan, with the signal of the last time each was heard."));
 
+        var now = heard.Where(h => h.HeardInLastScan).Select(h => h.AccessPoint).ToList();
+        var own = ChannelAnalysis.OwnNetwork(now, heard.FirstOrDefault(h => h.IsConnected && h.HeardInLastScan)?.AccessPoint.Bssid);
         var recommendations = new[] { WifiBand.Band2400, WifiBand.Band5, WifiBand.Band6 }
-            .Select(band => (Band: band, Heard: heard.Where(h => h.HeardInLastScan).Select(h => h.AccessPoint).ToList()))
-            .Where(x => x.Heard.Any(a => a.Band == x.Band))
-            .Select(x => (x.Band, Best: ChannelAnalysis.Recommend(ChannelAnalysis.Channels(x.Band, x.Heard))))
-            .Where(x => x.Best is not null)
-            .Select(x => (L.T(x.Band == WifiBand.Band2400 ? "2.4 GHz" : x.Band == WifiBand.Band5 ? "5 GHz" : "6 GHz"), L.F("channel {0}", x.Best!.Channel)))
+            .Where(band => now.Any(a => a.Band == band))
+            .Select(band => (Band: band, Advice: ChannelAnalysis.Advise(band, now, own)))
+            .Where(x => x.Advice is not null)
+            .Select(x => (L.T(x.Band == WifiBand.Band2400 ? "2.4 GHz" : x.Band == WifiBand.Band5 ? "5 GHz" : "6 GHz"), L.F("channel {0}", x.Advice!.Best.Channel)))
             .ToArray();
         if (recommendations.Length > 0)
         {
-            yield return new ReportText(L.T("Least crowded channels, estimated from the networks heard in the last scan:"));
+            yield return new ReportText(L.T("Recommended channels, estimated from the neighbouring networks heard in the last scan (the connected network is not counted):"));
             yield return new ReportFields(Fields(recommendations));
         }
     }

@@ -79,9 +79,8 @@
         <StackPanel>
           <TextBlock Classes="label" Text=" " />
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="{l:T 'Loop trace'}" Command="{Binding LoopCommand}" />
-            <Button Classes="accent" Content="{l:T 'Trace / retrace'}" Command="{Binding StartCommand}" />
-            <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+            <Button x:Name="LoopButton" Content="{Binding LoopButtonText}" Command="{Binding ToggleLoopCommand}" />
+            <Button x:Name="TraceButton" Classes="accent" Content="{Binding TraceButtonText}" Command="{Binding ToggleTraceCommand}" />
           </StackPanel>
         </StackPanel>
       </WrapPanel>
@@ -145,8 +144,10 @@
 
       <StackPanel Grid.Row="4" Margin="0,8,0,0" Spacing="4">
         <TextBlock Classes="label" TextWrapping="Wrap"
-                   Text="{l:T 'Red dot: average. Blue cross: latest. Grey line: lowest to highest. Red bar: lost share. Bands: up to 100 ms green, up to 200 ms yellow, above red. Click a hop to show or hide its graph over time.'}" />
-        <ScrollViewer MaxHeight="230">
+                   Text="{l:T 'Red dot: average. Blue cross: latest. Grey line: lowest to highest. Red bar: lost share. Bands: up to 100 ms green, up to 200 ms yellow, above red.'}" />
+        <TextBlock Classes="label" TextWrapping="Wrap" IsVisible="{Binding ShowTimelines}"
+                   Text="{l:T 'Click a hop to show or hide its graph over time.'}" />
+        <ScrollViewer x:Name="TimelineScroll" MaxHeight="230" IsVisible="{Binding ShowTimelines}">
           <ItemsControl ItemsSource="{Binding Timelines}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="vm:TimelineRow">

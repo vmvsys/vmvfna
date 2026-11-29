@@ -133,10 +133,22 @@ public sealed partial class TracerouteViewModel : PageViewModel
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     [NotifyCanExecuteChangedFor(nameof(LoopCommand))]
     [NotifyCanExecuteChangedFor(nameof(StopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleLoopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleTraceCommand))]
+    [NotifyPropertyChangedFor(nameof(LoopButtonText))]
+    [NotifyPropertyChangedFor(nameof(TraceButtonText))]
     private bool _isRunning;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ToggleLoopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleTraceCommand))]
+    [NotifyPropertyChangedFor(nameof(LoopButtonText))]
+    [NotifyPropertyChangedFor(nameof(TraceButtonText))]
     private bool _isLooping;
+
+    /// <summary>Graphs over time are drawn for a loop trace; a single trace has too little to show in them.</summary>
+    [ObservableProperty]
+    private bool _showTimelines;
 
     [ObservableProperty]
     private string _summary = string.Empty;
@@ -177,6 +189,14 @@ public sealed partial class TracerouteViewModel : PageViewModel
 
     private bool CanStart => !IsRunning;
 
+    private bool CanToggleLoop => !IsRunning || IsLooping;
+
+    private bool CanToggleTrace => !IsRunning || !IsLooping;
+
+    public string LoopButtonText => IsLooping ? L.T("Stop loop") : L.T("Loop trace");
+
+    public string TraceButtonText => IsRunning && !IsLooping ? L.T("Stop") : L.T("Trace / retrace");
+
     private static Func<string> Prompt => () => L.T("Enter an address or a host name, then press Trace or Loop trace.");
 
     public override void Relocalize()
@@ -189,6 +209,8 @@ public sealed partial class TracerouteViewModel : PageViewModel
         }
 
         Summary = _summaryText?.Invoke() ?? string.Empty;
+        OnPropertyChanged(nameof(LoopButtonText));
+        OnPropertyChanged(nameof(TraceButtonText));
         Refresh();
     }
 
@@ -222,8 +244,8 @@ public sealed partial class TracerouteViewModel : PageViewModel
     {
         Fail(null);
         var text = Target.Trim();
-        IsRunning = true;
         IsLooping = loop;
+        IsRunning = true;
         using var stop = new CancellationTokenSource();
         _stop = stop;
         var names = new List<Task>();
@@ -359,11 +381,38 @@ public sealed partial class TracerouteViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(IsRunning))]
     public void Stop() => _stop?.Cancel();
 
+    /// <summary>The loop button starts the loop and, pressed again, stops it.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleLoop))]
+    private void ToggleLoop()
+    {
+        if (IsRunning)
+        {
+            Stop();
+        }
+        else
+        {
+            LoopCommand.Execute(null);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanToggleTrace))]
+    private void ToggleTrace()
+    {
+        if (IsRunning)
+        {
+            Stop();
+        }
+        else
+        {
+            StartCommand.Execute(null);
+        }
+    }
+
     /// <summary>Shows or hides the graph over time of a hop.</summary>
     [RelayCommand]
     private void ToggleGraph(HopRow? row)
     {
-        if (row is null)
+        if (row is null || !ShowTimelines)
         {
             return;
         }
@@ -386,6 +435,7 @@ public sealed partial class TracerouteViewModel : PageViewModel
     private void Reset(PathSession session)
     {
         _session = session;
+        ShowTimelines = IsLooping;
         _namesAsked.Clear();
         _names.Clear();
         _graphed.Clear();
@@ -428,18 +478,18 @@ public sealed partial class TracerouteViewModel : PageViewModel
         }
 
         // Unless the user chose otherwise, the end of the path is graphed.
-        IReadOnlyCollection<int> graphed = _graphsChosen ? _graphed : [session.Hops.Count];
+        IReadOnlyCollection<int> graphed = !ShowTimelines ? [] : _graphsChosen ? _graphed : [session.Hops.Count];
         foreach (var row in Hops)
         {
             row.IsGraphed = graphed.Contains(row.Number);
         }
 
         GraphRows = Hops.Select(h => h.Statistics).ToList();
-        ShowTimelines(session);
+        FillTimelines(session);
         ShowSummaryLines(session);
     }
 
-    private void ShowTimelines(PathSession session)
+    private void FillTimelines(PathSession session)
     {
         var wanted = Hops.Where(h => h.IsGraphed).Select(h => h.Number).ToList();
         foreach (var old in Timelines.Where(t => !wanted.Contains(t.Ttl)).ToList())
@@ -494,6 +544,7 @@ public sealed partial class TracerouteViewModel : PageViewModel
     {
         _stop?.Cancel();
         _session = null;
+        ShowTimelines = false;
         Hops.Clear();
         Timelines.Clear();
         GraphRows = [];

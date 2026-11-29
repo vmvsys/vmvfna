@@ -45,10 +45,9 @@
         <StackPanel>
           <TextBlock Classes="label" Text=" " />
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="{l:T 'Loop scan'}" Command="{Binding LoopCommand}"
+            <Button x:Name="LoopButton" Content="{Binding LoopButtonText}" Command="{Binding ToggleLoopCommand}"
                     ToolTip.Tip="{l:T 'Scans again and again and lists devices that appear or disappear.'}" />
-            <Button Classes="accent" Content="{l:T 'Scan / rescan'}" Command="{Binding StartCommand}" />
-            <Button Content="{l:T 'Stop'}" Command="{Binding CancelCommand}" />
+            <Button x:Name="ScanButton" Classes="accent" Content="{Binding ScanButtonText}" Command="{Binding ToggleScanCommand}" />
           </StackPanel>
         </StackPanel>
       </WrapPanel>

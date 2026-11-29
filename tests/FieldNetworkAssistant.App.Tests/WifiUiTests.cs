@@ -481,6 +481,67 @@ public class WifiUiTests
     }
 
     [AvaloniaFact]
+    public async Task Each_band_shows_a_recommended_channel_without_counting_the_own_network()
+    {
+        await using var h = await WithWifiAsync();
+        var page = h.Vm.Wifi;
+        Assert.False(page.HasAdvice);
+        await ScannedAsync(h);
+
+        Assert.Equal(["2.4 GHz", "5 GHz", "6 GHz"], page.Advice.Select(c => c.Band));
+        Assert.Equal("Connected: Site-Office", page.SelectedOwn!.Name);
+        var two = page.Advice[0];
+        Assert.Equal("channel 1", two.Channel);
+        Assert.StartsWith("Your channel now: 6", two.Current);
+
+        // The own access point on 36 is not a neighbour: nothing else is in that block.
+        var five = page.Advice[1];
+        Assert.Equal("channel 36, up to 80 MHz", five.Channel);
+        Assert.True(five.IsClean);
+        Assert.Equal("Your channel 36: keep it.", five.Current);
+        Assert.Contains(h.Window.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "channel 36, up to 80 MHz");
+
+        // Counting every network, the own one makes channel 36 look taken.
+        page.SelectedOwn = page.OwnChoices.Single(c => c.Name.StartsWith("None", StringComparison.Ordinal));
+        Assert.NotEqual("channel 36, up to 80 MHz", page.Advice[1].Channel);
+        Assert.Equal(string.Empty, page.Advice[1].Current);
+
+        // Another network can be named as the own one, and the choice survives the next scan.
+        page.SelectedOwn = page.OwnChoices.Single(c => c.Name == "Guest");
+        await ScannedAsync(h);
+        Assert.Equal("Guest", page.SelectedOwn!.Name);
+        Assert.Equal("channel 11", page.Advice[0].Channel);
+        Assert.Equal("Your channel 11: keep it.", page.Advice[0].Current);
+        await h.ScreenshotAsync("wifi-advice");
+    }
+
+    [AvaloniaFact]
+    public async Task The_loop_button_stops_the_loop_it_started()
+    {
+        await using var h = await WithWifiAsync();
+        var page = h.Vm.Wifi;
+        page.Pause = TimeSpan.FromMilliseconds(20);
+        Assert.DoesNotContain(h.Window.GetVisualDescendants().OfType<Button>(), b => b.IsEffectivelyVisible && b.Content as string == "Stop");
+
+        page.ToggleLoopCommand.Execute(null);
+        await Harness.Until(() => h.WifiScanner.Scans >= 2);
+        Assert.Equal("Stop loop", h.Find<Button>(b => b.Name == "LoopButton").Content);
+        Assert.False(page.ToggleScanCommand.CanExecute(null));
+        page.ToggleLoopCommand.Execute(null);
+        await Harness.Until(() => !page.IsScanning);
+        Assert.Equal("Loop scan", page.LoopButtonText);
+
+        // A single scan is stopped by its own button.
+        h.WifiScanner.Delay = TimeSpan.FromSeconds(30);
+        page.ToggleScanCommand.Execute(null);
+        await Harness.SettleAsync();
+        Assert.Equal("Stop", h.Find<Button>(b => b.Name == "ScanButton").Content);
+        Assert.False(page.ToggleLoopCommand.CanExecute(null));
+        page.ToggleScanCommand.Execute(null);
+        await Harness.Until(() => !page.IsScanning);
+    }
+
+    [AvaloniaFact]
     public async Task The_language_switches_while_results_are_shown()
     {
         await using var h = await WithWifiAsync(880);

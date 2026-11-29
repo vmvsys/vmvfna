@@ -2,7 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="using:FieldNetworkAssistant.App.Localization"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
-             xmlns:views="using:FieldNetworkAssistant.App.Views"
              x:Class="FieldNetworkAssistant.App.Views.NetworkView"
              x:DataType="vm:NetworkViewModel"
              x:Name="Root">
@@ -114,8 +113,6 @@
           </StackPanel>
         </Border>
       </Grid>
-
-      <views:WirelessView DataContext="{Binding Wireless}" IsVisible="{Binding IsVisible}" />
 
       <Border Classes="card">
         <StackPanel Spacing="6">

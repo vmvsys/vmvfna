@@ -103,6 +103,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         // A password shown for a moment does not stay behind another page.
         Wifi.HidePassword();
+        Wifi.IsShown = value == Wifi;
         Routes.IsShown = value == Routes;
         value.Activate();
     }

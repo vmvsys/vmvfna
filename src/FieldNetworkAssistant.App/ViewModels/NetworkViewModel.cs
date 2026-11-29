@@ -80,7 +80,6 @@ public sealed partial class NetworkViewModel : PageViewModel
     private readonly AppServices _services;
     private readonly IUserInterface _ui;
     private readonly MainViewModel _main;
-    private bool _refreshingWireless;
     private readonly DispatcherTimer _refreshTimer;
     private int _refreshVersion;
     private Task _latestRefresh = Task.CompletedTask;
@@ -160,7 +159,6 @@ public sealed partial class NetworkViewModel : PageViewModel
         _services = services;
         _ui = ui;
         _main = main;
-        Wireless = new WirelessViewModel(services, ui, RefreshAsync);
         services.Platform.Wireless.Changed += (_, _) => Dispatcher.UIThread.Post(async () => await RefreshAsync());
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _refreshTimer.Tick += async (_, _) => await RefreshAsync();
@@ -176,8 +174,6 @@ public sealed partial class NetworkViewModel : PageViewModel
     public override string Icon => "M3,3H21V15H3Z M5,5V13H19V5Z M11,15H13V18H20V20H4V18H11Z";
 
     public ObservableCollection<AdapterChoice> Adapters { get; } = [];
-
-    public WirelessViewModel Wireless { get; }
 
     private AdapterPolicy Policy => new(_services.Settings.Current.AllowVirtualAdapters);
 
@@ -251,43 +247,6 @@ public sealed partial class NetworkViewModel : PageViewModel
         UpdateAdapterList(snapshot);
         ShowAdapter(snapshot, owned);
         SnapshotChanged?.Invoke(this, EventArgs.Empty);
-        await ShowWirelessAsync(snapshot);
-    }
-
-    private async Task ShowWirelessAsync(NetworkSnapshot snapshot)
-    {
-        var adapter = snapshot.FindAdapter(SelectedAdapter?.Id);
-        if (adapter is not { Category: InterfaceCategory.WiFi })
-        {
-            Wireless.Hide();
-            return;
-        }
-
-        if (_refreshingWireless)
-        {
-            return;
-        }
-
-        _refreshingWireless = true;
-        try
-        {
-            var includeName = _services.Settings.Current.ReadWirelessNetworkName;
-            var info = await Task.Run(() => _services.Platform.Wireless.Query(adapter.Id, includeName));
-            if (SelectedAdapter?.Id == adapter.Id)
-            {
-                Wireless.Show(info, _services.Platform.Wireless.History(adapter.Id));
-            }
-        }
-        catch (Exception ex)
-        {
-            // Wi-Fi details are optional; nothing else may depend on them.
-            _services.Log.Error("Wi-Fi information could not be read", ex);
-            Wireless.Show(Core.Wireless.WirelessInfo.Unavailable(adapter.Id, L.T("Wi-Fi information could not be read.")), []);
-        }
-        finally
-        {
-            _refreshingWireless = false;
-        }
     }
 
     [RelayCommand(CanExecute = nameof(CanStart))]

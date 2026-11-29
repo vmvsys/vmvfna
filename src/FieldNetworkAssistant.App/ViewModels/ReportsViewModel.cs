@@ -199,7 +199,7 @@ public sealed partial class ReportsViewModel : PageViewModel
         var rtsp = _services.RtspResults.ToList();
         var trace = _services.LastTrace;
         var wifi = _services.WifiSurvey.Entries
-            .Select(e => new WifiHeard(e.Latest, e.LastSeen, e.HeardNow, _services.VendorName(e.Latest.Bssid)))
+            .Select(e => new WifiHeard(e.Latest, e.LastSeen, e.HeardNow, _services.VendorName(e.Latest.Bssid), e.Latest.Bssid == _services.WifiSurvey.Last?.ConnectedBssid))
             .ToList();
         return await Task.Run(() =>
         {

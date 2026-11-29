@@ -276,18 +276,10 @@ public class LayoutTests
             h.Vm.CurrentPage = page;
             await Harness.SettleAsync(250);
             await ExamineAsync(page.GetType().Name.Replace("ViewModel", string.Empty));
-            if (page == h.Vm.Network)
-            {
-                h.Vm.Network.SelectedAdapter = h.Vm.Network.Adapters.Single(a => a.Id == FakeNetwork.WifiId);
-                await h.Vm.Network.Wireless.ShowNetworkNameCommand.ExecuteAsync(null);
-                await Harness.SettleAsync(400);
-                await ExamineAsync("NetworkWifi");
-            }
-
             if (page == h.Vm.Wifi)
             {
                 var wifiTabs = h.Window.GetVisualDescendants().OfType<TabControl>().Single();
-                foreach (var (index, name) in new[] { (1, "WifiChannels"), (2, "WifiSignal"), (3, "WifiSaved") })
+                foreach (var (index, name) in new[] { (1, "WifiChannels"), (2, "WifiSignal"), (3, "WifiSaved"), (4, "WifiConnection") })
                 {
                     wifiTabs.SelectedIndex = index;
                     await Harness.SettleAsync(250);
@@ -298,6 +290,12 @@ public class LayoutTests
                         await h.Vm.Wifi.ShowKeyCommand.ExecuteAsync(null);
                         Assert.True(h.Vm.Wifi.IsKeyShown);
                         await Harness.SettleAsync(200);
+                    }
+
+                    if (index == 4)
+                    {
+                        await h.Vm.Wifi.Connection.ShowNetworkNameCommand.ExecuteAsync(null);
+                        await Harness.SettleAsync(400);
                     }
 
                     await ExamineAsync(name);

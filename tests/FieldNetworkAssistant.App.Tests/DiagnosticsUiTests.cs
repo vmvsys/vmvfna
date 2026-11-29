@@ -178,16 +178,10 @@ public class DhcpAndRouteUiTests
         Assert.Contains("average 12 ms", page.RoundTrip);
         Assert.Equal(3, page.GraphRows.Count);
 
-        // The end of the path is graphed over time; clicking other hops adds or removes theirs.
-        Assert.Equal(3, Assert.Single(page.Timelines).Ttl);
-        Assert.Equal(3, page.Timelines[0].Samples.Count);
-        page.ToggleGraphCommand.Execute(page.Hops[0]);
-        Assert.Equal([1, 3], page.Timelines.Select(l => l.Ttl));
-        page.ToggleGraphCommand.Execute(page.Hops[2]);
-        Assert.Equal([1], page.Timelines.Select(l => l.Ttl));
-        Assert.Equal([true, false, false], page.Hops.Select(r => r.IsGraphed));
+        // A single trace has no graphs over time; the table and the graph column show it.
+        Assert.False(page.ShowTimelines);
+        Assert.Empty(page.Timelines);
         Assert.Equal(3, h.Services.LastTrace!.Hops[0].Statistics!.Sent);
-        page.ToggleGraphCommand.Execute(page.Hops[2]);
         await h.ScreenshotAsync("traceroute");
 
         // In a narrow window the name and the extremes make room for the graph, and come back in a wide one.
@@ -216,6 +210,17 @@ public class DhcpAndRouteUiTests
         Assert.False(page.IsRunning);
         Assert.StartsWith("Trace stopped after", page.Summary);
         Assert.NotEmpty(page.Hops);
+
+        // The end of the path is graphed over time; clicking other hops adds or removes theirs.
+        Assert.Equal(3, Assert.Single(page.Timelines).Ttl);
+        Assert.Equal(page.Session!.Rounds, page.Timelines[0].Samples.Count);
+        page.ToggleGraphCommand.Execute(page.Hops[0]);
+        Assert.Equal([1, 3], page.Timelines.Select(l => l.Ttl));
+        page.ToggleGraphCommand.Execute(page.Hops[2]);
+        Assert.Equal([1], page.Timelines.Select(l => l.Ttl));
+        Assert.Equal([true, false, false], page.Hops.Select(r => r.IsGraphed));
+        page.ToggleGraphCommand.Execute(page.Hops[2]);
+        await h.ScreenshotAsync("traceroute-loop");
 
         h.Path.Delay = TimeSpan.FromSeconds(30);
         var running = page.StartCommand.ExecuteAsync(null);

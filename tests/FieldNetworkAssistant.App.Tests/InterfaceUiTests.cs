@@ -83,7 +83,6 @@ public class MultiInterfaceUiTests
         Assert.Equal([FakeNetwork.EthId, FakeNetwork.WifiId], page.Adapters.Select(a => a.Id));
         Assert.StartsWith("[Wi-Fi]", page.Adapters[1].Display);
         Assert.Equal(FakeNetwork.EthId, page.SelectedAdapter!.Id);
-        Assert.False(page.Wireless.IsVisible);
         Assert.Contains("'Wi-Fi' is on the same IP network", page.SharedSubnetNote);
 
         page.ShowAllAdapters = true;
@@ -100,7 +99,11 @@ public class MultiInterfaceUiTests
     {
         await using var h = await LaptopAsync();
         await SelectAsync(h, FakeNetwork.WifiId);
-        var wifi = h.Vm.Network.Wireless;
+
+        // The details of the Wi-Fi connection are on the Wi-Fi page.
+        h.Vm.CurrentPage = h.Vm.Wifi;
+        var wifi = h.Vm.Wifi.Connection;
+        await Harness.Until(() => wifi.IsAvailable);
 
         Assert.True(wifi.IsVisible);
         Assert.Equal("Connected", wifi.State);
@@ -115,7 +118,8 @@ public class MultiInterfaceUiTests
         await Harness.Until(() => wifi.Network == "Site-Office");
         Assert.StartsWith("00:11:22:33:44:01", wifi.AccessPoint);
         Assert.Contains("WPA2-Personal", wifi.Security);
-        await h.ScreenshotAsync("6-network-wifi");
+        h.Find<TabControl>().SelectedIndex = 4;
+        await h.ScreenshotAsync("6-wifi-connection");
 
         await wifi.HideNetworkNameCommand.ExecuteAsync(null);
         await Harness.Until(() => wifi.Network.Contains("Not read"));
@@ -127,7 +131,9 @@ public class MultiInterfaceUiTests
         await using var h = await LaptopAsync();
         h.Wireless.LocationAllowed = false;
         await SelectAsync(h, FakeNetwork.WifiId);
-        var wifi = h.Vm.Network.Wireless;
+        h.Vm.CurrentPage = h.Vm.Wifi;
+        var wifi = h.Vm.Wifi.Connection;
+        await Harness.Until(() => wifi.IsAvailable);
         await wifi.ShowNetworkNameCommand.ExecuteAsync(null);
         await Harness.Until(() => wifi.IsNameDenied);
         Assert.Contains("Location access", wifi.Notice);

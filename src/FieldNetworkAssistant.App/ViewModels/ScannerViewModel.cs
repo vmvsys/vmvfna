@@ -189,6 +189,10 @@ public sealed partial class ScannerViewModel : PageViewModel
 
     /// <summary>A loop scan is running: the subnet is scanned again and again.</summary>
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ToggleLoopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleScanCommand))]
+    [NotifyPropertyChangedFor(nameof(LoopButtonText))]
+    [NotifyPropertyChangedFor(nameof(ScanButtonText))]
     private bool _isLooping;
 
     [ObservableProperty]
@@ -211,6 +215,10 @@ public sealed partial class ScannerViewModel : PageViewModel
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     [NotifyCanExecuteChangedFor(nameof(LoopCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleLoopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleScanCommand))]
+    [NotifyPropertyChangedFor(nameof(LoopButtonText))]
+    [NotifyPropertyChangedFor(nameof(ScanButtonText))]
     private bool _isScanning;
 
     [ObservableProperty]
@@ -312,6 +320,8 @@ public sealed partial class ScannerViewModel : PageViewModel
 
     public override void Relocalize()
     {
+        OnPropertyChanged(nameof(LoopButtonText));
+        OnPropertyChanged(nameof(ScanButtonText));
         base.Relocalize();
         CanAddSubnet = false;
         BuildChoices(SelectedMode.Value, SelectedFilter.Value);
@@ -384,6 +394,34 @@ public sealed partial class ScannerViewModel : PageViewModel
     public IReadOnlyDictionary<Ipv4Address, HostResult> Results => _results;
 
     private bool CanStart => !IsScanning;
+
+    private bool CanToggleLoop => !IsScanning || IsLooping;
+
+    private bool CanToggleScan => !IsScanning || !IsLooping;
+
+    public string LoopButtonText => IsLooping ? L.T("Stop loop") : L.T("Loop scan");
+
+    public string ScanButtonText => IsScanning && !IsLooping ? L.T("Stop") : L.T("Scan / rescan");
+
+    /// <summary>The loop button starts the loop and, pressed again, stops it.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleLoop))]
+    private void ToggleLoop() => Toggle(LoopCommand);
+
+    [RelayCommand(CanExecute = nameof(CanToggleScan))]
+    private void ToggleScan() => Toggle(StartCommand);
+
+    private void Toggle(IAsyncRelayCommand start)
+    {
+        if (IsScanning)
+        {
+            CancelCommand.Execute(null);
+        }
+        else if (!LoopCommand.IsRunning && !StartCommand.IsRunning)
+        {
+            // A command reads the adapter before it marks itself as scanning; a second press in that moment does nothing.
+            start.Execute(null);
+        }
+    }
 
     public void Open(Ipv4Subnet subnet)
     {

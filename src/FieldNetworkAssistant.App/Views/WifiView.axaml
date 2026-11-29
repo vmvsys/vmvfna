@@ -13,7 +13,7 @@
     </Style>
   </UserControl.Styles>
   <ScrollViewer x:Name="PageScroll">
-    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=720}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,*">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=730}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*">
       <TextBlock Classes="title" Text="Wi-Fi" Margin="0,0,0,10" />
       <WrapPanel Grid.Row="1">
         <WrapPanel.Styles>
@@ -30,9 +30,10 @@
         <StackPanel>
           <TextBlock Classes="label" Text=" " />
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="{l:T 'Loop scan'}" Command="{Binding LoopCommand}" />
-            <Button Classes="accent" Content="{l:T 'Scan'}" Command="{Binding ScanCommand}" />
-            <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+            <Button x:Name="LoopButton" Content="{Binding LoopButtonText}" Command="{Binding ToggleLoopCommand}"
+                    ToolTip.Tip="{l:T 'A scan reads the names of nearby networks, which needs Windows Location access; it runs only when you press a button. Passwords and saved networks are read or changed only when you ask; the program never stores or logs a password.'}" />
+            <Button x:Name="ScanButton" Classes="accent" Content="{Binding ScanButtonText}" Command="{Binding ToggleScanCommand}"
+                    ToolTip.Tip="{l:T 'A scan reads the names of nearby networks, which needs Windows Location access; it runs only when you press a button. Passwords and saved networks are read or changed only when you ask; the program never stores or logs a password.'}" />
           </StackPanel>
         </StackPanel>
         <StackPanel>
@@ -53,11 +54,32 @@
         </Border>
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsScanning}" />
         <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
-        <TextBlock Classes="label" TextWrapping="Wrap"
-                   Text="{l:T 'A scan reads the names of nearby networks, which needs Windows Location access; it runs only when you press a button. Passwords and saved networks are read or changed only when you ask; the program never stores or logs a password.'}" />
       </StackPanel>
 
-      <TabControl Grid.Row="3" x:Name="Tabs" SelectedIndex="{Binding Tab, Mode=TwoWay}">
+      <!-- The recommended channel of each band, the own network not counted. -->
+      <ItemsControl x:Name="AdviceCards" Grid.Row="3" ItemsSource="{Binding Advice}" IsVisible="{Binding HasAdvice}" Margin="0,0,0,4">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid Rows="1" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:AdviceCard">
+            <Border Classes="card" Padding="10,6" Margin="0,0,8,0">
+              <StackPanel Spacing="1">
+                <TextBlock Classes="label" Text="{Binding Band}" />
+                <TextBlock Text="{Binding Channel}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Rating}" FontWeight="SemiBold" TextWrapping="Wrap"
+                           Classes.good="{Binding IsClean}" Classes.bad="{Binding IsBusy}" />
+                <TextBlock Classes="label" Text="{Binding Detail}" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Current}" TextWrapping="Wrap" IsVisible="{Binding Current, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <TabControl Grid.Row="4" x:Name="Tabs" SelectedIndex="{Binding Tab, Mode=TwoWay}">
         <TabItem Header="{l:T 'Networks'}">
           <Grid RowDefinitions="Auto,*" ColumnDefinitions="*,Auto">
             <WrapPanel Grid.ColumnSpan="2">
@@ -143,7 +165,11 @@
               <RowDefinition Height="2*" MinHeight="150" />
             </Grid.RowDefinitions>
             <DockPanel Margin="0,0,0,8">
-              <ComboBox Width="140" Margin="0,0,12,0" VerticalAlignment="Center" ItemsSource="{Binding GraphBands}" SelectedItem="{Binding SelectedGraphBand}" />
+              <StackPanel Margin="0,0,12,0" Spacing="4" VerticalAlignment="Center">
+                <ComboBox Width="220" ItemsSource="{Binding GraphBands}" SelectedItem="{Binding SelectedGraphBand}" />
+                <ComboBox x:Name="OwnNetworkBox" Width="220" ItemsSource="{Binding OwnChoices}" SelectedItem="{Binding SelectedOwn}"
+                          ToolTip.Tip="{l:T 'Your own network. It is not counted as a neighbour when channels are recommended.'}" />
+              </StackPanel>
               <TextBlock x:Name="RecommendationText" Text="{Binding Recommendation}" TextWrapping="Wrap" VerticalAlignment="Center" />
             </DockPanel>
             <Border Grid.Row="1" Classes="card" Padding="8">
@@ -215,6 +241,11 @@
               </WrapPanel>
             </Border>
           </Grid>
+        </TabItem>
+        <TabItem Header="{l:T 'Connection'}">
+          <ScrollViewer>
+            <v:WirelessView DataContext="{Binding Connection}" IsVisible="{Binding IsVisible}" VerticalAlignment="Top" />
+          </ScrollViewer>
         </TabItem>
       </TabControl>
     </Grid>
