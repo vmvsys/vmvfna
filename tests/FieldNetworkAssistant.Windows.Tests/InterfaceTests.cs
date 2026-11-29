@@ -27,6 +27,18 @@ public class WirelessApiTests(ITestOutputHelper output)
             imports.Distinct(StringComparer.Ordinal));
     }
 
+    /// <summary>Written at once, unlike test output, so that a call that never returns can be named.</summary>
+    private static void Step(string text)
+    {
+        if (Environment.GetEnvironmentVariable("FNA_TRACE") is { Length: > 0 } path)
+        {
+            lock (typeof(WirelessApiTests))
+            {
+                File.AppendAllText(path, $"{DateTime.UtcNow:HH:mm:ss.fff} {text}{Environment.NewLine}");
+            }
+        }
+    }
+
     [Fact]
     public void Connection_parameters_have_the_native_layout()
     {
@@ -47,13 +59,16 @@ public class WirelessApiTests(ITestOutputHelper output)
 
         foreach (var adapter in environment.Capture().Adapters.Where(a => a.Category != InterfaceCategory.WiFi))
         {
+            Step($"scan {adapter.Name}");
             var result = await scanner.ScanAsync(adapter.Id, TestContext.Current.CancellationToken);
             output.WriteLine($"{adapter.Name}: {result.Problem} location={result.LocationDenied} found={result.AccessPoints.Count}");
             Assert.Empty(result.AccessPoints);
             Assert.False(result.Succeeded);
         }
 
+        Step("connect, not an adapter");
         Assert.NotNull(await scanner.ConnectAsync("not an adapter", "profile", TestContext.Current.CancellationToken));
+        Step("scan test done");
     }
 
     [Fact]
@@ -66,14 +81,22 @@ public class WirelessApiTests(ITestOutputHelper output)
 
         // Where the component exists and its service runs, this calls the real functions and so checks their
         // declarations; elsewhere only the refusal is checked. The output tells which of the two happened.
+        Step("ListProfilesAsync");
         var list = await scanner.ListProfilesAsync(nowhere, token);
+        Step("ReadProfileAsync");
         var read = await scanner.ReadProfileAsync(nowhere, "VMVFNA test", withKey: true, token);
+        Step("SaveProfileAsync");
         var saved = await scanner.SaveProfileAsync(nowhere, "<WLANProfile/>", WifiProfileScope.CurrentUser, overwrite: false, token);
+        Step("DeleteProfileAsync");
         var removed = await scanner.DeleteProfileAsync(nowhere, "VMVFNA test", token);
+        Step("ConnectAsync");
         var connected = await scanner.ConnectAsync(nowhere, "VMVFNA test", token);
+        Step("DisconnectAsync");
         var disconnected = await scanner.DisconnectAsync(nowhere, token);
+        Step("ScanAsync");
         var scanned = await scanner.ScanAsync(nowhere, token);
 
+        Step("profile test done");
         output.WriteLine($"list: {list.Problem}");
         output.WriteLine($"read: {read.Result.Status} {read.Result.Message}");
         output.WriteLine($"save: {saved.Status} {saved.Message}");
