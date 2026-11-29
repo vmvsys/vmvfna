@@ -96,9 +96,7 @@ public class IpSettingsUiTests
         // The form offers the settings typed before.
         h.Network.Put(h.Network.Eth with { Addresses = [] });
         await page.RefreshAsync();
-
-        // A refresh gives way to a newer one, so wait for the result rather than for this call.
-        await Harness.Until(() => page.Snapshot.FindAdapter(h.Network.Eth.Id)!.Addresses.Count == 0);
+        Assert.Empty(page.Snapshot.FindAdapter(h.Network.Eth.Id)!.Addresses);
         await ClickAsync(h);
         Assert.Equal(("192.168.1.200", "255.255.255.0"), (page.StaticAddress, page.StaticMask));
     }

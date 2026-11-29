@@ -83,6 +83,7 @@ public sealed partial class NetworkViewModel : PageViewModel
     private bool _refreshingWireless;
     private readonly DispatcherTimer _refreshTimer;
     private int _refreshVersion;
+    private Task _latestRefresh = Task.CompletedTask;
     private bool _updatingAdapters;
 
     [ObservableProperty]
@@ -219,7 +220,10 @@ public sealed partial class NetworkViewModel : PageViewModel
         Dispatcher.UIThread.Post(async () => await RefreshAsync());
     }
 
-    public async Task RefreshAsync()
+    /// <summary>Reads the network again. When the returned task completes, the screen shows what was read.</summary>
+    public Task RefreshAsync() => _latestRefresh = ReadNetworkAsync();
+
+    private async Task ReadNetworkAsync()
     {
         var version = ++_refreshVersion;
         NetworkSnapshot snapshot;
@@ -236,9 +240,10 @@ public sealed partial class NetworkViewModel : PageViewModel
             return;
         }
 
-        // A newer refresh has started while this one was reading.
+        // A newer refresh has started while this one was reading; its result is the one to show and to wait for.
         if (version != _refreshVersion)
         {
+            await _latestRefresh;
             return;
         }
 

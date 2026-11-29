@@ -221,6 +221,13 @@ jobs:
       - name: UI tests (headless)
         if: ${{ !cancelled() }}
         run: dotnet test tests/FieldNetworkAssistant.App.Tests -c Release --no-build
+      # The machine has no Wi-Fi adapter; with the service running the Native Wifi functions are really called.
+      - name: Start the WLAN service
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          Start-Service wlansvc
+          Get-Service wlansvc | Format-Table Name, Status
       - name: Windows integration tests (real network stack)
         if: ${{ !cancelled() }}
         env:

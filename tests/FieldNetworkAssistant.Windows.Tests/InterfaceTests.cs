@@ -64,13 +64,26 @@ public class WirelessApiTests(ITestOutputHelper output)
         var token = TestContext.Current.CancellationToken;
         var nowhere = Guid.NewGuid().ToString("B");
 
-        // Calls the real functions (where the component exists), which proves their declarations.
+        // Where the component exists and its service runs, this calls the real functions and so checks their
+        // declarations; elsewhere only the refusal is checked. The output tells which of the two happened.
         var list = await scanner.ListProfilesAsync(nowhere, token);
         var read = await scanner.ReadProfileAsync(nowhere, "VMVFNA test", withKey: true, token);
         var saved = await scanner.SaveProfileAsync(nowhere, "<WLANProfile/>", WifiProfileScope.CurrentUser, overwrite: false, token);
         var removed = await scanner.DeleteProfileAsync(nowhere, "VMVFNA test", token);
+        var connected = await scanner.ConnectAsync(nowhere, "VMVFNA test", token);
+        var disconnected = await scanner.DisconnectAsync(nowhere, token);
+        var scanned = await scanner.ScanAsync(nowhere, token);
 
-        output.WriteLine($"list: {list.Problem}; read: {read.Result}; save: {saved}; delete: {removed}");
+        output.WriteLine($"list: {list.Problem}");
+        output.WriteLine($"read: {read.Result.Status} {read.Result.Message}");
+        output.WriteLine($"save: {saved.Status} {saved.Message}");
+        output.WriteLine($"delete: {removed.Status} {removed.Message}");
+        output.WriteLine($"connect: {connected}");
+        output.WriteLine($"disconnect: {disconnected}");
+        output.WriteLine($"scan: {scanned.Problem} location denied={scanned.LocationDenied}");
+        Assert.NotNull(connected);
+        Assert.NotNull(disconnected);
+        Assert.False(scanned.Succeeded);
         Assert.Empty(list.Profiles);
         Assert.NotNull(list.Problem);
         Assert.False(read.Result.IsDone);
