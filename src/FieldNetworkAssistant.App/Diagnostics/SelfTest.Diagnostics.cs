@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -10,6 +11,8 @@ using FieldNetworkAssistant.Core.Onvif;
 using FieldNetworkAssistant.Core.Rtsp;
 using FieldNetworkAssistant.Core.Security;
 using FieldNetworkAssistant.Core.Sites;
+using FieldNetworkAssistant.Core.Snmp;
+using FieldNetworkAssistant.Core.Ssdp;
 using FieldNetworkAssistant.Reports;
 
 namespace FieldNetworkAssistant.App.Diagnostics;
@@ -74,6 +77,13 @@ public sealed partial class SelfTest
         var refused = await services.Rtsp.RunAsync(new RtspTestRequest { Url = closed, Target = added[0].Address, Source = added[0].Address, Timeout = TimeSpan.FromSeconds(4) });
         _report.Check("RTSP reports a closed port as no connection", !refused.TcpConnected && !refused.EndpointDetected, refused.Steps[0].Reason.ToString());
         await RtspLoopAsync(services, added[0].Address);
+        await VideoLoopAsync(services, added[0].Address);
+
+        // SSDP: as with ONVIF, only the exchange itself can be checked here.
+        var search = await services.Ssdp.SearchAsync(new SsdpOptions { Source = primary.Address, Duration = TimeSpan.FromSeconds(3) });
+        _report.Check("SSDP search sends its request and finishes", !search.Cancelled, $"{search.Devices.Count} entr(ies), {search.Datagrams} datagram(s) in {search.Elapsed.TotalSeconds:0.0} s");
+
+        await SnmpAsync(services, added[0].Address);
 
         // Type guess for the DHCP gateway from what is known about it.
         var gateway = services.Inventory.Records.FirstOrDefault(r => original.Gateways.Contains(r.IpAddress))
@@ -124,6 +134,160 @@ public sealed partial class SelfTest
         {
             listener.Stop();
         }
+    }
+
+    /// <summary>The video check over both transports against a sender on this computer.</summary>
+    private async Task VideoLoopAsync(AppServices services, Ipv4Address address)
+    {
+        const int Packets = 20;
+        var listener = new TcpListener(address.ToIPAddress(), 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var sender = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        sender.Bind(new IPEndPoint(address.ToIPAddress(), 0));
+        var serverPort = ((IPEndPoint)sender.LocalEndPoint!).Port;
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+        static byte[] Packet(int sequence)
+        {
+            var packet = new byte[200];
+            packet[0] = 0x80;
+            packet[1] = 96;
+            packet[3] = (byte)sequence;
+            return packet;
+        }
+
+        async Task<string?> ReadAsync(StreamReader reader)
+        {
+            try
+            {
+                return await reader.ReadLineAsync(stop.Token);
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
+
+        async Task ServeAsync()
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                using var client = await listener.AcceptTcpClientAsync(stop.Token);
+                var stream = client.GetStream();
+                using var reader = new StreamReader(stream, Encoding.ASCII);
+                var clientPort = 0;
+
+                // A client that closes abruptly must not end the responder: the next transport connects again.
+                while (client.Connected && await ReadAsync(reader) is { Length: > 0 } line)
+                {
+                    var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    while (await reader.ReadLineAsync(stop.Token) is { Length: > 0 } header && header.IndexOf(':') is > 0 and var colon)
+                    {
+                        headers[header[..colon]] = header[(colon + 1)..].Trim();
+                    }
+
+                    var method = line.Split(' ')[0];
+                    var extra = string.Empty;
+                    var body = string.Empty;
+                    if (method == "DESCRIBE")
+                    {
+                        body = "v=0\r\ns=test\r\nm=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\n";
+                    }
+                    else if (method == "SETUP")
+                    {
+                        var transport = headers.GetValueOrDefault("Transport") ?? string.Empty;
+                        var match = System.Text.RegularExpressions.Regex.Match(transport, @"client_port=(\d+)");
+                        clientPort = match.Success ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
+                        extra = "Session: selftest\r\n" + (clientPort == 0
+                            ? "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n"
+                            : $"Transport: RTP/AVP;unicast;client_port={clientPort}-{clientPort + 1};server_port={serverPort}-{serverPort + 1}\r\n");
+                    }
+
+                    await stream.WriteAsync(Encoding.ASCII.GetBytes($"RTSP/1.0 200 OK\r\nCSeq: {headers.GetValueOrDefault("CSeq")}\r\n{extra}Content-Length: {body.Length}\r\n\r\n{body}"), stop.Token);
+                    if (method != "PLAY")
+                    {
+                        continue;
+                    }
+
+                    for (var sequence = 1; sequence <= Packets; sequence++)
+                    {
+                        var packet = Packet(sequence);
+                        if (clientPort == 0)
+                        {
+                            await stream.WriteAsync((byte[])[(byte)'$', 0, 0, (byte)packet.Length, .. packet], stop.Token);
+                        }
+                        else
+                        {
+                            await sender.SendToAsync(packet, SocketFlags.None, new IPEndPoint(address.ToIPAddress(), clientPort), stop.Token);
+                        }
+                    }
+                }
+            }
+        }
+
+        var serving = Task.Run(ServeAsync);
+        try
+        {
+            RtspUrl.TryParse($"rtsp://{address}:{port}/video", out var url, out _);
+            var result = await services.Rtsp.RunAsync(new RtspTestRequest
+            {
+                Url = url,
+                Target = address,
+                Source = address,
+                Transports = RtspTransports.Both,
+                MediaDuration = TimeSpan.FromSeconds(1),
+                Timeout = TimeSpan.FromSeconds(5),
+            });
+            _report.Check(
+                "The video check counts packets over TCP and UDP",
+                result.Reception.Count == 2 && result.Reception.All(r => r.Packets == Packets && r.Lost == 0),
+                string.Join("; ", result.Reception.Select(r => $"{r.Transport} {r.Packets} packets")) + " " + string.Join(", ", result.Steps.Select(s => $"{s.Stage}={s.Outcome}/{s.Reason}")));
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            listener.Stop();
+            try
+            {
+                await serving;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException or IOException or ObjectDisposedException or InvalidOperationException)
+            {
+                // Stopped.
+            }
+        }
+    }
+
+    private async Task SnmpAsync(AppServices services, Ipv4Address address)
+    {
+        // RFC 3414, appendix A.3, and one round of each cipher with the cryptography of this Windows.
+        var engine = new byte[12];
+        engine[11] = 2;
+        try
+        {
+            var key = SnmpSecurity.LocalizeKey(SnmpAuthProtocol.Sha1, "maplesyrup", engine);
+            var data = Enumerable.Range(0, 37).Select(i => (byte)i).ToArray();
+            var rounds = new[] { SnmpPrivProtocol.Des, SnmpPrivProtocol.Aes128 }.All(protocol =>
+            {
+                var (encrypted, salt) = SnmpSecurity.Encrypt(protocol, key, 1, 2, 3, data);
+                return !encrypted.Take(data.Length).SequenceEqual(data) && SnmpSecurity.Decrypt(protocol, key, 1, 2, salt, encrypted).Take(data.Length).SequenceEqual(data);
+            });
+            _report.Check(
+                "SNMPv3 key derivation and encryption work on this Windows",
+                Convert.ToHexString(key) == "6695FEBC9288E36282235FC7151F128497B38F3F" && rounds,
+                Convert.ToHexString(key));
+        }
+        catch (System.Security.Cryptography.CryptographicException ex)
+        {
+            _report.Check("SNMPv3 key derivation and encryption work on this Windows", false, ex.Message);
+        }
+
+        // Nothing listens for SNMP on this port.
+        var silent = await services.Snmp.ReadSystemAsync(
+            new SnmpRequestOptions { Target = address, Source = address, Port = 9, Timeout = TimeSpan.FromSeconds(1) },
+            new SnmpCredential { Community = "selftest" });
+        _report.Check("SNMP reports a device that does not answer", silent.Failure is SnmpFailure.PortUnreachable or SnmpFailure.NoAnswer, silent.Failure.ToString());
     }
 
     private void Reports(AppServices services, AdapterSnapshot adapter, DhcpReport dhcp, IReadOnlyList<RouteView> routes, TraceResult trace)

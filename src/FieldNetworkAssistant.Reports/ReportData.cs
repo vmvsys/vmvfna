@@ -27,7 +27,10 @@ public enum ReportSections
     /// <summary>Free text typed by the user. Not included unless chosen, because it may hold anything.</summary>
     Notes = 4096,
 
-    Default = Site | Interface | Dhcp | Routes | Traceroute | ScanSummary | Devices | Ports | Onvif | Rtsp | Fingerprint | Monitoring,
+    Snmp = 8192,
+    Upnp = 16384,
+
+    Default = Site | Interface | Dhcp | Routes | Traceroute | ScanSummary | Devices | Ports | Onvif | Rtsp | Fingerprint | Monitoring | Snmp | Upnp,
 }
 
 /// <summary>Everything a report can show. Collected by the application; credentials are never part of it.</summary>
@@ -67,6 +70,7 @@ public sealed record ReportData
     {
         bool Has(ReportSections s) => sections.HasFlag(s);
         var devices = Has(ReportSections.Devices) || Has(ReportSections.Ports) || Has(ReportSections.Onvif) || Has(ReportSections.Fingerprint) || Has(ReportSections.Notes)
+                      || Has(ReportSections.Snmp) || Has(ReportSections.Upnp)
             ? Devices
                 .Select(d => d with
                 {
@@ -74,6 +78,8 @@ public sealed record ReportData
                     Banners = Has(ReportSections.Ports) ? d.Banners : [],
                     Onvif = Has(ReportSections.Onvif) ? d.Onvif : null,
                     Rtsp = Has(ReportSections.Rtsp) ? d.Rtsp : null,
+                    Snmp = Has(ReportSections.Snmp) ? d.Snmp : null,
+                    Upnp = Has(ReportSections.Upnp) ? d.Upnp : null,
                     Fingerprint = Has(ReportSections.Fingerprint) ? d.Fingerprint : null,
                     Notes = Has(ReportSections.Notes) ? d.Notes : string.Empty,
                 })

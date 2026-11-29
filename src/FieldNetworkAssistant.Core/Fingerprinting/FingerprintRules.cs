@@ -44,6 +44,15 @@ public sealed record FingerprintRule
     /// <summary>Text in the ONVIF name, model or hardware.</summary>
     public IReadOnlyList<string>? OnvifText { get; init; }
 
+    /// <summary>Text in the SNMP system description or name.</summary>
+    public IReadOnlyList<string>? SnmpText { get; init; }
+
+    /// <summary>A UPnP device type, such as "InternetGatewayDevice".</summary>
+    public IReadOnlyList<string>? UpnpType { get; init; }
+
+    /// <summary>Text in the UPnP name, maker or model.</summary>
+    public IReadOnlyList<string>? UpnpText { get; init; }
+
     public bool? Rtsp { get; init; }
 
     public bool? IsGateway { get; init; }
@@ -58,6 +67,7 @@ public sealed record FingerprintRule
     public bool HasCondition =>
         Ports is { Count: > 0 } || Vendor is { Count: > 0 } || HostName is { Count: > 0 } || HttpText is { Count: > 0 }
         || Banner is { Count: > 0 } || OnvifType is { Count: > 0 } || OnvifScope is { Count: > 0 } || OnvifText is { Count: > 0 }
+        || SnmpText is { Count: > 0 } || UpnpType is { Count: > 0 } || UpnpText is { Count: > 0 }
         || Rtsp is not null || IsGateway is not null;
 }
 

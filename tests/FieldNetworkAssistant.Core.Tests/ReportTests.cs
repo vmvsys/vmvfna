@@ -49,6 +49,11 @@ public sealed class ReportTests : IDisposable
                 Onvif = new OnvifFacts { Name = "Камера", Types = ["NetworkVideoTransmitter"], XAddrs = [$"http://192.168.1.{i}:80/onvif/device_service/очень/длинный/путь/к/службе/устройства/без/пробелов/{new string('x', 60)}"], DetailsRequireCredentials = true },
                 Rtsp = i == 4 ? new RtspFacts { Url = $"rtsp://admin:{Secret}@192.168.1.4/live?password={Secret}", EndpointDetected = true, Media = ["video: H264 90000 Hz"], Checked = DateTimeOffset.Now } : null,
             };
+            record = record with
+            {
+                Snmp = i == 5 ? new SnmpFacts { Version = "2c", Name = "sw-склад", Description = "Lab switch", UpTimeSeconds = 90_000, Interfaces = 28, Checked = DateTimeOffset.Now } : null,
+                Upnp = i == 6 ? new UpnpFacts { FriendlyName = "Lab Gateway", DeviceTypes = ["InternetGatewayDevice"], Locations = [$"http://192.168.1.6/desc.xml?token={Secret}"], Discovered = DateTimeOffset.Now } : null,
+            };
             return record with { Fingerprint = Engine.Evaluate(record) };
         }).ToList();
 
@@ -82,7 +87,7 @@ public sealed class ReportTests : IDisposable
         var all = ReportSections.Default | ReportSections.Notes;
         var document = Builder.Build(data, all);
 
-        Assert.Equal(13, document.Sections.Count);
+        Assert.Equal(15, document.Sections.Count);
         var pdf = PdfExport.Write(document);
         var html = HtmlExport.Write(document, russian ? "ru" : "en");
         var csv = CsvExport.Write(document, ';');

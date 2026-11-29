@@ -55,6 +55,21 @@
     { "id": "port-sip", "category": "intercom", "weight": 0.2, "ports": [5060], "en": "The SIP port is open", "ru": "Открыт порт SIP" },
     { "id": "vendor-intercom", "category": "intercom", "weight": 0.6, "vendor": ["2N Telekomunikace", "DoorBird", "Bas-IP", "Akuvox", "Fanvil", "Commax"], "en": "The maker produces intercoms", "ru": "Производитель выпускает домофоны" },
     { "id": "text-intercom", "category": "intercom", "weight": 0.6, "httpText": ["Intercom", "Door Station", "Doorphone", "VTO"], "wholeWord": true, "en": "Web page mentions an intercom", "ru": "Веб-страница указывает на домофон" },
-    { "id": "onvif-intercom", "category": "intercom", "weight": 0.8, "onvifText": ["Intercom", "VTO", "Door Station"], "wholeWord": true, "en": "ONVIF name or model mentions an intercom", "ru": "Имя или модель ONVIF указывает на домофон" }
+    { "id": "onvif-intercom", "category": "intercom", "weight": 0.8, "onvifText": ["Intercom", "VTO", "Door Station"], "wholeWord": true, "en": "ONVIF name or model mentions an intercom", "ru": "Имя или модель ONVIF указывает на домофон" },
+
+    { "id": "snmp-switch", "category": "switch", "weight": 0.7, "snmpText": ["Switch", "Catalyst", "ProCurve", "SwOS"], "wholeWord": true, "en": "SNMP description mentions a switch", "ru": "Описание SNMP указывает на коммутатор" },
+    { "id": "snmp-router", "category": "router", "weight": 0.6, "snmpText": ["Router", "RouterOS", "Firewall", "FortiGate", "pfSense", "OPNsense"], "wholeWord": true, "en": "SNMP description mentions a router or firewall", "ru": "Описание SNMP указывает на маршрутизатор или МСЭ" },
+    { "id": "snmp-ap", "category": "accesspoint", "weight": 0.7, "snmpText": ["Access Point", "AirOS", "UAP"], "wholeWord": true, "en": "SNMP description mentions an access point", "ru": "Описание SNMP указывает на точку доступа" },
+    { "id": "snmp-printer", "category": "printer", "weight": 0.75, "snmpText": ["Printer", "LaserJet", "OfficeJet", "ECOSYS", "JETDIRECT"], "wholeWord": true, "en": "SNMP description mentions a printer", "ru": "Описание SNMP указывает на принтер" },
+    { "id": "snmp-camera", "category": "camera", "weight": 0.6, "snmpText": ["Network Camera", "IP Camera"], "en": "SNMP description mentions a camera", "ru": "Описание SNMP указывает на камеру" },
+    { "id": "snmp-recorder", "category": "recorder", "weight": 0.6, "snmpText": ["NVR", "DVR", "Network Video Recorder"], "wholeWord": true, "en": "SNMP description mentions a video recorder", "ru": "Описание SNMP указывает на видеорегистратор" },
+    { "id": "snmp-windows", "category": "workstation", "weight": 0.35, "snmpText": ["Software: Windows"], "en": "SNMP description reports Windows", "ru": "Описание SNMP сообщает о Windows" },
+
+    { "id": "upnp-gateway", "category": "router", "weight": 0.75, "upnpType": ["InternetGatewayDevice"], "wholeWord": true, "en": "Announces itself as a UPnP internet gateway", "ru": "Объявляет себя интернет-шлюзом UPnP" },
+    { "id": "upnp-ap", "category": "accesspoint", "weight": 0.5, "upnpType": ["WLANAccessPointDevice"], "wholeWord": true, "en": "Announces itself as a UPnP wireless access point", "ru": "Объявляет себя точкой доступа UPnP" },
+    { "id": "upnp-printer", "category": "printer", "weight": 0.7, "upnpType": ["Printer"], "wholeWord": true, "en": "Announces itself as a UPnP printer", "ru": "Объявляет себя принтером UPnP" },
+    { "id": "upnp-camera", "category": "camera", "weight": 0.7, "upnpType": ["DigitalSecurityCamera", "NetworkCamera"], "wholeWord": true, "en": "Announces itself as a UPnP camera", "ru": "Объявляет себя камерой UPnP" },
+    { "id": "upnp-camera-name", "category": "camera", "weight": 0.5, "upnpText": ["Network Camera", "IP Camera", "IPCamera"], "en": "UPnP name or model mentions a camera", "ru": "Имя или модель UPnP указывает на камеру" },
+    { "id": "upnp-recorder-name", "category": "recorder", "weight": 0.5, "upnpText": ["NVR", "DVR", "Network Video Recorder"], "wholeWord": true, "en": "UPnP name or model mentions a recorder", "ru": "Имя или модель UPnP указывает на регистратор" }
   ]
 }

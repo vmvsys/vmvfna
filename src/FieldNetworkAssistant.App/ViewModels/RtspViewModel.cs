@@ -7,10 +7,11 @@ using FieldNetworkAssistant.Core.Inventory;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Rtsp;
+using FieldNetworkAssistant.Reports;
 
 namespace FieldNetworkAssistant.App.ViewModels;
 
-public sealed class RtspStepRow(RtspStep step) : ObservableObject
+public sealed class RtspStepRow(RtspStep step, RtpReception? reception = null) : ObservableObject
 {
     public RtspStep Step => step;
 
@@ -21,7 +22,9 @@ public sealed class RtspStepRow(RtspStep step) : ObservableObject
         RtspStage.Describe => "DESCRIBE",
         RtspStage.Description => L.T("Stream description"),
         RtspStage.SetupTcp => L.T("Transport over TCP"),
-        _ => L.T("Transport over UDP"),
+        RtspStage.SetupUdp => L.T("Transport over UDP"),
+        RtspStage.MediaTcp => L.T("Video over TCP"),
+        _ => L.T("Video over UDP"),
     };
 
     public string Result => step.Outcome switch
@@ -59,18 +62,24 @@ public sealed class RtspStepRow(RtspStep step) : ObservableObject
                 RtspReason.PreviousStageFailed => L.T("An earlier step did not succeed."),
                 RtspReason.NotRequested => L.T("Not requested."),
                 RtspReason.ForeignControlAddress => L.T("The description points to another host; it was not contacted."),
+                RtspReason.NoSession => L.T("The device opened no session, so the stream could not be requested."),
+                RtspReason.NoMedia => L.T("No video packets arrived. With UDP, a firewall on this computer or on the way may drop them."),
                 _ => L.T("The device does not offer this transport."),
             };
             var detail = step.Detail.Length > 0 && step.Reason != RtspReason.NotRtsp ? step.Detail : string.Empty;
             var time = step.ElapsedMs > 0 ? L.F("{0} ms", step.ElapsedMs) : string.Empty;
-            return string.Join("  ", new[] { reason, detail, time }.Where(t => t.Length > 0));
+            var arrived = reception is { Packets: > 0 } ? ReportBuilder.Reception(reception) : string.Empty;
+            return string.Join("  ", new[] { reason, arrived, detail, time }.Where(t => t.Length > 0));
         }
     }
 
     public void Relocalize() => OnPropertyChanged(string.Empty);
 }
 
-/// <summary>Checks an RTSP service step by step. Nothing is played or recorded.</summary>
+/// <summary>
+/// Checks an RTSP service step by step. Video is requested only by the separate check, which counts packets; nothing
+/// is shown or recorded.
+/// </summary>
 public sealed partial class RtspViewModel : PageViewModel
 {
     private readonly AppServices _services;
@@ -98,7 +107,11 @@ public sealed partial class RtspViewModel : PageViewModel
     private bool _allowBasic;
 
     [ObservableProperty]
+    private decimal? _videoSeconds = 5;
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyCanExecuteChangedFor(nameof(CheckVideoCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
     private bool _isRunning;
 
@@ -235,7 +248,13 @@ public sealed partial class RtspViewModel : PageViewModel
     private static string CredentialKey(RtspUrl url) => $"rtsp:{url.Host.ToLowerInvariant()}:{url.Port}";
 
     [RelayCommand(CanExecute = nameof(CanStart))]
-    private async Task StartAsync()
+    private Task StartAsync() => RunAsync(null);
+
+    /// <summary>Asks the device for the stream for a few seconds and counts what arrives.</summary>
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private Task CheckVideoAsync() => RunAsync(TimeSpan.FromSeconds((double)Math.Clamp(VideoSeconds ?? 5, 1, 30)));
+
+    private async Task RunAsync(TimeSpan? video)
     {
         Fail(null);
         if (!RtspUrl.TryParse(Url, out var url, out var error))
@@ -253,7 +272,7 @@ public sealed partial class RtspViewModel : PageViewModel
         Result = null;
         try
         {
-            SetSummary(() => L.T("Testing..."));
+            SetSummary(() => video is { } time ? L.F("Receiving video for {0} s per transport...", time.TotalSeconds) : L.T("Testing..."));
             var addresses = await TracerouteRunner.ResolveTargetAsync(url.Host, stop.Token);
             if (addresses.Count == 0)
             {
@@ -281,10 +300,11 @@ public sealed partial class RtspViewModel : PageViewModel
                 Credential = credential,
                 AllowBasic = AllowBasic,
                 Transports = SelectedTransport?.Value ?? RtspTransports.Both,
+                MediaDuration = video,
             };
             var result = await Task.Run(() => _services.Rtsp.RunAsync(request, step => OnUi(() => AddStep(step)), stop.Token), stop.Token);
             Result = result;
-            Steps = result.Steps.Select(s => new RtspStepRow(s)).ToList();
+            Steps = result.Steps.Select(s => new RtspStepRow(s, ReceptionOf(result, s.Stage))).ToList();
             Sdp = result.Sdp ?? string.Empty;
             ShowFacts();
             SetSummary(() => Describe(result));
@@ -322,8 +342,18 @@ public sealed partial class RtspViewModel : PageViewModel
         }
     }
 
+    private static RtpReception? ReceptionOf(RtspTestResult result, RtspStage stage) => stage switch
+    {
+        RtspStage.MediaTcp => result.Reception.FirstOrDefault(r => r.Transport == "TCP"),
+        RtspStage.MediaUdp => result.Reception.FirstOrDefault(r => r.Transport == "UDP"),
+        _ => null,
+    };
+
     private static string Describe(RtspTestResult result) =>
-        !result.TcpConnected ? L.T("No TCP connection.")
+        result.Reception.Any(r => r.Packets > 0) ? L.T("Video packets arrive. The picture was not decoded, shown or saved.")
+        : result.StreamInfoAvailable && result.Steps.Any(s => s.Stage is RtspStage.MediaTcp or RtspStage.MediaUdp && s.Outcome != RtspOutcome.Skipped)
+            ? L.T("The stream is described, but no video packets arrived.")
+        : !result.TcpConnected ? L.T("No TCP connection.")
         : !result.EndpointDetected ? L.T("The port is open, but no RTSP service was detected.")
         : result.StreamInfoAvailable ? L.T("Stream information is available. Video itself was not played.")
         : result.AuthenticationRequired && !result.CredentialsAccepted ? L.T("RTSP service detected; it requires authentication.")
@@ -363,6 +393,11 @@ public sealed partial class RtspViewModel : PageViewModel
             facts.Add(new(L.T("Media"), string.Join(Environment.NewLine, result.Media.Select(m => m.Summary))));
         }
 
+        if (result.Reception.Count > 0)
+        {
+            facts.Add(new(L.T("Received"), string.Join(Environment.NewLine, result.Reception.Select(r => $"{r.Transport}: {ReportBuilder.Reception(r)}"))));
+        }
+
         Facts = facts;
     }
 
@@ -391,6 +426,10 @@ public sealed partial class RtspViewModel : PageViewModel
                 AuthenticationRequired = result.AuthenticationRequired,
                 Server = result.Server,
                 Media = result.Media.Select(m => m.Summary).ToList(),
+
+                // A later test without the video check keeps what the last check of the same stream found.
+                Reception = result.Reception.Count > 0 ? result.Reception
+                    : record.Rtsp is { } previous && previous.Url == result.Url ? previous.Reception : [],
                 Checked = result.Checked,
             },
             OpenPorts = result.TcpConnected ? record.OpenPorts.Union([result.Port]).Order().ToList() : record.OpenPorts,

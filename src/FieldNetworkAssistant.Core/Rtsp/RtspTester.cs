@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using FieldNetworkAssistant.Core.Inventory;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Security;
@@ -31,8 +32,17 @@ public sealed record RtspTestRequest
     /// <summary>Basic authentication sends the password in a readable form; only with the user's consent.</summary>
     public bool AllowBasic { get; init; }
 
-    /// <summary>Transports to negotiate with SETUP after a successful DESCRIBE. No media is requested.</summary>
+    /// <summary>
+    /// Transports to negotiate with SETUP after a successful DESCRIBE. Without <see cref="MediaDuration"/> no media
+    /// is requested.
+    /// </summary>
     public RtspTransports Transports { get; init; } = RtspTransports.Both;
+
+    /// <summary>
+    /// When set, the user asked to check that video arrives: for each chosen transport (TCP when none is chosen) the
+    /// stream is requested for this long, its packets are counted and the session is ended.
+    /// </summary>
+    public TimeSpan? MediaDuration { get; init; }
 
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(5);
 }
@@ -45,6 +55,8 @@ public enum RtspStage
     Description,
     SetupTcp,
     SetupUdp,
+    MediaTcp,
+    MediaUdp,
 }
 
 public enum RtspOutcome
@@ -78,6 +90,8 @@ public enum RtspReason
     NotRequested,
     ForeignControlAddress,
     TransportRefused,
+    NoSession,
+    NoMedia,
 }
 
 public sealed record RtspStep(RtspStage Stage, RtspOutcome Outcome, RtspReason Reason = RtspReason.None, int? StatusCode = null, string Detail = "", long ElapsedMs = 0);
@@ -124,15 +138,26 @@ public sealed record RtspTestResult
 
     public IReadOnlyList<SdpMedia> Media { get; init; } = [];
 
+    /// <summary>What arrived during the video check, one entry per transport that was played.</summary>
+    public IReadOnlyList<RtpReception> Reception { get; init; } = [];
+
     public DateTimeOffset Checked { get; init; }
 }
 
 /// <summary>
 /// Steps through TCP, OPTIONS, DESCRIBE and a transport negotiation, reporting each separately: an open port does not
-/// mean RTSP works, and OPTIONS does not mean there is a stream. Nothing is played or recorded.
+/// mean RTSP works, and OPTIONS does not mean there is a stream. Only when asked, the stream is requested for a few
+/// seconds to count its packets; nothing is decoded, shown or recorded.
 /// </summary>
 public sealed class RtspTester(IAppLog? log = null)
 {
+    private delegate void RtspDataSink(ReadOnlySpan<byte> packet);
+
+    /// <summary>Limits of the video check.</summary>
+    public static readonly TimeSpan MinimumMediaDuration = TimeSpan.FromSeconds(1);
+
+    public static readonly TimeSpan MaximumMediaDuration = TimeSpan.FromSeconds(30);
+
     private readonly IAppLog _log = log ?? NullLog.Instance;
 
     public async Task<RtspTestResult> RunAsync(RtspTestRequest request, Action<RtspStep>? onStep = null, CancellationToken cancellationToken = default)
@@ -158,6 +183,7 @@ public sealed class RtspTester(IAppLog? log = null)
         private RtspConnection? _connection;
         private AuthChallenge? _challenge;
         private int _authCount;
+        private RtspDataHandler? _onData;
 
         public RtspTestResult Result { get; private set; } = new()
         {
@@ -173,21 +199,21 @@ public sealed class RtspTester(IAppLog? log = null)
         {
             if (!await ConnectStepAsync(cancellationToken).ConfigureAwait(false))
             {
-                Skip(RtspStage.Options, RtspStage.Describe, RtspStage.Description, RtspStage.SetupTcp, RtspStage.SetupUdp);
+                Skip([RtspStage.Options, RtspStage.Describe, RtspStage.Description, .. LaterStages()]);
                 return;
             }
 
             await OptionsAsync(cancellationToken).ConfigureAwait(false);
             if (!Result.EndpointDetected)
             {
-                Skip(RtspStage.Describe, RtspStage.Description, RtspStage.SetupTcp, RtspStage.SetupUdp);
+                Skip([RtspStage.Describe, RtspStage.Description, .. LaterStages()]);
                 return;
             }
 
             var described = await DescribeAsync(cancellationToken).ConfigureAwait(false);
             if (described is not { } description)
             {
-                Skip(RtspStage.Description, RtspStage.SetupTcp, RtspStage.SetupUdp);
+                Skip([RtspStage.Description, .. LaterStages()]);
                 return;
             }
 
@@ -195,7 +221,7 @@ public sealed class RtspTester(IAppLog? log = null)
             if (sdp is null || sdp.Media.Count == 0)
             {
                 Add(new(RtspStage.Description, RtspOutcome.Failed, RtspReason.NoDescription));
-                Skip(RtspStage.SetupTcp, RtspStage.SetupUdp);
+                Skip(LaterStages());
                 return;
             }
 
@@ -205,8 +231,37 @@ public sealed class RtspTester(IAppLog? log = null)
             var media = sdp.Media.FirstOrDefault(m => m.Kind == "video") ?? sdp.Media[0];
             var baseUrl = description.Header("Content-Base") ?? description.Header("Content-Location") ?? request.Url.RequestUrl;
             var control = ControlUrl(baseUrl, media.Control);
-            await SetupAsync(RtspStage.SetupTcp, RtspTransports.Tcp, control, cancellationToken).ConfigureAwait(false);
-            await SetupAsync(RtspStage.SetupUdp, RtspTransports.Udp, control, cancellationToken).ConfigureAwait(false);
+            if (request.MediaDuration is not { } duration)
+            {
+                await SetupAsync(RtspStage.SetupTcp, RtspTransports.Tcp, control, cancellationToken).ConfigureAwait(false);
+                await SetupAsync(RtspStage.SetupUdp, RtspTransports.Udp, control, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            // PLAY addresses the presentation as a whole.
+            var whole = ControlUrl(baseUrl, sdp.SessionControl);
+            duration = TimeSpan.FromTicks(Math.Clamp(duration.Ticks, MinimumMediaDuration.Ticks, MaximumMediaDuration.Ticks));
+            foreach (var stage in LaterStages())
+            {
+                var transport = stage == RtspStage.MediaTcp ? RtspTransports.Tcp : RtspTransports.Udp;
+                await MediaAsync(stage, transport, control, whole, media, duration, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>The steps that follow the description.</summary>
+        private RtspStage[] LaterStages()
+        {
+            if (request.MediaDuration is null)
+            {
+                return [RtspStage.SetupTcp, RtspStage.SetupUdp];
+            }
+
+            return request.Transports switch
+            {
+                RtspTransports.Udp => [RtspStage.MediaUdp],
+                RtspTransports.Both => [RtspStage.MediaTcp, RtspStage.MediaUdp],
+                _ => [RtspStage.MediaTcp],
+            };
         }
 
         public async ValueTask CloseAsync()
@@ -286,6 +341,7 @@ public sealed class RtspTester(IAppLog? log = null)
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             limit.CancelAfter(request.Timeout);
             _connection = await RtspConnection.OpenAsync(request.Target, request.Url.Port, request.Source, limit.Token).ConfigureAwait(false);
+            _connection.OnData = _onData;
         }
 
         private async Task OptionsAsync(CancellationToken cancellationToken)
@@ -506,6 +562,251 @@ public sealed class RtspTester(IAppLog? log = null)
                 rtp?.Dispose();
                 rtcp?.Dispose();
             }
+        }
+
+        /// <summary>
+        /// SETUP, PLAY, count what arrives for the given time, TEARDOWN. The session is ended even when the user
+        /// cancels.
+        /// </summary>
+        private async Task MediaAsync(RtspStage stage, RtspTransports transport, string? control, string? whole, SdpMedia media, TimeSpan duration, CancellationToken cancellationToken)
+        {
+            if (control is null || whole is null)
+            {
+                Add(new(stage, RtspOutcome.Skipped, RtspReason.ForeignControlAddress));
+                return;
+            }
+
+            var udp = transport == RtspTransports.Udp;
+            var counter = new RtpCounter();
+            var gate = new Lock();
+            var clock = new Stopwatch();
+            long? firstPacket = null;
+            var foreign = 0;
+            Socket? rtp = null;
+            Socket? rtcp = null;
+            string? session = null;
+            using var receiving = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var datagrams = Task.CompletedTask;
+
+            void Count(ReadOnlySpan<byte> packet)
+            {
+                lock (gate)
+                {
+                    if (counter.Add(packet))
+                    {
+                        firstPacket ??= clock.ElapsedMilliseconds;
+                    }
+                }
+            }
+
+            try
+            {
+                var offer = "RTP/AVP/TCP;unicast;interleaved=0-1";
+                if (udp)
+                {
+                    (rtp, rtcp) = ReserveUdpPair(request.Source);
+                    rtp.ReceiveBufferSize = 4 << 20;
+                    var port = ((IPEndPoint)rtp.LocalEndPoint!).Port;
+                    offer = string.Create(CultureInfo.InvariantCulture, $"RTP/AVP;unicast;client_port={port}-{port + 1}");
+                }
+
+                var (response, failure) = await ExchangeAsync("SETUP", control, [("Transport", offer)], cancellationToken).ConfigureAwait(false);
+                if (response is null)
+                {
+                    Add(failure! with { Stage = stage });
+                    return;
+                }
+
+                if (response.StatusCode == 461)
+                {
+                    Add(new(stage, RtspOutcome.Failed, RtspReason.TransportRefused, 461));
+                    return;
+                }
+
+                var setup = Judge(stage, response);
+                if (setup.Outcome != RtspOutcome.Ok)
+                {
+                    Add(setup);
+                    return;
+                }
+
+                session = response.Header("Session")?.Split(';')[0].Trim() is { Length: > 0 and <= 128 } id ? id : null;
+                if (session is null)
+                {
+                    Add(new(stage, RtspOutcome.Failed, RtspReason.NoSession));
+                    return;
+                }
+
+                var agreed = response.Header("Transport") ?? string.Empty;
+                clock.Start();
+                if (udp)
+                {
+                    // Listening starts before PLAY: packets may come before its answer.
+                    datagrams = ReceiveDatagramsAsync(rtp!, Count, () => foreign++, receiving.Token);
+
+                    // One empty datagram to the ports the device named lets Windows Firewall accept the stream. It
+                    // goes to the tested device only, whatever other address the answer mentions.
+                    if (Ports(agreed, "server_port") is { } server)
+                    {
+                        var target = request.Target.ToIPAddress();
+                        await rtp!.SendToAsync(new byte[4], SocketFlags.None, new IPEndPoint(target, server.First), cancellationToken).ConfigureAwait(false);
+                        await rtcp!.SendToAsync(new byte[4], SocketFlags.None, new IPEndPoint(target, server.Second), cancellationToken).ConfigureAwait(false);
+                    }
+                }
+                else
+                {
+                    var channel = Ports(agreed, "interleaved")?.First ?? 0;
+                    _onData = (from, data) =>
+                    {
+                        if (from == channel)
+                        {
+                            Count(data);
+                        }
+                    };
+                    if (_connection is not null)
+                    {
+                        _connection.OnData = _onData;
+                    }
+                }
+
+                var (play, playFailure) = await ExchangeAsync("PLAY", whole, [("Session", session), ("Range", "npt=0.000-")], cancellationToken).ConfigureAwait(false);
+                if (play is null || play.StatusCode != 200)
+                {
+                    Add(play is null ? playFailure! with { Stage = stage } : Judge(stage, play));
+                    return;
+                }
+
+                receiving.CancelAfter(duration);
+                try
+                {
+                    if (udp)
+                    {
+                        await Task.Delay(Timeout.InfiniteTimeSpan, receiving.Token).ConfigureAwait(false);
+                    }
+                    else if (_connection is not null)
+                    {
+                        await _connection.ReceiveAsync(receiving.Token).ConfigureAwait(false);
+                    }
+                }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // The time is over.
+                }
+                catch (Exception ex) when (ex is IOException or SocketException or RtspProtocolException)
+                {
+                    // The device ended the stream; what arrived until then counts.
+                }
+
+                var seconds = clock.Elapsed.TotalSeconds;
+                await receiving.CancelAsync().ConfigureAwait(false);
+                await datagrams.ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                RtpReception reception;
+                lock (gate)
+                {
+                    reception = new RtpReception
+                    {
+                        Transport = udp ? "UDP" : "TCP",
+                        Seconds = Math.Round(seconds, 1),
+                        Packets = counter.Packets,
+                        Bytes = counter.Bytes,
+                        Lost = counter.Lost,
+                        Frames = counter.Frames,
+                        PayloadType = counter.PayloadType,
+                        Codec = media.Formats.FirstOrDefault(f => f.PayloadType == counter.PayloadType)?.Codec,
+                        FirstPacketMs = firstPacket,
+                        Checked = DateTimeOffset.Now,
+                    };
+                }
+
+                Result = Result with { Reception = [.. Result.Reception, reception] };
+                var ignored = foreign > 0 ? string.Create(CultureInfo.InvariantCulture, $"{foreign} datagram(s) from another address ignored") : string.Empty;
+                Add(reception.Packets > 0
+                    ? new(stage, RtspOutcome.Ok, Detail: ignored)
+                    : new(stage, RtspOutcome.Failed, RtspReason.NoMedia, Detail: ignored));
+            }
+            catch (SocketException ex)
+            {
+                Add(new(stage, RtspOutcome.Failed, RtspReason.ConnectionError, Detail: ex.SocketErrorCode.ToString()));
+            }
+            finally
+            {
+                await receiving.CancelAsync().ConfigureAwait(false);
+                await datagrams.ConfigureAwait(false);
+                if (session is not null)
+                {
+                    await EndSessionAsync(whole!, session).ConfigureAwait(false);
+                }
+
+                _onData = null;
+                await CloseAsync().ConfigureAwait(false);
+                rtp?.Dispose();
+                rtcp?.Dispose();
+            }
+        }
+
+        private async Task EndSessionAsync(string url, string session)
+        {
+            // Its own short limit: this also runs after the user cancelled.
+            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try
+            {
+                await ExchangeAsync("TEARDOWN", url, [("Session", session)], limit.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // The device did not answer; closing the connection ends the session on most devices.
+            }
+        }
+
+        private async Task ReceiveDatagramsAsync(Socket socket, RtspDataSink count, Action foreign, CancellationToken cancellationToken)
+        {
+            var buffer = new byte[65536];
+            var expected = request.Target.ToIPAddress();
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    var received = await socket.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), cancellationToken).ConfigureAwait(false);
+                    if (((IPEndPoint)received.RemoteEndPoint).Address.Equals(expected))
+                    {
+                        count(buffer.AsSpan(0, received.ReceivedBytes));
+                    }
+                    else
+                    {
+                        foreign();
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+                catch (SocketException ex) when (ex.SocketErrorCode is SocketError.ConnectionReset or SocketError.MessageSize)
+                {
+                    // Windows reports an ICMP error caused by the opening datagram here.
+                }
+                catch (SocketException)
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>The pair of numbers of a transport parameter such as "server_port=6970-6971".</summary>
+        private static (int First, int Second)? Ports(string transport, string name)
+        {
+            var value = transport.Split(';').Select(p => p.Trim().Split('=', 2)).FirstOrDefault(p => p.Length == 2 && p[0].Equals(name, StringComparison.OrdinalIgnoreCase))?[1];
+            var numbers = value?.Split('-');
+            if (numbers is null || !int.TryParse(numbers[0], NumberStyles.None, CultureInfo.InvariantCulture, out var first) || first is < 0 or > 65535)
+            {
+                return null;
+            }
+
+            var second = numbers.Length > 1 && int.TryParse(numbers[1], NumberStyles.None, CultureInfo.InvariantCulture, out var next) && next is >= 0 and <= 65535
+                ? next
+                : Math.Min(first + 1, 65535);
+            return (first, second);
         }
 
         /// <summary>An even port and the following odd one, as RTP expects.</summary>

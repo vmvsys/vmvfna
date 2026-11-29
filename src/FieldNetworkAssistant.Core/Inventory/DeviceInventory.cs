@@ -62,6 +62,10 @@ public sealed record DeviceRecord
 
     public RtspFacts? Rtsp { get; init; }
 
+    public SnmpFacts? Snmp { get; init; }
+
+    public UpnpFacts? Upnp { get; init; }
+
     public IReadOnlyList<HttpFacts> Http { get; init; } = [];
 
     /// <summary>Service banners seen on open ports, as "port: text".</summary>
@@ -385,7 +389,8 @@ public sealed class DeviceInventory
             }
 
             var text = string.Join(' ', r.IpAddress.ToString(), r.Mac?.ToString(), r.Mac?.ToString().Replace(':', '-'), r.Vendor, r.HostName, r.Interface, r.Description, r.Notes, r.Category.ToString(),
-                r.Onvif?.Name, r.Onvif?.Manufacturer, r.Onvif?.Model, r.Onvif?.Hardware, r.Fingerprint?.TypeId, string.Join(' ', r.Http.Select(h => h.Title)));
+                r.Onvif?.Name, r.Onvif?.Manufacturer, r.Onvif?.Model, r.Onvif?.Hardware, r.Fingerprint?.TypeId, string.Join(' ', r.Http.Select(h => h.Title)),
+                r.Snmp?.Name, r.Snmp?.Description, r.Snmp?.Location, r.Upnp?.FriendlyName, r.Upnp?.Manufacturer, r.Upnp?.ModelName);
             return terms.All(t => text.Contains(t, StringComparison.OrdinalIgnoreCase));
         });
     }

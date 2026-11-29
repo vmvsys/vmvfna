@@ -143,6 +143,9 @@ public sealed class FingerprintEngine(FingerprintRuleSet rules)
                && Texts(rule.OnvifType, onvif?.Types ?? [])
                && Texts(rule.OnvifScope, onvif?.Scopes ?? [])
                && Texts(rule.OnvifText, [onvif?.Name, onvif?.Model, onvif?.Hardware])
+               && Texts(rule.SnmpText, [device.Snmp?.Description, device.Snmp?.Name])
+               && Texts(rule.UpnpType, device.Upnp?.DeviceTypes ?? [])
+               && Texts(rule.UpnpText, [device.Upnp?.FriendlyName, device.Upnp?.ModelName, device.Upnp?.Manufacturer])
             ? string.Join("; ", observed)
             : null;
     }

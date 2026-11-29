@@ -58,6 +58,7 @@
         <Button Content="{l:T 'Identify'}" Command="{Binding IdentifyCommand}"
                 ToolTip.Tip="{l:T 'Connects to well-known ports, reads the start web page and asks for RTSP options. No passwords are used.'}" />
         <Button Content="{l:T 'Test RTSP'}" Command="{Binding TestRtspCommand}" />
+        <Button Content="SNMP" Command="{Binding QuerySnmpCommand}" />
       </WrapPanel>
       <ItemsControl ItemsSource="{Binding FoundFacts}" />
 

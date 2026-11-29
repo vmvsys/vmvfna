@@ -15,6 +15,9 @@ public sealed record RtspResponse(int StatusCode, string Reason, IReadOnlyList<(
     public IEnumerable<string> All(string name) => Headers.Where(h => h.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(h => h.Value);
 }
 
+/// <summary>Takes one block of data sent inside the RTSP connection ("interleaved", RFC 2326 section 10.12).</summary>
+public delegate void RtspDataHandler(byte channel, ReadOnlySpan<byte> data);
+
 /// <summary>One TCP connection speaking RTSP 1.0. Responses are bounded: the other side is an unknown device.</summary>
 public sealed class RtspConnection : IAsyncDisposable
 {
@@ -26,6 +29,7 @@ public sealed class RtspConnection : IAsyncDisposable
     private int _offset;
     private int _count;
     private int _sequence;
+    private byte[]? _frame;
 
     private RtspConnection(Socket socket) => _stream = new NetworkStream(socket, ownsSocket: true);
 
@@ -48,6 +52,25 @@ public sealed class RtspConnection : IAsyncDisposable
         {
             socket.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// Set while a stream is played over this connection; without it, data between answers is not expected.
+    /// </summary>
+    public RtspDataHandler? OnData { get; set; }
+
+    /// <summary>Hands incoming stream data to <see cref="OnData"/> until cancelled or the connection fails.</summary>
+    public async Task ReceiveAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!await TryReadDataAsync(cancellationToken).ConfigureAwait(false))
+            {
+                // A message from the device between the data, which needs no reaction.
+                await ReadAsync(cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -86,8 +109,57 @@ public sealed class RtspConnection : IAsyncDisposable
 
     public ValueTask DisposeAsync() => _stream.DisposeAsync();
 
+    /// <summary>Reads one "$ channel length data" block if that is what comes next.</summary>
+    private async Task<bool> TryReadDataAsync(CancellationToken cancellationToken)
+    {
+        if (OnData is not { } handler)
+        {
+            return false;
+        }
+
+        if (_offset == _count)
+        {
+            await FillAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (_buffer[_offset] != (byte)'$')
+        {
+            return false;
+        }
+
+        var header = new byte[4];
+        await CopyAsync(header, header.Length, cancellationToken).ConfigureAwait(false);
+        var length = (header[2] << 8) | header[3];
+        _frame ??= new byte[ushort.MaxValue];
+        await CopyAsync(_frame, length, cancellationToken).ConfigureAwait(false);
+        handler(header[1], _frame.AsSpan(0, length));
+        return true;
+    }
+
+    private async Task CopyAsync(byte[] target, int length, CancellationToken cancellationToken)
+    {
+        var copied = 0;
+        while (copied < length)
+        {
+            if (_offset == _count)
+            {
+                await FillAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var take = Math.Min(length - copied, _count - _offset);
+            Array.Copy(_buffer, _offset, target, copied, take);
+            _offset += take;
+            copied += take;
+        }
+    }
+
     private async Task<RtspResponse> ReadAsync(CancellationToken cancellationToken)
     {
+        while (await TryReadDataAsync(cancellationToken).ConfigureAwait(false))
+        {
+            // Stream data that arrived before the answer.
+        }
+
         var head = new MemoryStream();
         var lines = new List<string>();
         while (true)
@@ -137,20 +209,7 @@ public sealed class RtspConnection : IAsyncDisposable
         }
 
         var body = new byte[length];
-        var copied = 0;
-        while (copied < length)
-        {
-            if (_offset == _count)
-            {
-                await FillAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            var take = Math.Min(length - copied, _count - _offset);
-            Array.Copy(_buffer, _offset, body, copied, take);
-            _offset += take;
-            copied += take;
-        }
-
+        await CopyAsync(body, length, cancellationToken).ConfigureAwait(false);
         return response with { Body = Encoding.UTF8.GetString(body) };
     }
 

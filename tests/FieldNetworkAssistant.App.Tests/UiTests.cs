@@ -122,7 +122,7 @@ internal sealed class Harness : IAsyncDisposable
 {
     private readonly bool _ownsDirectory;
 
-    public Harness(TempDirectory? directory = null, bool systemRussian = false, System.Net.IPEndPoint? discovery = null)
+    public Harness(TempDirectory? directory = null, bool systemRussian = false, System.Net.IPEndPoint? discovery = null, System.Net.IPEndPoint? ssdp = null)
     {
         _ownsDirectory = directory is null;
         Directory = directory ?? new TempDirectory();
@@ -135,6 +135,7 @@ internal sealed class Harness : IAsyncDisposable
             TtlProbe = Path,
             Credentials = Credentials,
             DiscoveryDestination = discovery,
+            SsdpDestination = ssdp,
         };
         Services = new AppServices(
             Directory.Path,

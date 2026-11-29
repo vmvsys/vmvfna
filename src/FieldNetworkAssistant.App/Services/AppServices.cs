@@ -6,6 +6,8 @@ using FieldNetworkAssistant.Core.Fingerprinting;
 using FieldNetworkAssistant.Core.Onvif;
 using FieldNetworkAssistant.Core.Rtsp;
 using FieldNetworkAssistant.Core.Security;
+using FieldNetworkAssistant.Core.Snmp;
+using FieldNetworkAssistant.Core.Ssdp;
 using FieldNetworkAssistant.Core.Sites;
 using FieldNetworkAssistant.Core.Inventory;
 using FieldNetworkAssistant.Core.Logging;
@@ -40,6 +42,9 @@ public sealed record PlatformServices(
 
     /// <summary>Where ONVIF probes go; null is the standard multicast group. Tests point it at a local responder.</summary>
     public System.Net.IPEndPoint? DiscoveryDestination { get; init; }
+
+    /// <summary>Where SSDP searches go; null is the standard multicast group. Tests point it at a local responder.</summary>
+    public System.Net.IPEndPoint? SsdpDestination { get; init; }
 }
 
 /// <summary>Stands in where the operating system offers no diagnostics (design time and tests that need none).</summary>
@@ -104,6 +109,9 @@ public sealed class AppServices : IAsyncDisposable
         Discovery = new OnvifDiscovery(log);
         Onvif = new OnvifClient(log);
         Rtsp = new RtspTester(log);
+        Snmp = new SnmpClient(log);
+        Ssdp = new SsdpDiscovery(log);
+        UpnpDescriptions = new UpnpDescriptionClient(log);
         Configuration = new AutoConfigurationService(platform.Environment, platform.Broker, platform.Arp, Settings, log, configurationOptions, platform.Wireless);
         Scanner = new SubnetScanner(platform.Ping, platform.Arp, platform.Tcp, platform.Names, VendorName, log);
         Monitor = new DeviceMonitor(platform.Ping, platform.Tcp, log, SelectMonitorSource);
@@ -193,6 +201,12 @@ public sealed class AppServices : IAsyncDisposable
     public OnvifClient Onvif { get; }
 
     public RtspTester Rtsp { get; }
+
+    public SnmpClient Snmp { get; }
+
+    public SsdpDiscovery Ssdp { get; }
+
+    public UpnpDescriptionClient UpnpDescriptions { get; }
 
     /// <summary>Results of this session that a report can include.</summary>
     public TraceResult? LastTrace { get; set; }

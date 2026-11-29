@@ -36,6 +36,8 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
         Add(ReportSections.Ports, "ports", L.T("TCP ports"), [Ports(data.Devices)]);
         Add(ReportSections.Onvif, "onvif", "ONVIF", [Onvif(data.Devices)]);
         Add(ReportSections.Rtsp, "rtsp", "RTSP", Rtsp(data));
+        Add(ReportSections.Snmp, "snmp", "SNMP", [Snmp(data.Devices)]);
+        Add(ReportSections.Upnp, "upnp", "UPnP", [Upnp(data.Devices)]);
         Add(ReportSections.Fingerprint, "fingerprint", L.T("Device type guesses"), Fingerprints(data.Devices));
         Add(ReportSections.Monitoring, "monitoring", L.T("Availability"), [Monitoring(data)]);
         Add(ReportSections.Notes, "notes", L.T("Notes"), Notes(data));
@@ -223,6 +225,7 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
                 YesNo(test.OptionsSucceeded),
                 test.DescribeSucceeded ? L.T("Yes") : test.AuthenticationRequired && !test.CredentialsAccepted ? L.T("Authentication required") : L.T("No"),
                 string.Join("; ", test.Media.Select(m => m.Summary)),
+                Video(test.Reception, test.Steps.Any(s => s.Stage is RtspStage.MediaTcp or RtspStage.MediaUdp && s.Outcome != RtspOutcome.Skipped)),
                 Time(test.Checked),
             ]);
         }
@@ -239,14 +242,84 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
                 YesNo(r.OptionsSucceeded),
                 r.DescribeSucceeded ? L.T("Yes") : r.AuthenticationRequired ? L.T("Authentication required") : L.T("No"),
                 string.Join("; ", r.Media),
+                Video(r.Reception, r.Reception.Count > 0),
                 Time(r.Checked),
             ]);
         }
 
         yield return rows.Count == 0 ? null : new ReportTable(
-            [L.T("Address"), "TCP", "RTSP", "OPTIONS", "DESCRIBE", L.T("Stream description"), L.T("Checked")],
-            [5, 1.2, 1.2, 1.6, 2.6, 5, 2.2], rows,
-            L.T("A successful DESCRIBE shows that the stream is described; video was not played."));
+            [L.T("Address"), "TCP", "RTSP", "OPTIONS", "DESCRIBE", L.T("Stream description"), L.T("Video check"), L.T("Checked")],
+            [4.4, 1.1, 1.1, 1.5, 2.2, 3.6, 3.6, 2.2], rows,
+            L.T("A successful DESCRIBE shows that the stream is described. The video check counts packets; the picture is not decoded."));
+    }
+
+    private static string Video(IReadOnlyList<RtpReception> reception, bool asked) =>
+        reception.Count > 0 ? string.Join("; ", reception.Select(r => $"{r.Transport}: {Reception(r)}"))
+        : asked ? L.T("No video packets")
+        : L.T("Not checked");
+
+    /// <summary>The counts of a video check as one line.</summary>
+    public static string Reception(RtpReception reception) =>
+        reception.Packets == 0 ? L.T("No video packets")
+        : (reception.Codec is { Length: > 0 } codec ? codec + ", " : string.Empty)
+          + L.F("{0} packets in {1} s, {2} kbit/s, lost {3}, pictures about {4}",
+              reception.Packets,
+              reception.Seconds.ToString("0.#", CultureInfo.InvariantCulture),
+              Math.Round(reception.KilobitsPerSecond),
+              reception.Lost,
+              reception.Frames);
+
+    /// <summary>The sysServices bit field as the names of the layers.</summary>
+    public static string SnmpLayers(int services)
+    {
+        var names = new[] { (1, L.T("physical")), (2, L.T("data link")), (4, L.T("network")), (8, L.T("transport")), (64, L.T("application")) };
+        var served = string.Join(", ", names.Where(n => (services & n.Item1) != 0).Select(n => n.Item2));
+        return served.Length == 0 ? services.ToString(CultureInfo.InvariantCulture) : $"{served} ({services.ToString(CultureInfo.InvariantCulture)})";
+    }
+
+    private static ReportBlock? Snmp(IReadOnlyList<DeviceRecord> devices)
+    {
+        var rows = devices.Where(d => d.Snmp is not null).OrderBy(d => d.IpAddress).Select(d =>
+        {
+            var s = d.Snmp!;
+            return (IReadOnlyList<string>)
+            [
+                d.IpAddress.ToString(),
+                s.Name ?? string.Empty,
+                s.Description ?? string.Empty,
+                s.Location ?? string.Empty,
+                s.Contact ?? string.Empty,
+                s.UpTimeSeconds is { } up ? Duration(TimeSpan.FromSeconds(up)) : string.Empty,
+                s.Interfaces?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+                Time(s.Checked),
+            ];
+        }).ToList();
+        return rows.Count == 0 ? null : new ReportTable(
+            [L.T("IP address"), L.T("System name"), L.T("System description"), L.T("Location"), L.T("Contact"), L.T("Running time"), L.T("Interfaces"), L.T("Checked")],
+            [2.3, 2.3, 5.4, 2.3, 2.2, 1.8, 2.2, 2.7], rows,
+            L.T("Values are reported by the devices themselves. The community and passwords are never part of a report."));
+    }
+
+    private static ReportBlock? Upnp(IReadOnlyList<DeviceRecord> devices)
+    {
+        var rows = devices.Where(d => d.Upnp is not null).OrderBy(d => d.IpAddress).Select(d =>
+        {
+            var u = d.Upnp!;
+            return (IReadOnlyList<string>)
+            [
+                d.IpAddress.ToString(),
+                u.FriendlyName ?? string.Empty,
+                u.Manufacturer ?? string.Empty,
+                string.Join(" ", new[] { u.ModelName, u.ModelNumber }.Where(t => !string.IsNullOrEmpty(t))),
+                string.Join(", ", u.DeviceTypes),
+                u.Server ?? string.Empty,
+                string.Join(" ", u.Locations),
+            ];
+        }).ToList();
+        return rows.Count == 0 ? null : new ReportTable(
+            [L.T("IP address"), L.T("Name"), L.T("Manufacturer"), L.T("Model"), L.T("Device types"), L.T("Server"), L.T("Description address")],
+            [2.4, 2.8, 2.4, 2.6, 3, 3.2, 4], rows,
+            L.T("Names and types are reported by the devices themselves."));
     }
 
     private IEnumerable<ReportBlock?> Fingerprints(IReadOnlyList<DeviceRecord> devices)

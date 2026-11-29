@@ -43,6 +43,14 @@ internal static class Loopback
         Samples.ProbeMatch(id, xaddrs: $"http://127.0.0.1:{servicePort}/onvif/device_service"),
     ]);
 
+    public static FakeHttpServer UpnpDevice() => new((_, _, _) => (200, "Content-Type: text/xml\r\n", Samples.UpnpDescription));
+
+    public static FakeSsdpResponder Ssdp(int descriptionPort) => new(_ =>
+    [
+        Samples.SsdpAnswer($"http://127.0.0.1:{descriptionPort}/desc.xml"),
+        Samples.SsdpAnswer($"http://127.0.0.1:{descriptionPort}/desc.xml", "upnp:rootdevice"),
+    ]);
+
     public static FakeHttpServer DeviceService() => new((_, _, body) =>
     {
         static string Soap(string content) => $"""<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body>{content}</s:Body></s:Envelope>""";
@@ -483,5 +491,173 @@ public class SiteAndReportUiTests
         Assert.Contains(page.Site, f => f.Value == "Default site");
         Assert.Contains(page.Inventory, f => f.Label == "Devices" && f.Value != "0");
         await h.ScreenshotAsync("dashboard");
+    }
+}
+
+public class DiscoveryAndSnmpUiTests
+{
+    private static string AllText(string directory) => string.Join('\n', Directory.GetFiles(directory, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
+
+    [AvaloniaFact]
+    public async Task The_SNMP_page_reads_a_device_and_keeps_no_secret_unless_asked()
+    {
+        await using var agent = new FakeSnmpAgent();
+        await using var h = await Loopback.StartAsync(new Harness());
+        h.Vm.CurrentPage = h.Vm.Snmp;
+        var page = h.Vm.Snmp;
+        Assert.Equal(string.Empty, page.Input.Community);
+        page.Host = "127.0.0.1";
+        page.Port = agent.Port;
+
+        // Nothing is sent without a community: none is guessed.
+        await page.QueryCommand.ExecuteAsync(null);
+        Assert.True(page.IsError);
+        Assert.Empty(agent.Requests);
+
+        page.Input.Community = FakeSnmpAgent.Community;
+        h.Services.Inventory.Update(new Core.Inventory.DeviceRecord { IpAddress = A("127.0.0.1"), Description = "Rack", IsFavorite = true });
+        await page.QueryCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+
+        Assert.False(page.IsError, page.Message);
+        Assert.Equal("The device answered.", page.Summary);
+        Assert.Contains(page.Facts, f => f.Value == "sw-lab-1");
+        var record = h.Services.Inventory.Find(A("127.0.0.1"), null)!;
+        Assert.Equal(("sw-lab-1", "2c", "Rack"), (record.Snmp!.Name, record.Snmp.Version, record.Description));
+        Assert.Equal("switch", record.Fingerprint!.TypeId);
+        Assert.Empty(h.Credentials.Stored);
+        Assert.DoesNotContain(FakeSnmpAgent.Community, AllText(h.Directory.Path));
+        await h.ScreenshotAsync("snmp");
+
+        // Remembered on request, filled in again for this device only.
+        page.Input.Remember = true;
+        await page.QueryCommand.ExecuteAsync(null);
+        Assert.Equal([$"snmp:127.0.0.1:{agent.Port}"], h.Credentials.Stored.Keys);
+        page.Host = "127.0.0.2";
+        Assert.Equal((string.Empty, false), (page.Input.Community, page.Input.Remember));
+        page.Host = "127.0.0.1";
+        Assert.Equal((FakeSnmpAgent.Community, true), (page.Input.Community, page.Input.Remember));
+        page.Port = 162;
+        Assert.Equal(string.Empty, page.Input.Community);
+        Assert.DoesNotContain(FakeSnmpAgent.Community, AllText(h.Directory.Path));
+    }
+
+    [AvaloniaFact]
+    public async Task SNMPv3_works_through_the_page_and_a_wrong_password_is_not_stored()
+    {
+        await using var agent = new FakeSnmpAgent();
+        await using var h = await Loopback.StartAsync(new Harness());
+        h.Vm.CurrentPage = h.Vm.Snmp;
+        var page = h.Vm.Snmp;
+        page.Host = "127.0.0.1";
+        page.Port = agent.Port;
+        page.Input.Version = page.Input.Versions.Single(v => v.Value == Core.Snmp.SnmpVersion.V3);
+        page.Input.UserName = FakeSnmpAgent.UserName;
+        page.Input.Auth = page.Input.AuthChoices.Single(c => c.Value == agent.Auth);
+        page.Input.Priv = page.Input.PrivChoices.Single(c => c.Value == agent.Priv);
+        page.Input.AuthPassword = "not-the-password";
+        page.Input.PrivPassword = FakeSnmpAgent.PrivPassword;
+        page.Input.Remember = true;
+
+        await page.QueryCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("Authentication failed", page.Summary);
+        Assert.Empty(h.Credentials.Stored);
+
+        page.Input.AuthPassword = FakeSnmpAgent.AuthPassword;
+        await page.QueryCommand.ExecuteAsync(null);
+
+        Assert.Equal("The device answered.", page.Summary);
+        Assert.Single(h.Credentials.Stored);
+        Assert.Empty(h.Services.Inventory.Records);
+        page.AddToInventoryCommand.Execute(null);
+        Assert.Equal("3", Assert.Single(h.Services.Inventory.Records).Snmp!.Version);
+        var files = AllText(h.Directory.Path);
+        Assert.DoesNotContain(FakeSnmpAgent.AuthPassword, files);
+        Assert.DoesNotContain(FakeSnmpAgent.PrivPassword, files);
+
+        // Switching the site forgets what was typed.
+        h.Vm.SiteChanged();
+        Assert.Equal((string.Empty, string.Empty, string.Empty), (page.Host, page.Input.AuthPassword, page.Input.PrivPassword));
+    }
+
+    [AvaloniaFact]
+    public async Task UPnP_discovery_lists_a_device_and_reads_its_description_on_request()
+    {
+        await using var web = Loopback.UpnpDevice();
+        await using var responder = Loopback.Ssdp(web.Port);
+        await using var h = await Loopback.StartAsync(new Harness(ssdp: responder.EndPoint));
+        h.Vm.CurrentPage = h.Vm.Upnp;
+        var page = h.Vm.Upnp;
+        page.Seconds = 1;
+
+        await page.StartCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+
+        var row = Assert.Single(page.Devices);
+        Assert.Equal(("127.0.0.1", "InternetGatewayDevice", string.Empty), (row.Address, row.Types, row.Name));
+        Assert.Empty(web.Requests);
+        Assert.Empty(h.Services.Inventory.Records);
+
+        page.Selected = row;
+        await page.ReadDescriptionCommand.ExecuteAsync(null);
+        Assert.Equal(("Lab Gateway", "Example Networks"), (row.Name, row.Manufacturer));
+        page.AddToInventoryCommand.Execute(null);
+
+        var record = Assert.Single(h.Services.Inventory.Records);
+        Assert.Equal(("Lab Gateway", "GW-100"), (record.Upnp!.FriendlyName, record.Upnp.ModelName));
+        Assert.Equal("router", record.Fingerprint!.TypeId);
+        await h.ScreenshotAsync("upnp");
+
+        // A later search keeps what the description told.
+        await page.StartCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+        Assert.Equal("Lab Gateway", Assert.Single(h.Services.Inventory.Records).Upnp!.FriendlyName);
+    }
+
+    [AvaloniaFact]
+    public async Task The_RTSP_page_checks_that_video_arrives()
+    {
+        await using var camera = new FakeStreamingCamera();
+        await using var h = await Loopback.StartAsync(new Harness());
+        h.Vm.CurrentPage = h.Vm.Rtsp;
+        var page = h.Vm.Rtsp;
+        page.Url = $"rtsp://127.0.0.1:{camera.Port}/stream1";
+        page.SelectedTransport = page.TransportChoices.Single(c => c.Value == RtspTransports.Tcp);
+        page.VideoSeconds = 1;
+        h.Services.Inventory.Update(new Core.Inventory.DeviceRecord { IpAddress = A("127.0.0.1"), IsFavorite = true });
+
+        await page.CheckVideoCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+
+        Assert.StartsWith("Video packets arrive.", page.Summary);
+        Assert.Equal("Video over TCP", page.Steps.Last().Stage);
+        Assert.Contains("28 packets", page.Steps.Last().Explanation);
+        Assert.Contains(page.Facts, f => f.Value.StartsWith("TCP: H265, 28 packets", StringComparison.Ordinal));
+        Assert.Equal(28, Assert.Single(h.Services.Inventory.Records.Single().Rtsp!.Reception).Packets);
+        await h.ScreenshotAsync("rtsp-video");
+
+        // An ordinary test afterwards requests no video and keeps what the check found.
+        var played = camera.Server.Requests.Count(r => r.Line.StartsWith("PLAY ", StringComparison.Ordinal));
+        await page.StartCommand.ExecuteAsync(null);
+        Assert.Equal(played, camera.Server.Requests.Count(r => r.Line.StartsWith("PLAY ", StringComparison.Ordinal)));
+        Assert.Single(h.Services.Inventory.Records.Single().Rtsp!.Reception);
+    }
+
+    [AvaloniaFact]
+    public async Task Report_choices_saved_by_the_previous_version_include_the_new_sections()
+    {
+        await using var h = await new Harness().ShowAsync();
+        h.Services.Sites.SaveExportSettings(new SiteExportSettings { Format = "Html", Sections = ["Site", "Devices"] });
+
+        h.Vm.Reports.Load();
+
+        Assert.Equal(
+            [Reports.ReportSections.Site, Reports.ReportSections.Devices, Reports.ReportSections.Snmp, Reports.ReportSections.Upnp],
+            h.Vm.Reports.Sections.Where(s => s.IsSelected).Select(s => s.Section).OrderBy(s => (int)s));
+
+        h.Services.Sites.SaveExportSettings(new SiteExportSettings { Sections = ["Site"], SectionSet = SiteExportSettings.CurrentSectionSet });
+        h.Vm.Reports.Load();
+        Assert.Equal([Reports.ReportSections.Site], h.Vm.Reports.Sections.Where(s => s.IsSelected).Select(s => s.Section));
     }
 }

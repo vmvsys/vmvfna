@@ -1,0 +1,182 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
+
+namespace FieldNetworkAssistant.Core.Snmp;
+
+public enum SnmpAuthProtocol
+{
+    None,
+    Md5,
+    Sha1,
+    Sha256,
+    Sha384,
+    Sha512,
+}
+
+public enum SnmpPrivProtocol
+{
+    None,
+    Des,
+    Aes128,
+}
+
+/// <summary>
+/// The user-based security model of SNMPv3: key derivation (RFC 3414), HMAC authentication including SHA-256,
+/// SHA-384 and SHA-512 (RFC 7860), DES (RFC 3414) and AES-128 (RFC 3826) encryption. MD5, SHA-1 and DES are weak, but they are
+/// what many installed devices speak; the choice is the device's, not the program's.
+/// </summary>
+public static class SnmpSecurity
+{
+    public const int MinimumPasswordLength = 8;
+
+    private const int ExpandedPasswordBytes = 1024 * 1024;
+
+    /// <summary>Length of the authentication code carried in a message.</summary>
+    public static int MacLength(SnmpAuthProtocol protocol) => protocol switch
+    {
+        SnmpAuthProtocol.Md5 or SnmpAuthProtocol.Sha1 => 12,
+        SnmpAuthProtocol.Sha256 => 24,
+        SnmpAuthProtocol.Sha384 => 32,
+        SnmpAuthProtocol.Sha512 => 48,
+        _ => 0,
+    };
+
+    /// <summary>The key that a password gives on one particular device.</summary>
+    public static byte[] LocalizeKey(SnmpAuthProtocol protocol, string password, byte[] engineId)
+    {
+        var secret = Encoding.UTF8.GetBytes(password);
+        if (secret.Length < MinimumPasswordLength)
+        {
+            throw new ArgumentException("An SNMPv3 password has at least 8 characters.", nameof(password));
+        }
+
+        // The password repeated to one megabyte, hashed, then bound to the engine of the device.
+        using var hash = IncrementalHash.CreateHash(Algorithm(protocol));
+        // A block holding a whole number of repetitions keeps the sequence unbroken between appends.
+        var block = new byte[secret.Length * (1 + (8192 / secret.Length))];
+        for (var i = 0; i < block.Length; i++)
+        {
+            block[i] = secret[i % secret.Length];
+        }
+
+        for (var remaining = ExpandedPasswordBytes; remaining > 0; remaining -= block.Length)
+        {
+            hash.AppendData(block, 0, Math.Min(remaining, block.Length));
+        }
+
+        var key = hash.GetHashAndReset();
+        hash.AppendData(key);
+        hash.AppendData(engineId);
+        hash.AppendData(key);
+        var localized = hash.GetHashAndReset();
+        Array.Clear(secret);
+        Array.Clear(block);
+        Array.Clear(key);
+        return localized;
+    }
+
+    public static byte[] Mac(SnmpAuthProtocol protocol, byte[] key, byte[] message)
+    {
+        byte[] full = protocol switch
+        {
+            SnmpAuthProtocol.Md5 => HMACMD5.HashData(key, message),
+            SnmpAuthProtocol.Sha1 => HMACSHA1.HashData(key, message),
+            SnmpAuthProtocol.Sha256 => HMACSHA256.HashData(key, message),
+            SnmpAuthProtocol.Sha384 => HMACSHA384.HashData(key, message),
+            SnmpAuthProtocol.Sha512 => HMACSHA512.HashData(key, message),
+            _ => throw new ArgumentOutOfRangeException(nameof(protocol)),
+        };
+        return full[..MacLength(protocol)];
+    }
+
+    /// <summary>Encrypts and returns the salt that the receiver needs, which goes into the message.</summary>
+    /// <param name="counter">A value that differs for every message sent with this key.</param>
+    public static (byte[] Data, byte[] Salt) Encrypt(SnmpPrivProtocol protocol, byte[] key, int boots, int time, long counter, byte[] data)
+    {
+        var salt = new byte[8];
+        if (protocol == SnmpPrivProtocol.Des)
+        {
+            BinaryPrimitives.WriteInt32BigEndian(salt, boots);
+            BinaryPrimitives.WriteInt32BigEndian(salt.AsSpan(4), (int)counter);
+            using var des = CreateDes(key);
+            var padded = new byte[(data.Length + 7) / 8 * 8];
+            data.CopyTo(padded, 0);
+            return (des.EncryptCbc(padded, DesIv(key, salt), PaddingMode.None), salt);
+        }
+
+        BinaryPrimitives.WriteInt64BigEndian(salt, counter);
+        return (AesCfb(key, AesIv(boots, time, salt), data, encrypt: true), salt);
+    }
+
+    public static byte[] Decrypt(SnmpPrivProtocol protocol, byte[] key, int boots, int time, byte[] salt, byte[] data)
+    {
+        if (salt.Length != 8 || data.Length == 0)
+        {
+            throw new SnmpFormatException("The encrypted part is invalid.");
+        }
+
+        if (protocol == SnmpPrivProtocol.Des)
+        {
+            if (data.Length % 8 != 0)
+            {
+                throw new SnmpFormatException("The encrypted part is invalid.");
+            }
+
+            using var des = CreateDes(key);
+            return des.DecryptCbc(data, DesIv(key, salt), PaddingMode.None);
+        }
+
+        return AesCfb(key, AesIv(boots, time, salt), data, encrypt: false);
+    }
+
+    private static byte[] AesIv(int boots, int time, byte[] salt)
+    {
+        var iv = new byte[16];
+        BinaryPrimitives.WriteInt32BigEndian(iv, boots);
+        BinaryPrimitives.WriteInt32BigEndian(iv.AsSpan(4), time);
+        salt.CopyTo(iv, 8);
+        return iv;
+    }
+
+    // CFB works like a stream: padding the input and cutting the output back gives the exact result.
+    private static byte[] AesCfb(byte[] key, byte[] iv, byte[] data, bool encrypt)
+    {
+        using var aes = Aes.Create();
+        aes.Key = key[..16];
+        var padded = new byte[(data.Length + 15) / 16 * 16];
+        data.CopyTo(padded, 0);
+        var result = encrypt
+            ? aes.EncryptCfb(padded, iv, PaddingMode.None, feedbackSizeInBits: 128)
+            : aes.DecryptCfb(padded, iv, PaddingMode.None, feedbackSizeInBits: 128);
+        return result[..data.Length];
+    }
+
+    private static DES CreateDes(byte[] key)
+    {
+        var des = DES.Create();
+        des.Key = key[..8];
+        return des;
+    }
+
+    private static byte[] DesIv(byte[] key, byte[] salt)
+    {
+        var iv = new byte[8];
+        for (var i = 0; i < 8; i++)
+        {
+            iv[i] = (byte)(key[8 + i] ^ salt[i]);
+        }
+
+        return iv;
+    }
+
+    private static HashAlgorithmName Algorithm(SnmpAuthProtocol protocol) => protocol switch
+    {
+        SnmpAuthProtocol.Md5 => HashAlgorithmName.MD5,
+        SnmpAuthProtocol.Sha1 => HashAlgorithmName.SHA1,
+        SnmpAuthProtocol.Sha256 => HashAlgorithmName.SHA256,
+        SnmpAuthProtocol.Sha384 => HashAlgorithmName.SHA384,
+        SnmpAuthProtocol.Sha512 => HashAlgorithmName.SHA512,
+        _ => throw new ArgumentOutOfRangeException(nameof(protocol)),
+    };
+}

@@ -53,6 +53,22 @@ jobs:
           if (-not $ip -or -not $adapter) { throw "no peer network" }
           "FNA_IT_PEER_ADDRESS=$ip" >> $env:GITHUB_ENV
           "FNA_IT_PEER_ADAPTER=$($adapter.Name)" >> $env:GITHUB_ENV
+      # A real agent written by someone else, for the SNMP v2c test. The community is random and read-only.
+      - name: Prepare the Windows SNMP service
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          Install-WindowsFeature SNMP-Service | Out-Null
+          $community = "vmvfna-" + [guid]::NewGuid().ToString("N").Substring(0, 12)
+          $parameters = "HKLM:\SYSTEM\CurrentControlSet\Services\SNMP\Parameters"
+          New-Item -Path "$parameters\ValidCommunities" -Force | Out-Null
+          New-ItemProperty -Path "$parameters\ValidCommunities" -Name $community -PropertyType DWord -Value 4 -Force | Out-Null
+          # By default only localhost may ask; the test asks from the adapter address of this machine.
+          Remove-Item -Path "$parameters\PermittedManagers" -Recurse -Force -ErrorAction SilentlyContinue
+          Restart-Service SNMP -Force
+          Get-Service SNMP | Format-Table Name, Status
+          "FNA_IT_SNMP_COMMUNITY=$community" >> $env:GITHUB_ENV
       - name: Windows integration tests (real network stack)
         if: ${{ !cancelled() }}
         env:

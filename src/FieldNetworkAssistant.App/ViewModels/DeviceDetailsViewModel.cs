@@ -50,6 +50,8 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
 
     public void TestRtsp(Ipv4Address address, RtspFacts? known) => main.OpenRtsp(address, known);
 
+    public void QuerySnmp(Ipv4Address address) => main.OpenSnmp(address);
+
     /// <summary>Gentle identification on request: well-known ports, the start web page and RTSP OPTIONS.</summary>
     public async Task<string> IdentifyAsync(Ipv4Address address, CancellationToken cancellationToken = default)
     {
@@ -514,6 +516,29 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
                 : rtsp.AuthenticationRequired ? L.T("requires authentication")
                 : rtsp.EndpointDetected ? L.T("service detected") : L.T("not detected");
             Add("RTSP", $"{rtsp.Url}{Environment.NewLine}{state}, {ReportBuilder.Time(rtsp.Checked)}");
+            Add(L.T("Video check"), string.Join(Environment.NewLine, rtsp.Reception.Select(r => $"{r.Transport}: {ReportBuilder.Reception(r)}, {ReportBuilder.Time(r.Checked)}")));
+        }
+
+        if (record?.Snmp is { } snmp)
+        {
+            Add(L.T("SNMP name"), snmp.Name);
+            Add(L.T("SNMP description"), snmp.Description);
+            Add(L.T("Location"), snmp.Location);
+            Add(L.T("Contact"), snmp.Contact);
+            Add(L.T("Running time"), snmp.UpTimeSeconds is { } up ? ReportBuilder.Duration(TimeSpan.FromSeconds(up)) : null);
+            Add(L.T("Interfaces"), snmp.Interfaces?.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Add(L.T("SNMP checked"), ReportBuilder.Time(snmp.Checked));
+        }
+
+        if (record?.Upnp is { } upnp)
+        {
+            Add(L.T("UPnP name"), upnp.FriendlyName);
+            Add(L.T("Manufacturer"), upnp.Manufacturer);
+            Add(L.T("Model"), string.Join(" ", new[] { upnp.ModelName, upnp.ModelNumber }.Where(t => !string.IsNullOrEmpty(t))));
+            Add(L.T("Serial number"), upnp.SerialNumber);
+            Add(L.T("Device types"), string.Join(", ", upnp.DeviceTypes));
+            Add(L.T("Server"), upnp.Server);
+            Add(L.T("Description address"), string.Join(Environment.NewLine, upnp.Locations));
         }
 
         foreach (var page in record?.Http ?? [])
@@ -561,6 +586,9 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
 
     [RelayCommand]
     private void TestRtsp() => _actions.TestRtsp(Address, CurrentRecord()?.Rtsp);
+
+    [RelayCommand]
+    private void QuerySnmp() => _actions.QuerySnmp(Address);
 
     private void Load(DeviceRecord record)
     {

@@ -62,7 +62,91 @@ public sealed record RtspFacts
 
     public IReadOnlyList<string> Media { get; init; } = [];
 
+    /// <summary>What arrived when the user asked to check that video comes through; empty when not checked.</summary>
+    public IReadOnlyList<RtpReception> Reception { get; init; } = [];
+
     public DateTimeOffset Checked { get; init; }
+}
+
+/// <summary>Counts of the RTP packets received during a short check. Nothing of the picture is kept.</summary>
+public sealed record RtpReception
+{
+    /// <summary>"TCP" or "UDP".</summary>
+    public string Transport { get; init; } = string.Empty;
+
+    public double Seconds { get; init; }
+
+    public long Packets { get; init; }
+
+    public long Bytes { get; init; }
+
+    /// <summary>Packets missing according to the sequence numbers.</summary>
+    public long Lost { get; init; }
+
+    /// <summary>Pictures completed, judged by the marker bit; approximate.</summary>
+    public long Frames { get; init; }
+
+    public int? PayloadType { get; init; }
+
+    public string? Codec { get; init; }
+
+    /// <summary>Time from PLAY to the first packet.</summary>
+    public long? FirstPacketMs { get; init; }
+
+    public DateTimeOffset Checked { get; init; }
+
+    public double KilobitsPerSecond => Seconds > 0 ? Bytes * 8 / 1000.0 / Seconds : 0;
+}
+
+/// <summary>What a device reported over SNMP. The community or password used is never part of it.</summary>
+public sealed record SnmpFacts
+{
+    /// <summary>"2c" or "3".</summary>
+    public string Version { get; init; } = string.Empty;
+
+    public int Port { get; init; } = 161;
+
+    public string? Description { get; init; }
+
+    public string? ObjectId { get; init; }
+
+    public string? Name { get; init; }
+
+    public string? Location { get; init; }
+
+    public string? Contact { get; init; }
+
+    public long? UpTimeSeconds { get; init; }
+
+    public int? Services { get; init; }
+
+    public int? Interfaces { get; init; }
+
+    public DateTimeOffset Checked { get; init; }
+}
+
+/// <summary>What a device announced over SSDP and in its UPnP description.</summary>
+public sealed record UpnpFacts
+{
+    public string? Server { get; init; }
+
+    /// <summary>Description addresses as announced.</summary>
+    public IReadOnlyList<string> Locations { get; init; } = [];
+
+    /// <summary>Short device type names such as "InternetGatewayDevice".</summary>
+    public IReadOnlyList<string> DeviceTypes { get; init; } = [];
+
+    public string? FriendlyName { get; init; }
+
+    public string? Manufacturer { get; init; }
+
+    public string? ModelName { get; init; }
+
+    public string? ModelNumber { get; init; }
+
+    public string? SerialNumber { get; init; }
+
+    public DateTimeOffset Discovered { get; init; }
 }
 
 public sealed record HttpFacts

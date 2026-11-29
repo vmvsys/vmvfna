@@ -1,0 +1,85 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:v="using:FieldNetworkAssistant.App.Views"
+             x:Class="FieldNetworkAssistant.App.Views.UpnpView"
+             x:DataType="vm:UpnpViewModel">
+  <ScrollViewer x:Name="PageScroll">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=540}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,*" ColumnDefinitions="*,12,310">
+      <TextBlock Classes="title" Text="{l:T 'UPnP discovery'}" Margin="0,0,0,10" />
+      <WrapPanel Grid.Row="1" Grid.ColumnSpan="3">
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Interface'}" />
+          <ComboBox Width="270" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Listen, s'}" />
+          <NumericUpDown Value="{Binding Seconds}" Minimum="1" Maximum="60" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'One address only (optional)'}" />
+          <TextBox HorizontalAlignment="Left" Width="190" Text="{Binding DirectAddress}" PlaceholderText="192.168.1.1" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text=" " />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="accent" Content="{l:T 'Start discovery'}" Command="{Binding StartCommand}" />
+            <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </WrapPanel>
+      <StackPanel Grid.Row="2" Grid.ColumnSpan="3" Spacing="6" Margin="0,0,0,8">
+        <Border Classes="banner" Classes.error="{Binding IsError}"
+                IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+        </Border>
+        <ProgressBar Value="{Binding Progress}" Maximum="100" />
+        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+      </StackPanel>
+      <Border Grid.Row="3" Classes="card" Padding="0">
+        <DataGrid ItemsSource="{Binding Devices}" SelectedItem="{Binding Selected}" IsReadOnly="True" AutoGenerateColumns="False"
+                  CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="125" x:DataType="vm:UpnpRow" />
+            <DataGridTextColumn Header="{l:T 'Device types'}" Binding="{Binding Types}" SortMemberPath="Types" Width="200" x:DataType="vm:UpnpRow" />
+            <DataGridTextColumn Header="{l:T 'Server'}" Binding="{Binding Server}" SortMemberPath="Server" Width="250" x:DataType="vm:UpnpRow" />
+            <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" SortMemberPath="Name" Width="150" x:DataType="vm:UpnpRow" />
+            <DataGridTextColumn Header="{l:T 'Manufacturer'}" Binding="{Binding Manufacturer}" SortMemberPath="Manufacturer" Width="150" x:DataType="vm:UpnpRow" />
+            <DataGridTextColumn Header="{l:T 'Model'}" Binding="{Binding Model}" SortMemberPath="Model" Width="140" x:DataType="vm:UpnpRow" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Border>
+      <Border Grid.Row="3" Grid.Column="2" Classes="card" Padding="0">
+        <Panel>
+          <TextBlock Classes="label" Margin="16" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}"
+                     Text="{l:T 'Select an entry to see what the device announces. Name, maker and model are read from its description on request.'}" />
+          <ScrollViewer IsVisible="{Binding HasSelection}">
+            <StackPanel Margin="14" Spacing="8">
+              <WrapPanel>
+                <WrapPanel.Styles>
+                  <Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style>
+                </WrapPanel.Styles>
+                <Button Content="{l:T 'Read description'}" Command="{Binding ReadDescriptionCommand}" />
+                <Button Content="{l:T 'Add to device list'}" Command="{Binding AddToInventoryCommand}" />
+                <Button Content="{l:T 'Add to favorites'}" Command="{Binding FavoriteCommand}" />
+                <Button Content="{l:T 'Copy IP'}" Command="{Binding CopyIpCommand}" />
+                <Button Content="{l:T 'Copy URL'}" Command="{Binding CopyUrlCommand}" />
+                <Button Content="{l:T 'Open HTTP'}" Command="{Binding OpenHttpCommand}" />
+                <Button Content="{l:T 'Open HTTPS'}" Command="{Binding OpenHttpsCommand}" />
+                <Button Content="SNMP" Command="{Binding QuerySnmpCommand}" />
+              </WrapPanel>
+              <TextBlock Text="{Binding ActionResult}" TextWrapping="Wrap"
+                         IsVisible="{Binding ActionResult, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsReading}" />
+              <ItemsControl ItemsSource="{Binding SelectedFields}" />
+            </StackPanel>
+          </ScrollViewer>
+        </Panel>
+      </Border>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using FieldNetworkAssistant.Core.Snmp;
 
 namespace FieldNetworkAssistant.Core.Tests;
 
@@ -28,6 +29,9 @@ public sealed class FakeRtspServer : IAsyncDisposable
     public int Port { get; }
 
     public ConcurrentQueue<(string Line, IReadOnlyDictionary<string, string> Headers)> Requests { get; } = new();
+
+    /// <summary>Sends stream data around an answer: first argument true before it, false after it.</summary>
+    public Func<bool, string, IReadOnlyDictionary<string, string>, Stream, CancellationToken, Task>? Media { get; set; }
 
     public static string Reply(int code, string reason = "OK", string? body = null, params string[] headers)
     {
@@ -104,7 +108,16 @@ public sealed class FakeRtspServer : IAsyncDisposable
 
                 var end = answer.IndexOf("\r\n", StringComparison.Ordinal) + 2;
                 var withSequence = answer.Insert(end, $"CSeq: {headers.GetValueOrDefault("CSeq")}\r\n");
+                if (Media is { } before)
+                {
+                    await before(true, line, headers, stream, _stop.Token);
+                }
+
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(withSequence), _stop.Token);
+                if (Media is { } after)
+                {
+                    await after(false, line, headers, stream, _stop.Token);
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException)
@@ -242,6 +255,39 @@ public sealed class FakeHttpServer : IAsyncDisposable
 /// <summary>Messages as devices send them.</summary>
 public static class Samples
 {
+    /// <summary>An RTP packet of payload type 96 with 100 bytes of content.</summary>
+    public static byte[] Rtp(int sequence, bool marker = false, uint source = 0x1234)
+    {
+        var packet = new byte[112];
+        packet[0] = 0x80;
+        packet[1] = (byte)(96 | (marker ? 0x80 : 0));
+        packet[2] = (byte)(sequence >> 8);
+        packet[3] = (byte)sequence;
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(packet.AsSpan(8), source);
+        return packet;
+    }
+
+    public static string SsdpAnswer(string location = "http://127.0.0.1:8080/desc.xml", string st = "urn:schemas-upnp-org:device:InternetGatewayDevice:1", string server = "Linux/3.4 UPnP/1.0 TestRouter/2.1") =>
+        $"HTTP/1.1 200 OK\r\nCACHE-CONTROL: max-age=1800\r\nEXT:\r\nLOCATION: {location}\r\nSERVER: {server}\r\nST: {st}\r\nUSN: uuid:1234::{st}\r\n\r\n";
+
+    public const string UpnpDescription = """
+        <?xml version="1.0"?>
+        <root xmlns="urn:schemas-upnp-org:device-1-0">
+          <specVersion><major>1</major><minor>0</minor></specVersion>
+          <device>
+            <deviceType>urn:schemas-upnp-org:device:InternetGatewayDevice:1</deviceType>
+            <friendlyName>Lab Gateway</friendlyName>
+            <manufacturer>Example Networks</manufacturer>
+            <modelName>GW-100</modelName>
+            <modelNumber>rev B</modelNumber>
+            <serialNumber>SN-42</serialNumber>
+            <UDN>uuid:1234</UDN>
+            <presentationURL>http://192.168.1.1/</presentationURL>
+            <deviceList><device><friendlyName>Embedded</friendlyName><manufacturer>Other</manufacturer></device></deviceList>
+          </device>
+        </root>
+        """;
+
     public static string ProbeMatch(string relatesTo, string endpoint = "urn:uuid:11111111-2222-3333-4444-555555555555", string xaddrs = "http://127.0.0.1:8899/onvif/device_service", string name = "Gate%20camera") => $"""
         <?xml version="1.0" encoding="UTF-8"?>
         <SOAP-ENV:Envelope xmlns:SOAP-ENV="http://www.w3.org/2003/05/soap-envelope" xmlns:wsa="http://schemas.xmlsoap.org/ws/2004/08/addressing"
@@ -260,4 +306,362 @@ public static class Samples
     public const string Sdp = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=Media Presentation\r\na=control:*\r\n"
         + "m=video 0 RTP/AVP 96\r\na=rtpmap:96 H265/90000\r\na=fmtp:96 profile-id=1\r\na=control:trackID=1\r\na=x-dimensions:2560,1440\r\na=framerate:25\r\n"
         + "m=audio 0 RTP/AVP 8 97\r\na=rtpmap:97 MPEG4-GENERIC/16000/2\r\na=control:trackID=2\r\n";
+}
+
+/// <summary>
+/// An SNMP agent on the loopback interface. It uses the program's own encoding, so it tests behaviour; agreement
+/// with other implementations is tested separately.
+/// </summary>
+public sealed class FakeSnmpAgent : IAsyncDisposable
+{
+    public const string Community = "lab-community";
+    public const string UserName = "engineer";
+    public const string AuthPassword = "authentication-secret";
+    public const string PrivPassword = "privacy-secret";
+
+    private static readonly byte[] EngineId = [0x80, 0, 0x1F, 0x88, 4, 1, 2, 3, 4];
+
+    private readonly Socket _socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _loop;
+    private int _authenticated;
+
+    public FakeSnmpAgent()
+    {
+        _socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        Port = ((IPEndPoint)_socket.LocalEndPoint!).Port;
+        _loop = Task.Run(ServeAsync);
+    }
+
+    public int Port { get; }
+
+    public SnmpAuthProtocol Auth { get; set; } = SnmpAuthProtocol.Sha256;
+
+    public SnmpPrivProtocol Priv { get; set; } = SnmpPrivProtocol.Aes128;
+
+    public SnmpAgentBehaviour Behaviour { get; set; }
+
+    public ConcurrentQueue<byte[]> Requests { get; } = new();
+
+    public Dictionary<string, (byte Tag, byte[] Content)> Values { get; } = new()
+    {
+        [SnmpSystemReader.Description] = (BerTag.OctetString, Encoding.UTF8.GetBytes("Lab Catalyst Switch Software,\r\nVersion 15.2")),
+        [SnmpSystemReader.ObjectId] = (BerTag.ObjectIdentifier, [0x2B, 6, 1, 4, 1, 9, 1, 0x84, 0x58]),
+        [SnmpSystemReader.UpTime] = (BerTag.TimeTicks, [0x00, 0xFF, 0xFF, 0xFF, 0xFF]),
+        [SnmpSystemReader.Name] = (BerTag.OctetString, Encoding.UTF8.GetBytes("sw-lab-1")),
+        [SnmpSystemReader.Location] = (BerTag.OctetString, Encoding.UTF8.GetBytes("Стойка 2")),
+        [SnmpSystemReader.Services] = (BerTag.Integer, [2]),
+        [SnmpSystemReader.InterfaceCount] = (BerTag.Integer, [28]),
+    };
+
+    public static SnmpCredential CommunityCredential => new() { Community = Community };
+
+    public SnmpCredential UserCredential(string? authPassword = null) => new()
+    {
+        Version = SnmpVersion.V3,
+        UserName = UserName,
+        Auth = Auth,
+        AuthPassword = authPassword ?? AuthPassword,
+        Priv = Priv,
+        PrivPassword = PrivPassword,
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        _socket.Dispose();
+        await _loop;
+        _stop.Dispose();
+    }
+
+    private async Task ServeAsync()
+    {
+        var buffer = new byte[65536];
+        try
+        {
+            while (true)
+            {
+                var received = await _socket.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), _stop.Token);
+                var request = buffer.AsSpan(0, received.ReceivedBytes).ToArray();
+                Requests.Enqueue(request);
+                if (Answer(request) is { } answer)
+                {
+                    await _socket.SendToAsync(answer, SocketFlags.None, received.RemoteEndPoint, _stop.Token);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException or InvalidOperationException)
+        {
+            // Stopped.
+        }
+    }
+
+    private SnmpPdu Reply(SnmpPdu request) => new(
+        BerTag.Response,
+        request.RequestId,
+        Behaviour == SnmpAgentBehaviour.ErrorStatus ? 5 : 0,
+        0,
+        request.Bindings.Select(b => Values.TryGetValue(b.Oid, out var value) ? new SnmpVarBind(b.Oid, value.Tag, value.Content) : new SnmpVarBind(b.Oid, BerTag.NoSuchObject, [])).ToList());
+
+    private byte[]? Answer(byte[] raw)
+    {
+        if (Behaviour == SnmpAgentBehaviour.Silent)
+        {
+            return null;
+        }
+
+        if (Behaviour == SnmpAgentBehaviour.Garbage)
+        {
+            return [0x30, 0x84, 0xFF, 0xFF, 0xFF, 0xFF, 1, 2, 3];
+        }
+
+        // The version number follows the outer sequence.
+        var outer = new BerReader(raw).Enter();
+        if (outer.Integer() != 3)
+        {
+            var message = SnmpCommunityMessage.Parse(raw);
+            return Encoding.UTF8.GetString(message.Community) == Community
+                ? (message with { Pdu = Reply(message.Pdu) }).Encode()
+                : null;
+        }
+
+        var request = SnmpV3Message.Parse(raw);
+        if (request.EngineId.Length == 0)
+        {
+            return Report(request, 4);
+        }
+
+        if (Encoding.UTF8.GetString(request.UserName) != UserName)
+        {
+            return Report(request, 3);
+        }
+
+        var authKey = Auth == SnmpAuthProtocol.None ? null : SnmpSecurity.LocalizeKey(Auth, AuthPassword, EngineId);
+        var privKey = Priv == SnmpPrivProtocol.None ? null : SnmpSecurity.LocalizeKey(Auth, PrivPassword, EngineId);
+        if (authKey is not null && !request.Verify(raw, Auth, authKey))
+        {
+            return Report(request, 5);
+        }
+
+        var boots = 7;
+        var time = 1000;
+        if (Behaviour == SnmpAgentBehaviour.ClockMoved && Interlocked.Increment(ref _authenticated) == 1)
+        {
+            return Report(request, 2, authKey, boots + 1, 50, Auth);
+        }
+
+        var scoped = request.IsEncrypted
+            ? SnmpSecurity.Decrypt(Priv, privKey!, request.Boots, request.Time, request.PrivParameters, request.Data)
+            : request.Data;
+        var data = SnmpV3Message.ScopedData(EngineId, [], Reply(SnmpV3Message.ReadScopedData(scoped)));
+        var unsigned = Behaviour == SnmpAgentBehaviour.UnsignedResponse;
+        byte[] salt = [];
+        byte flags = 0;
+        if (!unsigned && authKey is not null)
+        {
+            flags |= SnmpV3Message.AuthFlag;
+        }
+
+        if (!unsigned && privKey is not null)
+        {
+            flags |= SnmpV3Message.PrivFlag;
+            (data, salt) = SnmpSecurity.Encrypt(Priv, privKey, boots, time, 99, data);
+        }
+
+        return new SnmpV3Message
+        {
+            MessageId = request.MessageId,
+            Flags = flags,
+            EngineId = EngineId,
+            Boots = boots,
+            Time = time,
+            UserName = request.UserName,
+            PrivParameters = salt,
+            Data = data,
+        }.Encode(Auth, authKey);
+    }
+
+    private static byte[] Report(SnmpV3Message request, int statistic, byte[]? signingKey = null, int boots = 7, int time = 1000, SnmpAuthProtocol protocol = SnmpAuthProtocol.None)
+    {
+        var pdu = new SnmpPdu(BerTag.Report, 0, 0, 0, [new($"1.3.6.1.6.3.15.1.1.{statistic}.0", BerTag.Counter32, [1])]);
+        return new SnmpV3Message
+        {
+            MessageId = request.MessageId,
+            Flags = signingKey is null ? (byte)0 : SnmpV3Message.AuthFlag,
+            EngineId = EngineId,
+            Boots = boots,
+            Time = time,
+            UserName = request.UserName,
+            Data = SnmpV3Message.ScopedData(EngineId, [], pdu),
+        }.Encode(protocol, signingKey);
+    }
+}
+
+public enum SnmpAgentBehaviour
+{
+    Normal,
+    Silent,
+    Garbage,
+    ErrorStatus,
+
+    /// <summary>The first signed request is answered with "not in time window".</summary>
+    ClockMoved,
+
+    /// <summary>Data is returned without a signature.</summary>
+    UnsignedResponse,
+}
+
+/// <summary>A camera that streams: RTP packets over the RTSP connection or over UDP, as SETUP asked.</summary>
+public sealed class FakeStreamingCamera : IAsyncDisposable
+{
+    private readonly Socket _udp = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+    private int _clientPort;
+    private bool _interleaved;
+
+    public FakeStreamingCamera(Func<string, IReadOnlyDictionary<string, string>, string?>? gate = null)
+    {
+        _udp.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        UdpPort = ((IPEndPoint)_udp.LocalEndPoint!).Port;
+        Server = new FakeRtspServer((line, headers) =>
+        {
+            if (gate?.Invoke(line, headers) is { } other)
+            {
+                return other;
+            }
+
+            switch (line.Split(' ')[0])
+            {
+                case "DESCRIBE":
+                    return FakeRtspServer.Reply(200, body: Samples.Sdp, headers: ["Content-Type: application/sdp"]);
+                case "SETUP":
+                    _interleaved = headers["Transport"].Contains("TCP", StringComparison.Ordinal);
+                    if (!_interleaved)
+                    {
+                        _clientPort = int.Parse(System.Text.RegularExpressions.Regex.Match(headers["Transport"], @"client_port=(\d+)").Groups[1].Value);
+                    }
+
+                    return FakeRtspServer.Reply(200, headers:
+                    [
+                        "Session: abc123;timeout=60",
+                        _interleaved ? "Transport: RTP/AVP/TCP;unicast;interleaved=2-3" : $"Transport: RTP/AVP;unicast;client_port={_clientPort}-{_clientPort + 1};server_port={UdpPort}-{UdpPort + 1}",
+                    ]);
+                default:
+                    return FakeRtspServer.Reply(200);
+            }
+        })
+        {
+            Media = SendAsync,
+        };
+    }
+
+    public FakeRtspServer Server { get; }
+
+    public int Port => Server.Port;
+
+    public int UdpPort { get; }
+
+    /// <summary>Sequence numbers of the packets to send; empty means the camera stays silent.</summary>
+    public IReadOnlyList<int> Sequences { get; set; } = Enumerable.Range(1000, 30).Where(n => n is not (1004 or 1005)).ToList();
+
+    /// <summary>Datagrams the program sent to open the firewall.</summary>
+    public int Openings { get; private set; }
+
+    private async Task SendAsync(bool before, string line, IReadOnlyDictionary<string, string> headers, Stream stream, CancellationToken cancellationToken)
+    {
+        if (!line.StartsWith("PLAY ", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (_interleaved)
+        {
+            // Some cameras start sending before they answer PLAY.
+            var packets = before ? Sequences.Take(3) : Sequences.Skip(3);
+            foreach (var sequence in packets)
+            {
+                await WriteAsync(stream, 2, Samples.Rtp(sequence, marker: sequence % 3 == 0), cancellationToken);
+            }
+
+            if (!before)
+            {
+                // A control packet on its own channel must not be counted.
+                await WriteAsync(stream, 3, [0x80, 200, 0, 6, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0], cancellationToken);
+            }
+        }
+        else if (!before)
+        {
+            var buffer = new byte[64];
+            while (_udp.Poll(200_000, SelectMode.SelectRead))
+            {
+                EndPoint from = new IPEndPoint(IPAddress.Any, 0);
+                _udp.ReceiveFrom(buffer, ref from);
+                Openings++;
+            }
+
+            foreach (var sequence in Sequences)
+            {
+                await _udp.SendToAsync(Samples.Rtp(sequence, marker: sequence % 3 == 0), SocketFlags.None, new IPEndPoint(IPAddress.Loopback, _clientPort), cancellationToken);
+            }
+        }
+    }
+
+    private static async Task WriteAsync(Stream stream, byte channel, byte[] data, CancellationToken cancellationToken)
+    {
+        byte[] frame = [(byte)'$', channel, (byte)(data.Length >> 8), (byte)data.Length, .. data];
+        await stream.WriteAsync(frame, cancellationToken);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await Server.DisposeAsync();
+        _udp.Dispose();
+    }
+}
+
+/// <summary>Answers SSDP searches sent to a loopback port.</summary>
+public sealed class FakeSsdpResponder : IAsyncDisposable
+{
+    private readonly Socket _socket = new(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+    private readonly CancellationTokenSource _stop = new();
+    private readonly Task _loop;
+
+    /// <param name="answers">Gets the search; returns the datagrams to send back.</param>
+    public FakeSsdpResponder(Func<string, IEnumerable<string>> answers)
+    {
+        _socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        EndPoint = (IPEndPoint)_socket.LocalEndPoint!;
+        _loop = Task.Run(async () =>
+        {
+            var buffer = new byte[65536];
+            try
+            {
+                while (true)
+                {
+                    var received = await _socket.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), _stop.Token);
+                    var search = Encoding.UTF8.GetString(buffer, 0, received.ReceivedBytes);
+                    Searches.Enqueue(search);
+                    foreach (var answer in answers(search))
+                    {
+                        await _socket.SendToAsync(Encoding.UTF8.GetBytes(answer), SocketFlags.None, received.RemoteEndPoint, _stop.Token);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException or InvalidOperationException)
+            {
+                // Stopped.
+            }
+        });
+    }
+
+    public IPEndPoint EndPoint { get; }
+
+    public ConcurrentQueue<string> Searches { get; } = new();
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        _socket.Dispose();
+        await _loop;
+        _stop.Dispose();
+    }
 }

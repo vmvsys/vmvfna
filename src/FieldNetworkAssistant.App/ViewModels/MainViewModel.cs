@@ -47,10 +47,12 @@ public sealed partial class MainViewModel : ObservableObject
         Routes = new RoutesViewModel(services, Network);
         Onvif = new OnvifViewModel(services, actions, Network);
         Rtsp = new RtspViewModel(services, Network);
+        Upnp = new UpnpViewModel(services, actions, Network);
+        Snmp = new SnmpViewModel(services, Network);
         Sites = new SitesViewModel(services, ui, this);
         Reports = new ReportsViewModel(services, ui, Network, this);
         Dashboard = new DashboardViewModel(services, this);
-        Pages = [Dashboard, Network, Dhcp, Scanner, Traceroute, Routes, Onvif, Rtsp, Devices, Monitor, Sites, Reports, Settings];
+        Pages = [Dashboard, Network, Dhcp, Scanner, Traceroute, Routes, Onvif, Upnp, Rtsp, Snmp, Devices, Monitor, Sites, Reports, Settings];
         _currentPage = Dashboard;
         services.MonitorList = Monitor.Entries;
         Monitor.Load(services.Sites.Active.Settings.Monitors);
@@ -84,6 +86,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     public RtspViewModel Rtsp { get; }
 
+    public UpnpViewModel Upnp { get; }
+
+    public SnmpViewModel Snmp { get; }
+
     public SitesViewModel Sites { get; }
 
     public ReportsViewModel Reports { get; }
@@ -98,6 +104,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         Rtsp.Prepare(address, known);
         CurrentPage = Rtsp;
+    }
+
+    public void OpenSnmp(Ipv4Address address)
+    {
+        Snmp.Prepare(address);
+        CurrentPage = Snmp;
     }
 
     /// <summary>Stops everything that is running, removing added addresses. False when they could not be removed.</summary>
@@ -125,6 +137,8 @@ public sealed partial class MainViewModel : ObservableObject
         Traceroute.Stop();
         Onvif.Stop();
         Rtsp.Cancel();
+        Upnp.Stop();
+        Snmp.Cancel();
         Devices.CancelIdentification();
     }
 
@@ -136,6 +150,8 @@ public sealed partial class MainViewModel : ObservableObject
         Monitor.Load(_services.Sites.Active.Settings.Monitors);
         Onvif.Clear();
         Rtsp.Clear();
+        Upnp.Clear();
+        Snmp.Clear();
         _services.LastTrace = null;
         Reports.Load();
         UpdateDeviceSummary();

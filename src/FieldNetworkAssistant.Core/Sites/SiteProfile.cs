@@ -47,6 +47,14 @@ public sealed record SiteExportSettings
 
     /// <summary>Names of the included sections; null means all.</summary>
     public List<string>? Sections { get; init; }
+
+    /// <summary>
+    /// Which set of sections existed when the choice was saved. Sections added since then are included: the user
+    /// never had a chance to leave them out. Files written before this value existed read as 1.
+    /// </summary>
+    public int SectionSet { get; init; } = 1;
+
+    public const int CurrentSectionSet = 2;
 }
 
 public sealed record SiteProfile

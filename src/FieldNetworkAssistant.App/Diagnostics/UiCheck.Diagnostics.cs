@@ -50,6 +50,26 @@ public sealed partial class UiCheck
         await Task.Delay(300);
         Capture(window, "10-rtsp");
 
+        vm.CurrentPage = vm.Upnp;
+        vm.Upnp.Seconds = 2;
+        await vm.Upnp.StartCommand.ExecuteAsync(null);
+        _report.Check("UPnP discovery runs and finishes", !vm.Upnp.IsRunning && !vm.Upnp.IsError, $"{vm.Upnp.Status} {vm.Upnp.Message}");
+        await Task.Delay(300);
+        Capture(window, "9b-upnp");
+
+        vm.CurrentPage = vm.Snmp;
+        vm.Snmp.Host = own.ToString();
+        vm.Snmp.Port = 9;
+        vm.Snmp.Input.Community = "ui-check";
+        await vm.Snmp.QueryCommand.ExecuteAsync(null);
+        _report.Check("The SNMP page reports a device that does not answer", !vm.Snmp.IsRunning && vm.Snmp.Result is null && vm.Snmp.Summary.Length > 0, $"{vm.Snmp.Summary} {vm.Snmp.Message}");
+        await Task.Delay(300);
+        Capture(window, "10b-snmp");
+        vm.Snmp.Input.Forget();
+
+        // The longer version 3 form is the one the layout check below should see.
+        vm.Snmp.Input.Version = vm.Snmp.Input.Versions[^1];
+
         // A second completed scan gives the comparison something to work with.
         vm.OpenScanner(new Ipv4Subnet(own, 28));
         await vm.Scanner.StartCommand.ExecuteAsync(null);

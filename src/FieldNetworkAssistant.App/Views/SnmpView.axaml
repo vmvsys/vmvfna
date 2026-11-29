@@ -1,0 +1,93 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.SnmpView"
+             x:DataType="vm:SnmpViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="20,16" Spacing="10">
+      <TextBlock Classes="title" Text="SNMP" />
+      <WrapPanel>
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Interface'}" />
+          <ComboBox Width="270" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'IP address'}" />
+          <TextBox Width="190" HorizontalAlignment="Left" Text="{Binding Host}" PlaceholderText="192.168.1.2" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'UDP port'}" />
+          <NumericUpDown Value="{Binding Port}" Minimum="1" Maximum="65535" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'SNMP version'}" />
+          <ComboBox Width="90" ItemsSource="{Binding Input.Versions}" SelectedItem="{Binding Input.Version}" />
+        </StackPanel>
+      </WrapPanel>
+      <WrapPanel IsVisible="{Binding Input.IsCommunity}">
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Community'}" />
+          <TextBox Width="270" HorizontalAlignment="Left" Text="{Binding Input.Community}" PasswordChar="●" />
+        </StackPanel>
+      </WrapPanel>
+      <StackPanel IsVisible="{Binding Input.IsUser}">
+        <WrapPanel>
+          <WrapPanel.Styles>
+            <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+          </WrapPanel.Styles>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'User name'}" />
+            <TextBox Width="220" HorizontalAlignment="Left" Text="{Binding Input.UserName}" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Authentication'}" />
+            <ComboBox Width="150" ItemsSource="{Binding Input.AuthChoices}" SelectedItem="{Binding Input.Auth}" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Authentication password'}" />
+            <TextBox Width="220" HorizontalAlignment="Left" Text="{Binding Input.AuthPassword}" PasswordChar="●" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Encryption'}" />
+            <ComboBox Width="150" ItemsSource="{Binding Input.PrivChoices}" SelectedItem="{Binding Input.Priv}" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Privacy password'}" />
+            <TextBox Width="220" HorizontalAlignment="Left" Text="{Binding Input.PrivPassword}" PasswordChar="●" />
+          </StackPanel>
+        </WrapPanel>
+      </StackPanel>
+      <WrapPanel>
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>
+          <Style Selector="WrapPanel > CheckBox"><Setter Property="Margin" Value="0,0,16,6" /></Style>
+        </WrapPanel.Styles>
+        <CheckBox Content="{l:T 'Remember in Windows'}" IsChecked="{Binding Input.Remember}" IsVisible="{Binding Input.CanRemember}" />
+        <Button Classes="accent" Content="{l:T 'Query'}" Command="{Binding QueryCommand}" MinWidth="90" HorizontalContentAlignment="Center" />
+        <Button Content="{l:T 'Cancel'}" Command="{Binding CancelCommand}" />
+        <Button Content="{l:T 'Save to device list'}" Command="{Binding AddToInventoryCommand}" />
+      </WrapPanel>
+      <Border Classes="banner" Classes.error="{Binding IsError}"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
+      <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontWeight="SemiBold" />
+      <Border Classes="card">
+        <StackPanel Spacing="4">
+          <TextBlock Classes="heading" Text="{l:T 'System information'}" />
+          <ItemsControl ItemsSource="{Binding Facts}" />
+        </StackPanel>
+      </Border>
+      <TextBlock Classes="label" TextWrapping="Wrap"
+                 Text="{l:T 'Only reading requests for the system group are sent; nothing on the device is changed. In version 2c the community travels readably. Secrets are never written to the log and are stored only if you ask.'}" />
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

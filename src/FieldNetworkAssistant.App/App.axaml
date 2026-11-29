@@ -74,6 +74,12 @@
     <DataTemplate DataType="vm:OnvifViewModel">
       <views:OnvifView />
     </DataTemplate>
+    <DataTemplate DataType="vm:UpnpViewModel">
+      <views:UpnpView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SnmpViewModel">
+      <views:SnmpView />
+    </DataTemplate>
     <DataTemplate DataType="vm:RtspViewModel">
       <views:RtspView />
     </DataTemplate>

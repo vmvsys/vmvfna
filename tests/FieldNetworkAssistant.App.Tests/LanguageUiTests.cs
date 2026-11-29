@@ -64,7 +64,7 @@ public class LanguageSelectionTests
         await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.Status.StartsWith("Активен")));
 
         Assert.Equal(
-            ["Обзор", "Сетевые интерфейсы", "Инспектор DHCP", "Сканер сети", "Трассировка", "Таблица маршрутов", "Поиск ONVIF", "Проверка RTSP", "Устройства", "Мониторинг", "Профили объектов", "Отчёты", "Настройки"],
+            ["Обзор", "Сетевые интерфейсы", "Инспектор DHCP", "Сканер сети", "Трассировка", "Таблица маршрутов", "Поиск ONVIF", "Поиск UPnP", "Проверка RTSP", "SNMP", "Устройства", "Мониторинг", "Профили объектов", "Отчёты", "Настройки"],
             h.Vm.Pages.Select(p => p.Title));
         Assert.StartsWith("Готово за", h.Vm.Scanner.ProgressText);
         Assert.StartsWith("Ответ на ping:", h.Vm.Scanner.RespondedText);
@@ -131,11 +131,11 @@ public class LayoutTests
         // Addresses without spaces are broken anywhere by wrapping; the star is drawn by a fallback font the measure does not use.
         || text.Contains("://", StringComparison.Ordinal) || text.StartsWith('★')
         // Names the simulated devices report about themselves, and a term that is the same in Russian.
-        || text is "Gate camera" or "ICMP ping";
+        || text is "Gate camera" or "ICMP ping" || text.StartsWith("Lab ", StringComparison.Ordinal);
 
-    private static async Task<Harness> PopulatedAsync(bool russian, double width, double height, System.Net.IPEndPoint discovery, int cameraPort)
+    private static async Task<Harness> PopulatedAsync(bool russian, double width, double height, System.Net.IPEndPoint discovery, int cameraPort, System.Net.IPEndPoint ssdp, int agentPort)
     {
-        var h = new Harness(systemRussian: russian, discovery: discovery);
+        var h = new Harness(systemRussian: russian, discovery: discovery, ssdp: ssdp);
         h.Network.Put(FakeNetwork.Wifi(FakeNetwork.Dhcp("192.168.1.60/24")) with { Gateways = [A("192.168.1.1")] });
         h.Window.Width = width;
         h.Window.Height = height;
@@ -187,9 +187,22 @@ public class LayoutTests
         h.Vm.Onvif.Selected = h.Vm.Onvif.Devices.Single();
         await h.Vm.Onvif.ReadDetailsCommand.ExecuteAsync(null);
         h.Vm.Onvif.FavoriteCommand.Execute(null);
+        h.Vm.CurrentPage = h.Vm.Upnp;
+        h.Vm.Upnp.Seconds = 1;
+        await h.Vm.Upnp.StartCommand.ExecuteAsync(null);
+        h.Vm.Upnp.Selected = h.Vm.Upnp.Devices.Single();
+        await h.Vm.Upnp.ReadDescriptionCommand.ExecuteAsync(null);
+        h.Vm.Upnp.FavoriteCommand.Execute(null);
         h.Vm.CurrentPage = h.Vm.Rtsp;
         h.Vm.Rtsp.Url = $"rtsp://127.0.0.1:{cameraPort}/Streaming/Channels/101";
-        await h.Vm.Rtsp.StartCommand.ExecuteAsync(null);
+        h.Vm.Rtsp.VideoSeconds = 1;
+        await h.Vm.Rtsp.CheckVideoCommand.ExecuteAsync(null);
+        h.Vm.CurrentPage = h.Vm.Snmp;
+        h.Vm.Snmp.Host = "127.0.0.1";
+        h.Vm.Snmp.Port = agentPort;
+        h.Vm.Snmp.Input.Community = Core.Tests.FakeSnmpAgent.Community;
+        await h.Vm.Snmp.QueryCommand.ExecuteAsync(null);
+        Assert.NotNull(h.Vm.Snmp.Result);
         h.Vm.Devices.SelectedRow = h.Vm.Devices.Rows.Single(r => r.Ip == "127.0.0.1");
         return h;
     }
@@ -211,8 +224,11 @@ public class LayoutTests
     {
         await using var service = Loopback.DeviceService();
         await using var responder = Loopback.Onvif(service.Port);
-        await using var camera = Loopback.Camera();
-        await using var h = await PopulatedAsync(russian, width, height, responder.EndPoint, camera.Port);
+        await using var camera = new FakeStreamingCamera();
+        await using var description = Loopback.UpnpDevice();
+        await using var upnp = Loopback.Ssdp(description.Port);
+        await using var agent = new FakeSnmpAgent();
+        await using var h = await PopulatedAsync(russian, width, height, responder.EndPoint, camera.Port, upnp.EndPoint, agent.Port);
         var problems = new List<string>();
         var english = new SortedSet<string>(StringComparer.Ordinal);
 
@@ -271,6 +287,13 @@ public class LayoutTests
             }
 
             await ScrollThroughAsync(page.GetType().Name.Replace("ViewModel", string.Empty));
+            if (page == h.Vm.Snmp)
+            {
+                h.Vm.Snmp.Input.Version = h.Vm.Snmp.Input.Versions[1];
+                await Harness.SettleAsync(200);
+                await ExamineAsync("SnmpUser");
+                await ScrollThroughAsync("SnmpUser");
+            }
         }
 
         // Pages longer than the window: examine the lower parts too.

@@ -6,6 +6,8 @@ using FieldNetworkAssistant.Core.Diagnostics;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Onvif;
 using FieldNetworkAssistant.Core.Security;
+using FieldNetworkAssistant.Core.Snmp;
+using FieldNetworkAssistant.Core.Ssdp;
 
 namespace FieldNetworkAssistant.Windows.Tests;
 
@@ -148,6 +150,79 @@ public class DiagnosticsWindowsTests(ITestOutputHelper output)
         Assert.True(received > 0, "The probe did not arrive through multicast.");
         var device = Assert.Single(summary.Devices);
         Assert.Equal($"http://{own}/onvif/device_service", device.ServiceUrl);
+    }
+
+    [Fact]
+    public async Task SSDP_discovery_exchanges_multicast_through_the_real_stack()
+    {
+        Require.Windows();
+        using var environment = new WindowsNetworkEnvironment(new OutputLog(output));
+        var adapter = DhcpAdapter(environment);
+        var own = adapter.Addresses.First(a => a.Origin == AddressOrigin.Dhcp).Address;
+        var group = IPAddress.Parse(SsdpOptions.MulticastAddress);
+
+        // Not port 1900, which the Windows SSDP service may use.
+        const int Port = 37021;
+        using var responder = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        responder.Bind(new IPEndPoint(IPAddress.Any, Port));
+        responder.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.AddMembership, new MulticastOption(group, own.ToIPAddress()));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var received = 0;
+        var answering = Task.Run(async () =>
+        {
+            var buffer = new byte[65536];
+            try
+            {
+                while (true)
+                {
+                    var request = await responder.ReceiveFromAsync(buffer, SocketFlags.None, new IPEndPoint(IPAddress.Any, 0), stop.Token);
+                    received++;
+                    var answer = $"HTTP/1.1 200 OK\r\nLOCATION: http://{own}/desc.xml\r\nST: upnp:rootdevice\r\nUSN: uuid:it::upnp:rootdevice\r\n\r\n";
+                    await responder.SendToAsync(Encoding.UTF8.GetBytes(answer), SocketFlags.None, request.RemoteEndPoint, stop.Token);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The test is over.
+            }
+        }, Ct);
+
+        var summary = await new SsdpDiscovery(new OutputLog(output)).SearchAsync(
+            new SsdpOptions { Source = own, Destination = new IPEndPoint(group, Port), Duration = TimeSpan.FromSeconds(3) }, cancellationToken: Ct);
+        await stop.CancelAsync();
+        await answering;
+        output.WriteLine($"responder received {received}; discovery: {summary.Devices.Count} entr(ies), {summary.Datagrams} datagram(s)");
+
+        Assert.True(received > 0, "The search did not arrive through multicast.");
+        var device = Assert.Single(summary.Devices);
+        Assert.Equal($"http://{own}/desc.xml", device.DescriptionUrl);
+    }
+
+    /// <summary>Against the SNMP agent that Windows Server offers as a feature; it speaks version 2c.</summary>
+    [Fact]
+    public async Task SNMP_reads_the_Windows_SNMP_service()
+    {
+        Require.Windows();
+        var community = Environment.GetEnvironmentVariable("FNA_IT_SNMP_COMMUNITY");
+        Assert.SkipWhen(string.IsNullOrEmpty(community), "FNA_IT_SNMP_COMMUNITY is not set; this environment is not available.");
+        using var environment = new WindowsNetworkEnvironment(new OutputLog(output));
+        var adapter = DhcpAdapter(environment);
+        var own = adapter.Addresses.First(a => a.Origin == AddressOrigin.Dhcp).Address;
+        var witness = PowerShell.Run("$env:COMPUTERNAME").Trim();
+        var options = new SnmpRequestOptions { Target = own, Source = own, Timeout = TimeSpan.FromSeconds(3) };
+        var client = new SnmpClient(new OutputLog(output));
+
+        var result = await client.ReadSystemAsync(options, new SnmpCredential { Community = community! }, Ct);
+        output.WriteLine($"{result.Failure} {result.Detail}: {result.System}");
+        var refused = await client.ReadSystemAsync(options with { Timeout = TimeSpan.FromSeconds(1) }, new SnmpCredential { Community = community + "-wrong" }, Ct);
+
+        Assert.Equal(SnmpFailure.None, result.Failure);
+        Assert.Contains("Windows", result.System!.Description);
+        Assert.StartsWith(witness, result.System.Name, StringComparison.OrdinalIgnoreCase);
+        Assert.True(result.System.UpTime > TimeSpan.Zero);
+        Assert.True(result.System.Interfaces > 0);
+        Assert.NotNull(result.System.ObjectId);
+        Assert.Equal(SnmpFailure.NoAnswer, refused.Failure);
     }
 
     [Fact]

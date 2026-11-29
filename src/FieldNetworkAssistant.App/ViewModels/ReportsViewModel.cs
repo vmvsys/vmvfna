@@ -111,6 +111,11 @@ public sealed partial class ReportsViewModel : PageViewModel
         var chosen = export.Sections is null
             ? ReportSections.Default
             : export.Sections.Aggregate(ReportSections.None, (all, name) => Enum.TryParse<ReportSections>(name, out var s) ? all | s : all);
+        if (export.Sections is not null && export.SectionSet < 2)
+        {
+            chosen |= ReportSections.Snmp | ReportSections.Upnp;
+        }
+
         Sections = Flags().Select(f => new SectionChoice(f.Section, f.Name, chosen.HasFlag(f.Section))).ToList();
         if (Formats.Count > 0 && Enum.TryParse<ReportFormat>(export.Format, out var format))
         {
@@ -132,6 +137,8 @@ public sealed partial class ReportsViewModel : PageViewModel
         (ReportSections.Ports, L.T("TCP ports")),
         (ReportSections.Onvif, "ONVIF"),
         (ReportSections.Rtsp, "RTSP"),
+        (ReportSections.Snmp, "SNMP"),
+        (ReportSections.Upnp, "UPnP"),
         (ReportSections.Fingerprint, L.T("Device type guesses")),
         (ReportSections.Monitoring, L.T("Availability")),
         (ReportSections.Notes, L.T("Notes")),
@@ -272,6 +279,7 @@ public sealed partial class ReportsViewModel : PageViewModel
             Info(written.Count == 1 ? L.F("Report saved: {0}", path) : L.F("Report saved as {0} files, one per section: {1}", written.Count, path));
             _services.Sites.SaveExportSettings(new SiteExportSettings
             {
+                SectionSet = SiteExportSettings.CurrentSectionSet,
                 Format = format.Value.ToString(),
                 Sections = Sections.Where(s => s.IsSelected).Select(s => s.Section.ToString()).ToList(),
             });

@@ -427,7 +427,8 @@ public sealed class SiteManager
         Banners = record.Banners ?? [],
 
         // An address inside an imported file must not carry a password either.
-        Rtsp = record.Rtsp is { } rtsp ? rtsp with { Url = Rtsp.RtspUrl.Redact(rtsp.Url ?? string.Empty) } : null,
+        Rtsp = record.Rtsp is { } rtsp ? rtsp with { Url = Rtsp.RtspUrl.Redact(rtsp.Url ?? string.Empty), Media = rtsp.Media ?? [], Reception = rtsp.Reception?.Where(r => r is not null).ToList() ?? [] } : null,
+        Upnp = record.Upnp is { } upnp ? upnp with { Locations = upnp.Locations?.Select(l => Rtsp.RtspUrl.Redact(l ?? string.Empty)).ToList() ?? [], DeviceTypes = upnp.DeviceTypes ?? [] } : null,
     };
 
     private SiteSettings CaptureSettings(SiteSettings previous)

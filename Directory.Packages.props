@@ -11,6 +11,7 @@
     <PackageVersion Include="Avalonia.Headless.XUnit" Version="12.1.6" />
     <PackageVersion Include="Avalonia.Skia" Version="12.1.6" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="Lextm.SharpSnmpLib" Version="12.5.7" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.1" />
     <!-- Keep on 6.2.x: version 6.5 changed the license from MIT to AGPL-3.0. -->
     <PackageVersion Include="PDFsharp-MigraDoc" Version="[6.2.4]" />
