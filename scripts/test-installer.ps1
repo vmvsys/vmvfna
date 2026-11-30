@@ -36,10 +36,10 @@ $same = (Test-Path $exe) -and ((Get-FileHash $exe).Hash -eq (Get-FileHash (Join-
 Check "The installed file is identical to the portable one" $same
 Check "A Start menu shortcut VMVFNA exists" (Test-Path $shortcut) $shortcut
 $entry = Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
-    Where-Object { $_.PSObject.Properties.Name -contains "DisplayName" -and $_.DisplayName -eq "VMVFNA" }
-Check "Windows lists the program as VMVFNA with the build as version" ($null -ne $entry -and $entry.DisplayVersion -eq $build) "$($entry.DisplayName) $($entry.DisplayVersion)"
+    Where-Object { $_.PSObject.Properties.Name -contains "DisplayName" -and $_.DisplayName -eq "Field Network Assistant (VMVFNA)" }
+Check "Windows lists the product, its publisher and the build as version" ($null -ne $entry -and $entry.DisplayVersion -eq $build -and $entry.Publisher -eq "VMV System") "$($entry.DisplayName) $($entry.DisplayVersion) / $($entry.Publisher)"
 $info = (Get-Item $exe).VersionInfo
-Check "File properties show the VMVFNA name and version" ($info.ProductName -eq "VMVFNA" -and $info.ProductVersion -eq $build) "$($info.ProductName) $($info.ProductVersion) / $($info.FileVersion)"
+Check "File properties show the product, publisher and version" ($info.ProductName -eq "Field Network Assistant" -and $info.CompanyName -eq "VMV System" -and $info.ProductVersion -eq $build) "$($info.ProductName) / $($info.CompanyName) / $($info.ProductVersion) / $($info.FileVersion)"
 
 & "$PSScriptRoot\run-app.ps1" -Exe $exe -Arguments "--verify", "`"$(Join-Path (Resolve-Path $Reports) 'installed')`"", "--force-helper"
 $verifyExit = $LASTEXITCODE

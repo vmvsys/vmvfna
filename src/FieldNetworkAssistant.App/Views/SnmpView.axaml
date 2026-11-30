@@ -24,10 +24,23 @@
           <NumericUpDown Value="{Binding Port}" Minimum="1" Maximum="65535" />
         </StackPanel>
         <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'SNMP profile'}" />
+          <ComboBox Width="230" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" />
+        </StackPanel>
+        <StackPanel IsVisible="{Binding IsTyped}">
           <TextBlock Classes="label" Text="{l:T 'SNMP version'}" />
           <ComboBox Width="90" ItemsSource="{Binding Input.Versions}" SelectedItem="{Binding Input.Version}" />
         </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Timeout, ms'}" />
+          <NumericUpDown Value="{Binding TimeoutMilliseconds}" Minimum="200" Maximum="30000" Increment="500" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Retries'}" />
+          <NumericUpDown Value="{Binding Retries}" Minimum="0" Maximum="5" />
+        </StackPanel>
       </WrapPanel>
+      <StackPanel IsVisible="{Binding IsTyped}" Spacing="10">
       <WrapPanel IsVisible="{Binding Input.IsCommunity}">
         <WrapPanel.Styles>
           <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
@@ -64,6 +77,24 @@
           </StackPanel>
         </WrapPanel>
       </StackPanel>
+      </StackPanel>
+      <WrapPanel DataContext="{Binding Browser}" x:DataType="vm:SnmpBrowserViewModel">
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+        </WrapPanel.Styles>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Operation'}" />
+          <ComboBox Width="230" ItemsSource="{Binding Operations}" SelectedItem="{Binding Operation}" />
+        </StackPanel>
+        <StackPanel>
+          <TextBlock Classes="label" Text="{l:T 'Ready-made set'}" />
+          <ComboBox Width="250" ItemsSource="{Binding Sets}" SelectedItem="{Binding Set}" />
+        </StackPanel>
+        <StackPanel IsVisible="{Binding NeedsObjects}">
+          <TextBlock Classes="label" Text="{l:T 'Objects (names or numbers)'}" />
+          <TextBox Width="420" Text="{Binding Objects}" PlaceholderText="sysName.0 1.3.6.1.2.1.2.2.1.2" />
+        </StackPanel>
+      </WrapPanel>
       <WrapPanel>
         <WrapPanel.Styles>
           <Style Selector="WrapPanel > Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>
@@ -80,14 +111,42 @@
       </Border>
       <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
       <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontWeight="SemiBold" />
-      <Border Classes="card">
+      <Border Classes="card" IsVisible="{Binding !Browser.NeedsObjects}">
         <StackPanel Spacing="4">
           <TextBlock Classes="heading" Text="{l:T 'System information'}" />
           <ItemsControl ItemsSource="{Binding Facts}" />
         </StackPanel>
       </Border>
+      <StackPanel IsVisible="{Binding Browser.NeedsObjects}">
+      <StackPanel DataContext="{Binding Browser}" x:DataType="vm:SnmpBrowserViewModel" Spacing="6">
+        <Border Classes="banner" Classes.error="{Binding IsError}"
+                IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+        </Border>
+        <WrapPanel>
+          <WrapPanel.Styles>
+            <Style Selector="WrapPanel > Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>
+          </WrapPanel.Styles>
+          <Button Content="{l:T 'Copy row'}" Command="{Binding CopyRowCommand}" />
+          <Button Content="{l:T 'Copy all'}" Command="{Binding CopyAllCommand}" />
+          <Button Content="{l:T 'Export CSV'}" Command="{Binding ExportCommand}" CommandParameter="csv" />
+          <Button Content="{l:T 'Export JSON'}" Command="{Binding ExportCommand}" CommandParameter="json" />
+        </WrapPanel>
+        <Border Classes="card" Padding="0" Height="320">
+          <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True" AutoGenerateColumns="False"
+                    CanUserResizeColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" Width="220" x:DataType="vm:SnmpValueRow" />
+              <DataGridTextColumn Header="OID" Binding="{Binding Oid}" Width="250" x:DataType="vm:SnmpValueRow" />
+              <DataGridTextColumn Header="{l:T 'Type'}" Binding="{Binding Type}" Width="140" x:DataType="vm:SnmpValueRow" />
+              <DataGridTextColumn Header="{l:T 'Value'}" Binding="{Binding Value}" Width="360" x:DataType="vm:SnmpValueRow" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Border>
+      </StackPanel>
+      </StackPanel>
       <TextBlock Classes="label" TextWrapping="Wrap"
-                 Text="{l:T 'Only reading requests for the system group are sent; nothing on the device is changed. In version 2c the community travels readably. Secrets are never written to the log and are stored only if you ask.'}" />
+                 Text="{l:T 'Only reading requests (GET, GETNEXT, GETBULK) are sent; nothing on the device is changed. In versions 1 and 2c the community travels readably. Secrets are never written to the log and are stored only if you ask. Profiles are managed on the Infrastructure page.'}" />
     </StackPanel>
   </ScrollViewer>
 </UserControl>

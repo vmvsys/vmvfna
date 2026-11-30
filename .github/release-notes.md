@@ -1,45 +1,45 @@
-**VMVFNA, версия 2911262306** (29.11.2026 23:06), коммит `6c66131`. Для Windows 11 x64 и ARM64. .NET и драйверы не нужны.
+<!-- Draft for the next release. Not published. Replace {VERSION} and {COMMIT} when a release is authorised. -->
+**Field Network Assistant (VMVFNA) {VERSION}** (commit `{COMMIT}`), VMV System. Windows 11 x64 and ARM64.
+No .NET installation or driver needed.
 
-## Что нового после 2911260345
+## New
 
-- **Wi-Fi** - новая страница (есть, когда у компьютера есть Wi-Fi адаптер):
-  - сканирование сетей, разовое и по кругу: сигнал, канал, диапазон 2,4 / 5 / 6 ГГц, ширина канала, стандарт (Wi-Fi 4-7), защита, WPS, клиенты и занятость канала, 802.11k/r/v, производитель;
-  - **рекомендуемый канал для каждого диапазона** (ваша сеть соседом не считается) с оценкой и советом по текущему каналу; график занятости каналов; график сигнала во времени;
-  - вкладка **Подключение** (раньше карточка на странице интерфейсов);
-  - подключение к новой сети с вводом пароля (WPA/WPA2/WPA3-Personal, открытые и скрытые сети), смена пароля сохранённой сети, отключение;
-  - сохранённые сети: список, показ пароля по запросу, удаление;
-  - раздел **Сети Wi-Fi** в отчётах.
-- **DHCP** - флажок на странице **Сетевые интерфейсы**: переключение между DHCP и статическими настройками (адрес, маска, шлюз, DNS) без настроек Windows, с подтверждением.
-- **Сканер сети**: **Цикл. сканирование** с журналом появившихся и пропавших устройств и мигающей плиткой; время ответа в мс на плитках; крестик у сведений об устройстве; список подсетей - только доступные на выбранном адаптере; исправлен выпадающий список подсети; понятнее профили портов (отметка и фильтр подходящих устройств).
-- **Трассировка** как в PingPlotter: круги опроса всех переходов, потери и задержки, график по пути и графики переходов во времени, **Цикл. трассировка**.
-- Кнопки циклов (сканер, трассировка, Wi-Fi) останавливаются повторным нажатием, отдельных кнопок **Остановить** нет; графики переходов во времени - только при циклической трассировке.
-- Окно открывается с прежними размером и положением, в том числе развёрнутым.
+- **SNMP**: v1 added; GET, GETNEXT, GETBULK and walk; object names and ready sets; export; credential profiles per
+  site in Windows Credential Manager; AES-192/256 and 3DES.
+- **Infrastructure**: reading switch tables; switch port of a device with confidence and evidence; LLDP and CDP over
+  SNMP and from the cable; PoE diagnostics. Hints for Dahua switches.
+- **Topology** with the source of every link; export to SVG, JSON, CSV.
+- **Packet capture** with the packet monitor of Windows, or with Npcap if you installed it; protocol view and filters.
+- **RTSP**: documented paths of manufacturers with their sources.
+- **Scan comparison**: switch port, VLAN, PoE, model, firmware, links; export to PDF, CSV, JSON.
+- About page; reports with infrastructure and topology.
+- Downloads are now an installer and a portable zip archive. Documentation in English and Russian.
 
-## Права и безопасность
+## Not verified on hardware
 
-- Права администратора запрашиваются для изменения адресов и настроек интерфейса, а также чтобы показать пароль или удалить профиль Wi-Fi, общий для всех пользователей.
-- Пароли Wi-Fi программа не сохраняет, не записывает в журнал и не включает в отчёты.
-- DHCP отключается и настройки меняются только после подтверждения.
+Switches (including Dahua), PoE, LLDP/CDP, topology and RTSP paths were tested against simulations only; Npcap was
+not tested on Windows. See docs/en/known-limitations.md and docs/PHASE3_TEST_REPORT.md in the
+repository.
 
-## Установка и обновление
+## Upgrade
 
-Запустите установщик поверх прежней версии. Настройки, устройства, избранное, заметки и объекты в `%LOCALAPPDATA%\VMVFNA` сохраняются. Перед обновлением полезно скопировать эту папку.
+Run the installer over the installed version; settings, sites, devices and scans are kept.
+Details: docs/en/installation.md. Files are not code-signed.
 
-## Файлы
+---
 
-- `VMVFNA-Setup-2911262306.exe` - установщик x64 (рекомендуется)
-- `VMVFNA-Setup-2911262306-arm64.exe` - установщик ARM64
-- `VMVFNA.exe`, `VMVFNA-2911262306-arm64.exe` - переносные версии
-- `SHA256.txt`, `SHA256-arm64.txt` - контрольные суммы
-- `README.md`, `TEST_REPORT.md`, `KNOWN_LIMITATIONS.md`, `PHASE2_HARDWARE_TEST_CHECKLIST.md`
-- `THIRD-PARTY-NOTICES.txt`, `THIRD-PARTY-NOTICES-arm64.txt`
+## По-русски
 
-Файлы не подписаны: SmartScreen может предупредить ("Подробнее" -> "Выполнить в любом случае").
+- **SNMP**: добавлена версия 1; GET, GETNEXT, GETBULK и walk; имена объектов и готовые наборы; выгрузка; профили
+  доступа объекта в диспетчере учётных данных Windows; AES-192/256, 3DES.
+- **Инфраструктура**: чтение таблиц коммутаторов; порт коммутатора для устройства с достоверностью и основаниями;
+  LLDP и CDP по SNMP и по кабелю; диагностика PoE. Подсказки для коммутаторов Dahua.
+- **Топология** с источником каждой связи; выгрузка в SVG, JSON, CSV.
+- **Захват пакетов** монитором пакетов Windows или установленным вами Npcap; разбор протоколов и фильтры.
+- **RTSP**: документированные пути производителей с источниками.
+- **Сравнение сканирований**: порт, VLAN, PoE, модель, прошивка, связи; выгрузка в PDF, CSV, JSON.
+- Страница «О программе»; разделы инфраструктуры и топологии в отчётах.
+- Файлы выпуска: установщик и переносной zip-архив. Документация на русском и английском.
 
-## Проверено и нет
-
-Эта версия меняет интерфейс предыдущей сборки (2911262145), поэтому проверена сокращённо: все модульные тесты и тесты интерфейса затронутых частей, сборка на Windows Server 2025 x64, проверка интерфейса готового exe и установка с удалением. Полный набор проверок (в том числе обновление поверх 2911260345, настоящий сетевой стек, Windows 11 ARM64) прошла предыдущая сборка; в ней не прошла одна проверка из всего набора: на ARM64 после удаления установленной ARM64-версии осталась папка программы. **Файлы ARM64 этой версии не запускались.**
-
-**Не проверены** физический компьютер и сетевые карты, **настоящий Wi-Fi** (сканирование, подключение, пароли и профили, рекомендация канала - только на имитации), переключение DHCP на физическом адаптере, USB-Ethernet, настоящие камеры, регистраторы, коммутаторы, русская Windows, масштаб экрана 125-200 %, запрос UAC из обычного экземпляра. Порядок проверки - в `PHASE2_HARDWARE_TEST_CHECKLIST.md`.
-
-Не реализованы: сети Wi-Fi Enterprise и WEP, `rtsps`, воспроизведение видео, сведения DHCP о других устройствах.
+Коммутаторы (в том числе Dahua), PoE, LLDP/CDP, топология и пути RTSP проверены только на имитации; Npcap в Windows
+не проверялся. Подробнее: docs/ru/known-limitations.md.

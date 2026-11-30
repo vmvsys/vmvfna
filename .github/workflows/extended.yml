@@ -19,6 +19,7 @@ permissions:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  AVALONIA_TELEMETRY_OPTOUT: 1
   # The released version that an upgrade must keep the data of.
   PREVIOUS_RELEASE: "2911262306"
 
@@ -81,46 +82,27 @@ jobs:
         env:
           FNA_IT: "1"
         run: dotnet test tests/FieldNetworkAssistant.Windows.Tests -c Release --no-build --logger "console;verbosity=detailed"
-      - name: Publish the portable executable
+      # The version is the commit time in the committer's own time zone, so it is reproducible.
+      - name: Packages (x64)
         if: ${{ !cancelled() }}
-        # The commit time in the committer's own time zone, so the number is reproducible.
         run: |
           $build = git log -1 --format=%cd --date=format:%d%m%y%H%M
-          ./scripts/publish.ps1 -Output "$pwd/out" -BuildNumber $build
-          Set-Content -Path out/BUILD.txt -Value $build
-          python scripts/build-notices.py out
-          if ($LASTEXITCODE -ne 0) { throw "third-party notices failed" }
-          ./scripts/installer.ps1 -SourceDir "$pwd/out" -BuildNumber $build
-          $lines = foreach ($name in "VMVFNA.exe", "VMVFNA-Setup-$build.exe") {
-            "$((Get-FileHash "out/$name" -Algorithm SHA256).Hash.ToLower())  $name"
-          }
-          Set-Content -Path out/SHA256.txt -Value $lines
-          Get-Content out/SHA256.txt
+          ./scripts/package.ps1 -Output "$pwd/out" -BuildNumber $build
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: VMVFNA-win-x64
+          name: build-x64
           path: out/
           retention-days: 3
-      - name: Publish the native ARM64 executable and installer
+      - name: Packages (ARM64)
         if: ${{ !cancelled() }}
         run: |
           $build = (Get-Content out/BUILD.txt).Trim()
-          ./scripts/publish.ps1 -Output "$pwd/out-arm64" -Runtime win-arm64 -BuildNumber $build
-          Set-Content -Path out-arm64/BUILD.txt -Value $build
-          python scripts/build-notices.py out-arm64 win-arm64
-          if ($LASTEXITCODE -ne 0) { throw "third-party notices failed" }
-          ./scripts/installer.ps1 -SourceDir "$pwd/out-arm64" -BuildNumber $build -Runtime win-arm64
-          # The portable ARM64 file is released as VMVFNA-<build>-arm64.exe.
-          $lines = @(
-            "$((Get-FileHash out-arm64/VMVFNA.exe -Algorithm SHA256).Hash.ToLower())  VMVFNA-$build-arm64.exe",
-            "$((Get-FileHash "out-arm64/VMVFNA-Setup-$build-arm64.exe" -Algorithm SHA256).Hash.ToLower())  VMVFNA-Setup-$build-arm64.exe")
-          Set-Content -Path out-arm64/SHA256-arm64.txt -Value $lines
-          Get-Content out-arm64/SHA256-arm64.txt
+          ./scripts/package.ps1 -Output "$pwd/out-arm64" -BuildNumber $build -Runtime win-arm64
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: VMVFNA-win-arm64
+          name: build-arm64
           path: out-arm64/
           retention-days: 3
       - name: Self-test of the executable (administrator, direct)
@@ -190,22 +172,26 @@ jobs:
             reports/**/*.log
             reports/**/sample-report.*
           retention-days: 3
-      # The installers to download: published only when every step above succeeded.
+      # The files to download: uploaded only when every step above succeeded.
       - uses: actions/upload-artifact@v7
         with:
-          name: VMVFNA-Setup-x64
+          name: VMVFNA-x64
           path: |
             out/VMVFNA-Setup-*.exe
+            out/VMVFNA-Portable-*.zip
             out/SHA256.txt
           if-no-files-found: error
+          compression-level: 0
           retention-days: 3
       - uses: actions/upload-artifact@v7
         with:
-          name: VMVFNA-Setup-arm64
+          name: VMVFNA-arm64
           path: |
             out-arm64/VMVFNA-Setup-*.exe
+            out-arm64/VMVFNA-Portable-*.zip
             out-arm64/SHA256-arm64.txt
           if-no-files-found: error
+          compression-level: 0
           retention-days: 3
 
   arm64:
@@ -244,7 +230,7 @@ jobs:
       - uses: actions/download-artifact@v8
         if: ${{ !cancelled() }}
         with:
-          name: VMVFNA-win-x64
+          name: build-x64
           path: out
       - name: Self-test of the executable (administrator, direct)
         if: ${{ !cancelled() }}
@@ -289,7 +275,7 @@ jobs:
       - uses: actions/download-artifact@v8
         if: ${{ !cancelled() }}
         with:
-          name: VMVFNA-win-arm64
+          name: build-arm64
           path: out-arm64
       - name: ARM64 self-test through the helper process
         if: ${{ !cancelled() }}

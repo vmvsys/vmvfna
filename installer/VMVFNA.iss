@@ -17,21 +17,33 @@
   #define Suffix ""
 #endif
 
+; The short name stays the name of files, folders and shortcuts, so that an upgrade replaces the earlier version.
 #define Name "VMVFNA"
+#define Title "Field Network Assistant"
+#define Publisher "VMV System"
+#define Website "https://vmvsys.net"
+#define Contact "max@vmvsys.net"
 
 [Setup]
 AppId={{7B1F4E0A-5C2D-4A8B-9E36-2D6A1C0F8B54}
-AppName={#Name}
+AppName={#Title}
 AppVersion={#BuildNumber}
-AppVerName={#Name} {#BuildNumber}
-AppPublisher={#Name}
+AppVerName={#Title} ({#Name}) {#BuildNumber}
+AppPublisher={#Publisher}
+AppPublisherURL={#Website}
+AppSupportURL={#Website}
+AppContact={#Contact}
+AppCopyright=© 2026 {#Publisher}
 VersionInfoVersion={#NumericVersion}
-VersionInfoProductName={#Name}
+VersionInfoCompany={#Publisher}
+VersionInfoCopyright=© 2026 {#Publisher}
+VersionInfoDescription={#Title} ({#Name}) Setup
+VersionInfoProductName={#Title}
 VersionInfoProductTextVersion={#BuildNumber}
 DefaultDirName={autopf}\{#Name}
 DefaultGroupName={#Name}
 DisableProgramGroupPage=yes
-UninstallDisplayName={#Name}
+UninstallDisplayName={#Title} ({#Name})
 UninstallDisplayIcon={app}\{#Name}.exe
 OutputBaseFilename={#Name}-Setup-{#BuildNumber}{#Suffix}
 SetupIconFile=..\src\FieldNetworkAssistant.App\Assets\app.ico
@@ -61,6 +73,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 Source: "{#SourceDir}\{#Name}.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\README.ru.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#Name}"; Filename: "{app}\{#Name}.exe"

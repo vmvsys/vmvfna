@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using FieldNetworkAssistant.App.Localization;
 using FieldNetworkAssistant.App.Services;
+using FieldNetworkAssistant.Core.Capture;
 using FieldNetworkAssistant.Core.Diagnostics;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Onvif;
@@ -115,6 +116,8 @@ public sealed partial class SelfTest
         Reports(services, current, dhcp, routes, outside);
         Sites(services);
         Credentials(services);
+        SnmpProfileStorage(services);
+        await CaptureAsync(services, current, primary.Address);
     }
 
     /// <summary>A minimal RTSP answer over the real network stack, bound to an added address.</summary>
@@ -355,6 +358,75 @@ public sealed partial class SelfTest
         var back = services.Sites.Activate(SiteProfile.DefaultId, []) is null && services.Inventory.Records.Count == devices;
         var removed = site is not null && services.Sites.Delete(site.Id) is null;
         _report.Check("A site can be created, activated, left and deleted", switched && back && removed, error ?? $"{devices} device(s) kept");
+    }
+
+    private void SnmpProfileStorage(AppServices services)
+    {
+        var profile = new SnmpProfile { Name = "Self-test", Version = SnmpVersion.V3, UserName = "selftest", Auth = SnmpAuthProtocol.Sha256, Priv = SnmpPrivProtocol.Aes128 };
+        var secret = new SnmpCredential
+        {
+            Version = SnmpVersion.V3, UserName = "selftest", Auth = SnmpAuthProtocol.Sha256, AuthPassword = "selftest-auth-1", Priv = SnmpPrivProtocol.Aes128, PrivPassword = "selftest-priv-1",
+        };
+        var saved = services.SnmpProfiles.Save(profile, secret);
+        var read = services.SnmpProfiles.All.FirstOrDefault(p => p.Id == profile.Id) is { } stored ? services.SnmpProfiles.Credential(stored) : null;
+        var removed = services.SnmpProfiles.Remove(profile.Id);
+        _report.Check(
+            "An SNMP profile keeps its secrets in the Windows Credential Manager and removes them",
+            saved is null && read?.AuthPassword == secret.AuthPassword && removed is null && services.SnmpProfiles.Credential(profile) is null,
+            saved ?? removed ?? string.Empty);
+    }
+
+    /// <summary>The whole path a user takes: the program, the elevated helper, the packet monitor of Windows.</summary>
+    private async Task CaptureAsync(AppServices services, AdapterSnapshot adapter, Ipv4Address source)
+    {
+        const string Name = "Packets are captured with the Windows packet monitor and read back";
+        var backend = services.CaptureBackends.First(b => b.Id == PktmonBackend.BackendId);
+        var availability = await backend.CheckAsync();
+        if (!availability.IsAvailable)
+        {
+            _report.Check(Name, false, availability.Detail);
+            return;
+        }
+
+        var path = Path.Combine(directory, "selftest-capture" + backend.FileExtension);
+        try
+        {
+            await using var run = await backend.StartAsync(new CaptureRequest
+            {
+                AdapterId = adapter.Id,
+                AdapterName = adapter.Name,
+                OutputPath = path,
+                Protocol = CaptureProtocol.Udp,
+                Port = 53,
+                MaxDuration = TimeSpan.FromSeconds(60),
+                MaxFileMegabytes = 8,
+            });
+            using (var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            {
+                socket.Bind(new IPEndPoint(source.ToIPAddress(), 0));
+
+                // A query for the root servers; whether an answer comes back does not matter.
+                byte[] query = [0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1];
+                for (var i = 0; i < 5; i++)
+                {
+                    await socket.SendToAsync(query, SocketFlags.None, new IPEndPoint(IPAddress.Parse("8.8.8.8"), 53));
+                    await Task.Delay(300);
+                }
+            }
+
+            var status = await run.StopAsync();
+            var packets = File.Exists(path) ? CaptureFile.Read(path).Packets.Select((p, i) => PacketDecoder.Decode(p, i + 1)).ToList() : [];
+            _report.Check(Name, status.Problem is null && packets.Any(p => p.DestinationPort == 53), $"{CaptureStatus.Describe(status.Stop)}, {packets.Count} packet(s) {status.Problem}");
+        }
+        catch (Exception ex) when (ex is CaptureException or CaptureFormatException or IOException or SocketException)
+        {
+            _report.Check(Name, false, ex.Message);
+        }
+        finally
+        {
+            // Captured traffic is not part of a report that is sent to support.
+            File.Delete(path);
+        }
     }
 
     private void Credentials(AppServices services)

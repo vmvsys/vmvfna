@@ -1,0 +1,9 @@
+<Project>
+  <!-- The Avalonia packages bring a build task that sends usage data about every build (computer identifier, project and
+       system details) to their vendor. This project sends no telemetry, so the task is switched off for everybody who
+       builds it: it runs only when the list of used products is not empty, and the list is emptied here, after the
+       packages have filled it. -->
+  <PropertyGroup>
+    <UsedAvaloniaProducts></UsedAvaloniaProducts>
+  </PropertyGroup>
+</Project>

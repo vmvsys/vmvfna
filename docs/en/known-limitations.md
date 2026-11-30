@@ -1,0 +1,105 @@
+# Known limitations
+
+[Русский](../ru/known-limitations.md)
+
+## Not verified on real hardware
+
+Testing used GitHub virtual machines (Windows Server 2025 x64, Windows 11 ARM64) with virtual network adapters,
+development computers and simulated devices. **Not verified:**
+
+| What | Partly replaced by |
+|---|---|
+| Real Wi-Fi: scanning, joining, passwords and profiles, location permission, addresses on Wi-Fi, roaming | parsing tested on synthetic data; behaviour without an adapter on real Windows; the rest simulated |
+| DHCP switching on a physical adapter and through UAC from a normal instance | a separate virtual adapter from an elevated process |
+| USB Ethernet and docking stations, physical network cards, pulling a cable, sleep and hibernation | unit tests and virtual adapters |
+| UAC prompt and helper start from a normal instance, including another administrator's password | the helper protocol with an already elevated parent |
+| Real VPN clients | recognition on sample descriptions |
+| Windows 11 on an x64 processor, Windows 10 | x64 build on Windows Server 2025 and under emulation on Windows 11 ARM64 |
+| Real cameras, recorders and intercoms: ONVIF, UPnP, RTSP, video arrival, device types | simulated devices written from the specifications |
+| RTSP vendor paths on real cameras | taken from the stated sources |
+| **SNMP of real network devices**, including Dahua switches | simulated agent; Net-SNMP and SharpSnmpLib (except MD5 with AES-256 and MD5 with 3DES); Windows Server SNMP service |
+| **Switch tables, port mapping, LLDP/CDP, PoE, topology** on real equipment | simulated switches following published MIBs |
+| **Npcap on Windows** | the calls tested with libpcap on macOS and Linux |
+| Packet monitor capture on Windows 11, physical cards and Wi-Fi | tested on a Windows Server 2025 virtual machine |
+| LLDP/CDP frames from a real switch | decoding of frames built from the standard and protocol description |
+| Opening reports in Excel, printing PDF; clipboard, file dialogs, start with Windows; dark theme | code present; reports checked programmatically |
+| Display scaling 125 to 200 % on a real screen | layout checked at the matching logical window sizes |
+| A Russian Windows installation | language detection tested with a simulated system value |
+
+Run the [hardware checklist](../PHASE3_HARDWARE_TEST_CHECKLIST.md) before relying on the program in the field.
+
+## Addresses and interfaces
+
+- A device that is off during the duplicate check cannot be detected; if duplicate address detection is disabled on the
+  adapter, the program warns.
+- Addresses are configured on one interface at a time; only IPv4. They disappear after a restart or adapter reset.
+- A subnet overlapping another interface, route, gateway or DNS server is skipped and cannot be forced (Hyper-V, WSL
+  and Docker often occupy `172.x`).
+- Added addresses are usable as source addresses and may therefore register in dynamic DNS.
+- Browsers and other programs follow Windows routing, not the program's choice. Host names use the system resolver.
+- Unfamiliar VPN clients that look like Ethernet are treated as virtual adapters (unchanged by default).
+- If both the program and the helper are killed, addresses remain until restart; the next start offers removal.
+- DHCP switching uses `netsh`, is permanent, may cut a remote connection and has no automatic rollback; the manual form
+  sets one address.
+
+## Scanner, traceroute, discovery
+
+- Only directly connected ranges, /20 to /30; unknown subnets are not discovered by listening.
+- A /24 takes about 15 to 40 s; loop mode reports a device gone after two silent passes.
+- ARP answers may come from the cache; proxy ARP makes one MAC answer for many addresses (a warning is shown).
+- TCP ports only; "closed" says nothing about UDP services. Service names by port number are hints.
+- Traceroute is IPv4 ICMP; silent routers show as `*`; history is not kept between runs.
+- ONVIF and UPnP find devices in the same layer 2 segment only; Wi-Fi access points often drop multicast; HTTPS
+  certificates of devices are not verified, and readable passwords are never sent over those connections.
+
+## Wi-Fi
+
+- Only what the adapter and driver receive; no monitor mode, noise measurement or packet capture of other networks.
+- The channel recommendation is an estimate from networks received at one place.
+- Network name, access point and security need location access.
+- New profiles only for open, Enhanced Open and WPA/WPA2/WPA3-Personal networks.
+- A displayed or copied password can be seen by others and by programs reading the clipboard.
+
+## RTSP
+
+- The path list is incomplete and may not match a particular firmware; unofficial entries are marked.
+- RTSP 1.0 over TCP only; no `rtsps`, HTTP tunnelling or RTSP 2.0. Video is not played or decoded.
+- UDP packets are accepted only from the tested address; no firewall rules are created.
+- A rejected password may count as a failed login on the camera; it is not repeated.
+
+## SNMP
+
+- Reading only: no SET, traps or informs. Vendor MIB files are not loaded; names come from `snmp-mibs.json`.
+- SHA-224 is not supported. AES-192/256 and 3DES are not standardised; MD5 with AES-256 and MD5 with 3DES are unconfirmed.
+- MD5, SHA-1 and DES are weak but common; Windows FIPS mode may forbid them.
+- One address at a time. A wrong community simply gets no answer. An empty table does not say whether it is
+  unsupported, hidden by a view or empty. Large tables take time and load the device.
+
+## Switches, port mapping, PoE, topology
+
+- Results reflect what switches recorded: forwarding entries age out in minutes and silent devices are missing.
+- Only switches that were read are known; an unread neighbour can leave an uplink unrecognised.
+- Per-VLAN reading covers Cisco's method; other vendor schemes are not supported.
+- Power per port exists only with the Cisco extension MIB; other PoE vendor MIBs, including Dahua's, are not used.
+- Some PoE and LLDP port numbers cannot be matched to interfaces with certainty and are marked.
+- The topology shows only what tables reveal; unmanaged switches and cabling are invisible.
+
+## Packet capture
+
+- Packet monitor of Windows: packets visible only after the end, no libpcap filter or packet count limit, one capture
+  per computer.
+- Ethernet frames only; no 802.11 monitor mode.
+- Network card offloading can make checksums and sizes of sent packets differ from the wire; packets can be lost under
+  load.
+- Not every protocol is decoded.
+
+## Sites, reports and the application
+
+- Site files and exports contain devices and notes in plain text; secrets are kept only by Windows Credential Manager
+  and can be read by programs running under your account.
+- Comparison matches devices by MAC and IP; random MAC addresses and proxy ARP reduce accuracy.
+- Reports mask recognisable passwords, not secrets in free text. The PDF font covers Latin and Cyrillic only.
+- The files are not code-signed. A portable copy should be kept where other programs cannot write.
+- One instance per user session; monitoring runs only while the program is open.
+- English and Russian only; messages produced by Windows appear in its language.
+- IEEE publishes no explicit redistribution licence for its manufacturer list, see [dependencies](dependencies.md).

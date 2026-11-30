@@ -42,7 +42,7 @@ def main():
             if dependency["name"] == f"Microsoft.NETCore.App.Runtime.{runtime}":
                 packages.append((dependency["name"], dependency["version"].strip("[]").split(",")[0]))
 
-    parts = ["VMVFNA includes the following third-party components.\n"]
+    parts = ["Field Network Assistant (VMVFNA), VMV System, https://vmvsys.net\nIt includes the following third-party components. Npcap is not included; if installed for packet capture,\nit is a separate product under its own license.\n"]
     seen = set()
     for name, version in packages:
         folder = cache / name.lower() / version

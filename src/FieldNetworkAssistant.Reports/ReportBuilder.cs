@@ -41,6 +41,8 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
         Add(ReportSections.Upnp, "upnp", "UPnP", [Upnp(data.Devices)]);
         Add(ReportSections.Wifi, "wifi", L.T("Wi-Fi networks"), Wifi(data.Wifi));
         Add(ReportSections.Fingerprint, "fingerprint", L.T("Device type guesses"), Fingerprints(data.Devices));
+        Add(ReportSections.Infrastructure, "infrastructure", L.T("Infrastructure"), InfrastructureReport.Switches(data));
+        Add(ReportSections.Topology, "topology", L.T("Topology"), [InfrastructureReport.Topology(data)]);
         Add(ReportSections.Monitoring, "monitoring", L.T("Availability"), [Monitoring(data)]);
         Add(ReportSections.Notes, "notes", L.T("Notes"), Notes(data));
 

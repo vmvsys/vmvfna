@@ -47,9 +47,9 @@ public sealed partial class MainViewModel : ObservableObject
         Traceroute = new TracerouteViewModel(services, Network);
         Routes = new RoutesViewModel(services, Network);
         Onvif = new OnvifViewModel(services, actions, Network);
-        Rtsp = new RtspViewModel(services, Network);
+        Rtsp = new RtspViewModel(services, ui, Network);
         Upnp = new UpnpViewModel(services, actions, Network);
-        Snmp = new SnmpViewModel(services, Network);
+        Snmp = new SnmpViewModel(services, ui, Network);
         Sites = new SitesViewModel(services, ui, this);
         Reports = new ReportsViewModel(services, ui, Network, this);
         Wifi = new WifiViewModel(services, ui, Network);

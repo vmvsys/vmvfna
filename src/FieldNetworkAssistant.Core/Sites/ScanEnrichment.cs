@@ -48,6 +48,7 @@ public static class ScanEnrichment
                 SwitchName = port.Switch.DisplayName,
                 SwitchAddress = port.Switch.Address,
                 SwitchPort = port.PortName,
+                PortConfidence = port.Confidence,
                 Vlans = port.Vlans.Count > 0 ? [.. port.Vlans] : null,
                 PoeState = supplied?.State,
                 PoeClass = supplied?.Class,

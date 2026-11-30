@@ -6,7 +6,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/app.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <Description>VMVFNA: secondary IPv4 addresses, discovery and diagnostics for field engineers.</Description>
+    <AssemblyTitle>Field Network Assistant (VMVFNA)</AssemblyTitle>
+    <Description>Field Network Assistant (VMVFNA): network configuration, discovery and diagnostics for field engineers. https://vmvsys.net</Description>
   </PropertyGroup>
   <ItemGroup>
     <AvaloniaResource Include="Assets/**" />

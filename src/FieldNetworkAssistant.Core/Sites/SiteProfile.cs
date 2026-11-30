@@ -58,7 +58,7 @@ public sealed record SiteExportSettings
     /// </summary>
     public int SectionSet { get; init; } = 1;
 
-    public const int CurrentSectionSet = 3;
+    public const int CurrentSectionSet = 4;
 }
 
 public sealed record SiteProfile

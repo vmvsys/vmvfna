@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem / Уязвимость
+    url: https://vmvsys.net
+    about: Report privately to max@vmvsys.net, see SECURITY.md.

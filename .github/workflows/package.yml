@@ -19,6 +19,7 @@ permissions:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  AVALONIA_TELEMETRY_OPTOUT: 1
   # The released version whose data an upgrade must keep.
   PREVIOUS_RELEASE: "2911262306"
 

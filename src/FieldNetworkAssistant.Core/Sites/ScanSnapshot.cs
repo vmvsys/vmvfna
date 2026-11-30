@@ -39,6 +39,8 @@ public sealed record SnapshotHost
 
     public string? SwitchPort { get; init; }
 
+    public PortConfidence? PortConfidence { get; init; }
+
     public List<int>? Vlans { get; init; }
 
     /// <summary>The state of power delivery on that port.</summary>

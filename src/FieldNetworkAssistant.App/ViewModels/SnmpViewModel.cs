@@ -185,7 +185,7 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
     }
 }
 
-/// <summary>Reads the system description of one device over SNMP, on request. Nothing on the device is changed.</summary>
+/// <summary>Reads values of one device over SNMP, on request. Nothing on the device is changed.</summary>
 public sealed partial class SnmpViewModel : PageViewModel
 {
     private readonly AppServices _services;
@@ -211,13 +211,59 @@ public sealed partial class SnmpViewModel : PageViewModel
     [ObservableProperty]
     private string _summary = string.Empty;
 
-    public SnmpViewModel(AppServices services, NetworkViewModel network)
+    [ObservableProperty]
+    private IReadOnlyList<Choice<string>> _profiles = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsTyped))]
+    private Choice<string>? _profile;
+
+    [ObservableProperty]
+    private decimal? _timeoutMilliseconds = 2000;
+
+    [ObservableProperty]
+    private decimal? _retries = 1;
+
+    private bool _choosing;
+
+    public SnmpViewModel(AppServices services, IUserInterface ui, NetworkViewModel network)
     {
         _services = services;
         _network = network;
         Input = new SnmpInput(services.Platform.Credentials);
         Input.Localize();
+        Browser = new SnmpBrowserViewModel(services, ui);
+        LoadProfiles();
         SetSummary(Prompt);
+    }
+
+    /// <summary>The operation and the values it returns.</summary>
+    public SnmpBrowserViewModel Browser { get; }
+
+    /// <summary>The access details are typed on this page rather than taken from a profile.</summary>
+    public bool IsTyped => string.IsNullOrEmpty(Profile?.Value);
+
+    public override void Activate() => LoadProfiles();
+
+    private void LoadProfiles()
+    {
+        var chosen = Profile?.Value ?? string.Empty;
+        _choosing = true;
+        Profiles =
+        [
+            new(string.Empty, L.T("Typed below")),
+            .. _services.SnmpProfiles.All.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Select(p => new Choice<string>(p.Id, $"{p.Name} ({SnmpText.Version(p.Version)})")),
+        ];
+        Profile = Profiles.FirstOrDefault(p => p.Value == chosen) ?? Profiles[0];
+        _choosing = false;
+    }
+
+    partial void OnProfileChanged(Choice<string>? value)
+    {
+        if (!_choosing && _services.SnmpProfiles.Find(value?.Value) is { } profile)
+        {
+            (Port, TimeoutMilliseconds, Retries) = (profile.Port, profile.TimeoutMilliseconds, profile.Retries);
+        }
     }
 
     public override string Title => "SNMP";
@@ -237,6 +283,8 @@ public sealed partial class SnmpViewModel : PageViewModel
     public override void Relocalize()
     {
         base.Relocalize();
+        Browser.Relocalize();
+        LoadProfiles();
         Input.Localize();
         Summary = _summaryText?.Invoke() ?? string.Empty;
         ShowFacts();
@@ -282,11 +330,36 @@ public sealed partial class SnmpViewModel : PageViewModel
             return;
         }
 
-        var credential = Input.Credential();
+        var saved = _services.SnmpProfiles.Find(Profile?.Value);
+        if (!IsTyped && saved is null)
+        {
+            Fail(L.T("The chosen profile no longer exists."));
+            LoadProfiles();
+            return;
+        }
+
+        var credential = saved is null ? Input.Credential() : _services.SnmpProfiles.Credential(saved);
+        if (credential is null)
+        {
+            Fail(L.F("The secrets of the profile '{0}' are not available; enter them on the profiles tab.", saved!.Name));
+            return;
+        }
+
         if (credential.Problem() is { } problem)
         {
             Fail(problem);
             return;
+        }
+
+        IReadOnlyList<string> oids = [];
+        if (Browser.NeedsObjects)
+        {
+            (oids, var wrong) = Browser.Parse();
+            if (wrong is not null)
+            {
+                Fail(wrong);
+                return;
+            }
         }
 
         var (choice, refusal) = Interfaces.SourceFor(_services, _network, target);
@@ -298,8 +371,21 @@ public sealed partial class SnmpViewModel : PageViewModel
 
         var port = (int)(Port ?? SnmpRequestOptions.DefaultPort);
         var key = Key()!;
-        Input.Use(key);
+        if (saved is null)
+        {
+            Input.Use(key);
+        }
+
+        var request = new SnmpRequestOptions
+        {
+            Target = target,
+            Port = port,
+            Source = choice.Source,
+            Timeout = TimeSpan.FromMilliseconds((double)Math.Clamp(TimeoutMilliseconds ?? 2000, 200, 30_000)),
+            Retries = (int)Math.Clamp(Retries ?? 1, 0, 5),
+        };
         IsRunning = true;
+        Browser.Clear();
         _result = null;
         Facts = [];
         using var stop = new CancellationTokenSource();
@@ -307,7 +393,30 @@ public sealed partial class SnmpViewModel : PageViewModel
         try
         {
             SetSummary(() => L.T("Querying..."));
-            var request = new SnmpRequestOptions { Target = target, Port = port, Source = choice.Source };
+            if (Browser.NeedsObjects)
+            {
+                var progress = new Progress<int>(count =>
+                {
+                    if (IsRunning)
+                    {
+                        SetSummary(() => L.F("Reading: {0} values", count));
+                    }
+                });
+                var (failure, detail, text) = await Browser.RunAsync(request, credential, oids, progress, stop.Token);
+                var community = credential.Version != SnmpVersion.V3;
+                if (failure == SnmpFailure.None)
+                {
+                    SetSummary(text);
+                }
+                else
+                {
+                    var some = Browser.Rows.Count > 0;
+                    SetSummary(() => some ? SnmpText.Explain(failure, community, detail) + " " + text() : SnmpText.Explain(failure, community, detail));
+                }
+
+                Remember(key, saved is null, credential, failure == SnmpFailure.None);
+                return;
+            }
 
             // Deriving the keys of SNMPv3 takes a moment; it must not stop the interface.
             var result = await Task.Run(() => _services.Snmp.ReadSystemAsync(request, credential, stop.Token), stop.Token);
@@ -344,10 +453,7 @@ public sealed partial class SnmpViewModel : PageViewModel
                 SetSummary(() => SnmpText.Explain(failure, community, detail));
             }
 
-            if (Input.Apply(key, credential, result.System is not null) is { } storing)
-            {
-                Fail(storing);
-            }
+            Remember(key, saved is null, credential, result.System is not null);
         }
         catch (OperationCanceledException)
         {
@@ -364,6 +470,15 @@ public sealed partial class SnmpViewModel : PageViewModel
         {
             _stop = null;
             IsRunning = false;
+        }
+    }
+
+    /// <summary>Stores typed secrets when the user asked for it and the device accepted them.</summary>
+    private void Remember(string key, bool typed, SnmpCredential sent, bool accepted)
+    {
+        if (typed && Input.Apply(key, sent, accepted) is { } storing)
+        {
+            Fail(storing);
         }
     }
 
@@ -420,6 +535,9 @@ public sealed partial class SnmpViewModel : PageViewModel
     {
         _stop?.Cancel();
         Input.Forget();
+        Browser.Clear();
+        Profile = null;
+        LoadProfiles();
         Host = string.Empty;
         _result = null;
         Facts = [];

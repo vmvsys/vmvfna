@@ -103,12 +103,23 @@
                   </StackPanel>
                 </StackPanel>
               </WrapPanel>
+              <WrapPanel>
+                <WrapPanel.Styles>
+                  <Style Selector="WrapPanel > Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>
+                  <Style Selector="WrapPanel > CheckBox"><Setter Property="Margin" Value="0,0,16,6" /></Style>
+                </WrapPanel.Styles>
+                <CheckBox Content="{l:T 'Show every device'}" IsChecked="{Binding ShowEveryDevice}" />
+                <Button Content="{l:T 'Export PDF'}" Command="{Binding ExportComparisonCommand}" CommandParameter="pdf" />
+                <Button Content="{l:T 'Export CSV'}" Command="{Binding ExportComparisonCommand}" CommandParameter="csv" />
+                <Button Content="{l:T 'Export JSON'}" Command="{Binding ExportComparisonCommand}" CommandParameter="json" />
+              </WrapPanel>
               <TextBlock Text="{Binding ComparisonText}" TextWrapping="Wrap" />
               <Border Classes="card" Padding="0" Height="220">
                 <DataGrid ItemsSource="{Binding Changes}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True"
                           CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
                   <DataGrid.Columns>
                     <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="125" x:DataType="vm:ChangeRow" />
+                    <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding Status}" SortMemberPath="Status" Width="150" x:DataType="vm:ChangeRow" />
                     <DataGridTextColumn Header="{l:T 'Change'}" Binding="{Binding Change}" SortMemberPath="Change" Width="215" x:DataType="vm:ChangeRow" />
                     <DataGridTemplateColumn Header="{l:T 'Before'}" Width="250">
                       <DataGridTemplateColumn.CellTemplate>

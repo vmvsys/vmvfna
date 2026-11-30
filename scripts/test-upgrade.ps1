@@ -23,7 +23,7 @@ $app = Join-Path $env:ProgramFiles "VMVFNA"
 $exe = Join-Path $app "VMVFNA.exe"
 $entries = {
     Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue |
-        Where-Object { $_.PSObject.Properties.Name -contains "DisplayName" -and $_.DisplayName -eq "VMVFNA" }
+        Where-Object { $_.PSObject.Properties.Name -contains "DisplayName" -and $_.DisplayName -in "VMVFNA", "Field Network Assistant (VMVFNA)" }
 }
 $silent = "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
 

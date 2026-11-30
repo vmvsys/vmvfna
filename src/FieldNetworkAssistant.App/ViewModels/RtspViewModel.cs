@@ -113,6 +113,7 @@ public sealed partial class RtspViewModel : PageViewModel
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     [NotifyCanExecuteChangedFor(nameof(CheckVideoCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
+    [NotifyCanExecuteChangedFor(nameof(TryPathsCommand))]
     private bool _isRunning;
 
     [ObservableProperty]
@@ -127,10 +128,12 @@ public sealed partial class RtspViewModel : PageViewModel
     [ObservableProperty]
     private string _summary = string.Empty;
 
-    public RtspViewModel(AppServices services, NetworkViewModel network)
+    public RtspViewModel(AppServices services, IUserInterface ui, NetworkViewModel network)
     {
         _services = services;
         _network = network;
+        Paths = new RtspPathsViewModel(services, ui);
+        Paths.Chosen += (_, candidate) => UsePath(candidate);
         Credentials = new CredentialInput(services.Platform.Credentials);
         BuildTransports(RtspTransports.Both);
         SetSummary(() => L.T("Enter the address of a camera or recorder and press Test."));
@@ -143,6 +146,9 @@ public sealed partial class RtspViewModel : PageViewModel
     public NetworkViewModel Network => _network;
 
     public CredentialInput Credentials { get; }
+
+    /// <summary>Documented paths by manufacturer.</summary>
+    public RtspPathsViewModel Paths { get; }
 
     public RtspTestResult? Result { get; private set; }
 
@@ -159,6 +165,7 @@ public sealed partial class RtspViewModel : PageViewModel
         }
 
         ShowFacts();
+        Paths.Relocalize();
     }
 
     /// <summary>Prepares a test of a device chosen elsewhere in the program.</summary>
@@ -183,7 +190,133 @@ public sealed partial class RtspViewModel : PageViewModel
         Facts = [];
         Sdp = string.Empty;
         Result = null;
+        Paths.Preselect(_services.Inventory.Find(address, null));
         SetSummary(() => L.T("Enter the address of a camera or recorder and press Test."));
+    }
+
+    private void UsePath(RtspCandidate candidate)
+    {
+        if (!IsRunning && Host.Trim().Length > 0)
+        {
+            Url = RtspUrl.Compose(Host, (int)(Port ?? RtspUrl.DefaultPort), candidate.Path);
+            Fail(null);
+        }
+        else if (Host.Trim().Length == 0)
+        {
+            Fail(L.T("Enter the address of the device first."));
+        }
+    }
+
+    /// <summary>
+    /// Asks for the description of the listed paths one after another, with the credentials typed here and no others.
+    /// Stops at the first one that works, and at once when the device asks for or refuses credentials.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private async Task TryPathsAsync()
+    {
+        Fail(null);
+        var rows = Paths.Rows;
+        if (rows.Count == 0)
+        {
+            Fail(L.T("Choose a manufacturer first."));
+            return;
+        }
+
+        if (!RtspUrl.TryParse(RtspUrl.Compose(Host, (int)(Port ?? RtspUrl.DefaultPort), null), out var url, out var error))
+        {
+            Fail(error);
+            return;
+        }
+
+        IsRunning = true;
+        using var stop = new CancellationTokenSource();
+        _stop = stop;
+        try
+        {
+            Paths.SetStatus(() => L.T("Trying the paths..."));
+            var addresses = await TracerouteRunner.ResolveTargetAsync(url.Host, stop.Token);
+            if (addresses.Count == 0)
+            {
+                Paths.SetStatus(() => L.T("Not started."));
+                Fail(L.F("'{0}' is not an IPv4 address and no address could be found for that name.", url.Host));
+                return;
+            }
+
+            var (choice, problem) = Interfaces.SourceFor(_services, _network, addresses[0]);
+            if (problem is not null)
+            {
+                Paths.SetStatus(() => L.T("Not started."));
+                Fail(problem);
+                return;
+            }
+
+            Credentials.Use(CredentialKey(url));
+            var request = new RtspPathSearchRequest
+            {
+                Host = url.Host,
+                Target = addresses[0],
+                Port = url.Port,
+                Source = choice.Source,
+                Candidates = rows.Select(r => r.Candidate).ToList(),
+                Credential = Credentials.Value,
+                AllowBasic = AllowBasic,
+            };
+            var progress = new Progress<RtspAttempt>(attempt =>
+            {
+                var row = rows.FirstOrDefault(r => r.Candidate == attempt.Candidate);
+                row?.Report(() => Outcome(attempt), attempt.Works);
+            });
+            var result = await Task.Run(() => _services.RtspSearch.RunAsync(request, progress, stop.Token), stop.Token);
+            foreach (var attempt in result.Attempts)
+            {
+                rows.FirstOrDefault(r => r.Candidate == attempt.Candidate)?.Report(() => Outcome(attempt), attempt.Works);
+            }
+
+            var found = result.Attempts.FirstOrDefault(a => a.Works);
+            var tried = result.Attempts.Count;
+            var end = result.End;
+            Paths.SetStatus(() => end switch
+            {
+                RtspSearchEnd.Found => L.F("A stream was described at {0}. The address is filled in above.", found!.Candidate.Path),
+                RtspSearchEnd.Authentication => L.T("Stopped: the device asks for a user name and password, or did not accept them. Nothing more was sent, so that the account is not locked."),
+                RtspSearchEnd.NoRtsp => L.T("Stopped: the device does not answer RTSP on this port."),
+                _ => L.F("No listed path gave a stream (tried: {0}). Use ONVIF or the documentation of the device.", tried),
+            });
+            if (found is not null)
+            {
+                Url = RtspUrl.Compose(Host, url.Port, found.Candidate.Path);
+                if (Credentials.Apply(CredentialKey(url), found.Result.CredentialsAccepted) is { } storing)
+                {
+                    Fail(storing);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Paths.SetStatus(() => L.T("Test cancelled."));
+        }
+        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException)
+        {
+            _services.Log.Error("The RTSP path search failed", ex);
+            Paths.SetStatus(() => L.T("Test failed."));
+            Fail(ex.Message);
+        }
+        finally
+        {
+            _stop = null;
+            IsRunning = false;
+        }
+    }
+
+    private static string Outcome(RtspAttempt attempt)
+    {
+        var result = attempt.Result;
+        var status = result.Steps.LastOrDefault(s => s.StatusCode is not null)?.StatusCode;
+        return attempt.Works ? L.T("Stream described")
+            : result.AuthenticationRequired && !result.CredentialsAccepted ? L.T("Sign-in required")
+            : !result.EndpointDetected ? L.T("No RTSP answer")
+            : status is { } code ? L.F("The device answered {0}.", code)
+            : L.T("No stream description");
     }
 
     private void BuildTransports(RtspTransports selected)

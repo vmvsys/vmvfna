@@ -122,6 +122,11 @@ public sealed partial class ReportsViewModel : PageViewModel
             chosen |= ReportSections.Wifi;
         }
 
+        if (export.Sections is not null && export.SectionSet < 4)
+        {
+            chosen |= ReportSections.Infrastructure | ReportSections.Topology;
+        }
+
         Sections = Flags().Select(f => new SectionChoice(f.Section, f.Name, chosen.HasFlag(f.Section))).ToList();
         if (Formats.Count > 0 && Enum.TryParse<ReportFormat>(export.Format, out var format))
         {
@@ -146,6 +151,8 @@ public sealed partial class ReportsViewModel : PageViewModel
         (ReportSections.Snmp, "SNMP"),
         (ReportSections.Upnp, "UPnP"),
         (ReportSections.Wifi, L.T("Wi-Fi networks")),
+        (ReportSections.Infrastructure, L.T("Infrastructure")),
+        (ReportSections.Topology, L.T("Topology")),
         (ReportSections.Fingerprint, L.T("Device type guesses")),
         (ReportSections.Monitoring, L.T("Availability")),
         (ReportSections.Notes, L.T("Notes")),
@@ -198,6 +205,7 @@ public sealed partial class ReportsViewModel : PageViewModel
         var monitoring = _services.Monitor.Stats;
         var rtsp = _services.RtspResults.ToList();
         var trace = _services.LastTrace;
+        var switches = _services.Infrastructure.Snapshots;
         var wifi = _services.WifiSurvey.Entries
             .Select(e => new WifiHeard(e.Latest, e.LastSeen, e.HeardNow, _services.VendorName(e.Latest.Bssid), e.Latest.Bssid == _services.WifiSurvey.Last?.ConnectedBssid))
             .ToList();
@@ -221,6 +229,7 @@ public sealed partial class ReportsViewModel : PageViewModel
                 RtspTests = rtsp,
                 Monitoring = monitoring,
                 Wifi = wifi,
+                Switches = switches,
             };
         });
     }
@@ -242,6 +251,17 @@ public sealed partial class ReportsViewModel : PageViewModel
                 HostName = host.HostName,
                 OpenPorts = host.OpenPorts,
                 Availability = new AvailabilityFacts(host.State, host.PingMs, scan.Taken),
+
+                // The port as it was recorded with that scan, not as it is known now.
+                SwitchPort = host.SwitchPort is null ? null : new SwitchPortFacts
+                {
+                    SwitchName = host.SwitchName ?? string.Empty,
+                    SwitchAddress = host.SwitchAddress ?? string.Empty,
+                    Port = host.SwitchPort,
+                    Vlans = host.Vlans ?? [],
+                    Confidence = host.PortConfidence ?? Core.Infrastructure.PortConfidence.Medium,
+                    Checked = scan.SwitchDataTaken ?? scan.Taken,
+                },
                 LastSeen = scan.Taken,
                 Fingerprint = host.TypeId is null ? null
                     : known.Fingerprint?.TypeId == host.TypeId ? known.Fingerprint

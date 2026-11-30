@@ -1,4 +1,5 @@
 using FieldNetworkAssistant.Core.Diagnostics;
+using FieldNetworkAssistant.Core.Infrastructure;
 using FieldNetworkAssistant.Core.Inventory;
 using FieldNetworkAssistant.Core.Monitoring;
 using FieldNetworkAssistant.Core.Net;
@@ -32,7 +33,11 @@ public enum ReportSections
     Upnp = 16384,
     Wifi = 32768,
 
-    Default = Site | Interface | Dhcp | Routes | Traceroute | ScanSummary | Devices | Ports | Onvif | Rtsp | Fingerprint | Monitoring | Snmp | Upnp | Wifi,
+    /// <summary>Switches, the ports of devices and power over Ethernet, from the tables read from switches.</summary>
+    Infrastructure = 65536,
+    Topology = 131072,
+
+    Default = Site | Interface | Dhcp | Routes | Traceroute | ScanSummary | Devices | Ports | Onvif | Rtsp | Fingerprint | Monitoring | Snmp | Upnp | Wifi | Infrastructure | Topology,
 }
 
 /// <summary>A Wi-Fi network heard during this session.</summary>
@@ -72,12 +77,15 @@ public sealed record ReportData
 
     public IReadOnlyList<WifiHeard> Wifi { get; init; } = [];
 
+    /// <summary>The tables read from the switches of the site. They contain no credentials.</summary>
+    public IReadOnlyList<SwitchSnapshot> Switches { get; init; } = [];
+
     /// <summary>The report is limited to the chosen sections: data of the others is dropped, not merely hidden.</summary>
     public ReportData Filter(ReportSections sections)
     {
         bool Has(ReportSections s) => sections.HasFlag(s);
         var devices = Has(ReportSections.Devices) || Has(ReportSections.Ports) || Has(ReportSections.Onvif) || Has(ReportSections.Fingerprint) || Has(ReportSections.Notes)
-                      || Has(ReportSections.Snmp) || Has(ReportSections.Upnp)
+                      || Has(ReportSections.Snmp) || Has(ReportSections.Upnp) || Has(ReportSections.Infrastructure) || Has(ReportSections.Topology)
             ? Devices
                 .Select(d => d with
                 {
@@ -89,6 +97,7 @@ public sealed record ReportData
                     Upnp = Has(ReportSections.Upnp) ? d.Upnp : null,
                     Fingerprint = Has(ReportSections.Fingerprint) ? d.Fingerprint : null,
                     Notes = Has(ReportSections.Notes) ? d.Notes : string.Empty,
+                    SwitchPort = Has(ReportSections.Infrastructure) ? d.SwitchPort : null,
                 })
                 .ToList()
             : [];
@@ -107,6 +116,7 @@ public sealed record ReportData
             RtspTests = Has(ReportSections.Rtsp) ? RtspTests : [],
             Monitoring = Has(ReportSections.Monitoring) ? Monitoring : [],
             Wifi = Has(ReportSections.Wifi) ? Wifi : [],
+            Switches = Has(ReportSections.Infrastructure) || Has(ReportSections.Topology) ? Switches : [],
         };
     }
 }

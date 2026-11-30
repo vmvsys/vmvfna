@@ -67,16 +67,27 @@ public sealed partial class CaptureMethodChoice : ObservableObject
         var version = ++_version;
         try
         {
-            if (!_chosenByUser)
+            if (!_chosenByUser && Methods.Count > 0)
             {
+                var preferred = Methods[0];
                 foreach (var candidate in Methods.Where(m => m.Value.Id == NpcapBackend.BackendId))
                 {
-                    if ((await candidate.Value.CheckAsync()).IsAvailable && version == _version && Method != candidate)
+                    if ((await candidate.Value.CheckAsync()).IsAvailable)
                     {
-                        _localizing = true;
-                        Method = candidate;
-                        _localizing = false;
+                        preferred = candidate;
                     }
+                }
+
+                if (version != _version)
+                {
+                    return;
+                }
+
+                if (Method != preferred)
+                {
+                    _localizing = true;
+                    Method = preferred;
+                    _localizing = false;
                 }
             }
 

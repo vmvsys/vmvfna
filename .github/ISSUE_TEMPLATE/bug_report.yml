@@ -1,0 +1,38 @@
+name: Problem / Проблема
+description: Something does not work as described
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include passwords, community strings, packet captures or data that identifies a customer network.
+        Не добавляйте пароли, community, захваты пакетов и данные, по которым можно узнать сеть заказчика.
+        Security problems / уязвимости: see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Version (window title) / Версия (заголовок окна)
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and processor (x64, ARM64) / Версия Windows и процессор
+    validations:
+      required: true
+  - type: input
+    id: interface
+    attributes:
+      label: Interface (Ethernet, USB Ethernet, Wi-Fi, virtual) / Интерфейс
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps / Действия
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result / Ожидалось и произошло
+    validations:
+      required: true

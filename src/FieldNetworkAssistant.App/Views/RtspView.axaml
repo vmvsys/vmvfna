@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:l="using:FieldNetworkAssistant.App.Localization"
              xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:rtsp="using:FieldNetworkAssistant.Core.Rtsp"
              x:Class="FieldNetworkAssistant.App.Views.RtspView"
              x:DataType="vm:RtspViewModel">
   <ScrollViewer>
@@ -58,6 +59,71 @@
                     ToolTip.Tip="{l:T 'Basic authentication sends the password in a readable form.'}" />
         </StackPanel>
       </WrapPanel>
+      <Border Classes="card" DataContext="{Binding Paths}" x:DataType="vm:RtspPathsViewModel">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="heading" Text="{l:T 'Paths by manufacturer'}" Margin="0" />
+          <WrapPanel>
+            <WrapPanel.Styles>
+              <Style Selector="WrapPanel > StackPanel"><Setter Property="Margin" Value="0,0,12,6" /><Setter Property="Spacing" Value="3" /></Style>
+            </WrapPanel.Styles>
+            <StackPanel>
+              <TextBlock Classes="label" Text="{l:T 'Manufacturer'}" />
+              <ComboBox Width="260" ItemsSource="{Binding Manufacturers}" SelectedItem="{Binding Manufacturer}" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Classes="label" Text="{l:T 'Model family'}" />
+              <ComboBox Width="330" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" />
+            </StackPanel>
+            <StackPanel IsVisible="{Binding HasChannels}">
+              <TextBlock Classes="label" Text="{l:T 'Channel'}" />
+              <NumericUpDown Value="{Binding Channel}" Minimum="1" Maximum="256" />
+            </StackPanel>
+            <StackPanel>
+              <TextBlock Classes="label" Text=" " />
+              <Button Content="{l:T 'Try these paths'}"
+                      Command="{Binding $parent[UserControl].((vm:RtspViewModel)DataContext).TryPathsCommand}"
+                      ToolTip.Tip="{l:T 'Asks for the description of each path in turn, only with the credentials you typed. Stops at the first stream, or when the device asks for credentials.'}" />
+            </StackPanel>
+          </WrapPanel>
+          <Border Classes="banner" Classes.error="{Binding IsError}"
+                  IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+          </Border>
+          <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold"
+                     IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RtspPathRow">
+                <Grid ColumnDefinitions="Auto,12,*" Margin="0,3">
+                  <Button Content="{l:T 'Use'}" VerticalAlignment="Top" MinWidth="76" HorizontalContentAlignment="Center"
+                          Command="{Binding $parent[ItemsControl].((vm:RtspPathsViewModel)DataContext).UseCommand}" CommandParameter="{Binding}" />
+                  <StackPanel Grid.Column="2">
+                    <SelectableTextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+                    <TextBlock Classes="label" Text="{Binding Source}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Outcome}" Classes.good="{Binding Works}" TextWrapping="Wrap"
+                               IsVisible="{Binding Outcome, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="{Binding Notes}" TextWrapping="Wrap" IsVisible="{Binding Notes, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <ItemsControl ItemsSource="{Binding Sources}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="rtsp:RtspSource">
+                <Button Padding="6,2" Margin="0,2" HorizontalAlignment="Left"
+                        Command="{Binding $parent[ItemsControl].((vm:RtspPathsViewModel)DataContext).OpenSourceCommand}" CommandParameter="{Binding}">
+                  <TextBlock TextWrapping="Wrap">
+                    <Run Text="{Binding Publisher}" /><Run Text=": " /><Run Text="{Binding Title}" />
+                  </TextBlock>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="label" TextWrapping="Wrap"
+                     Text="{l:T 'A documented path is not a promise that a device offers it. Any other path can be typed into the address above.'}" />
+        </StackPanel>
+      </Border>
       <WrapPanel>
         <WrapPanel.Styles>
           <Style Selector="Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>

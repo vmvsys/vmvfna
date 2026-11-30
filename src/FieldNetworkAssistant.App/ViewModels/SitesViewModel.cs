@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FieldNetworkAssistant.App.Services;
 using FieldNetworkAssistant.Core.Localization;
+using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Sites;
 using FieldNetworkAssistant.Reports;
 
@@ -31,7 +32,7 @@ public sealed record ScanChoice(ScanSnapshot Scan)
     public override string ToString() => $"{When}  {Subnet}  ({Devices})";
 }
 
-public sealed record ChangeRow(string Address, string Change, string Before, string After, string Mac, uint AddressSort);
+public sealed record ChangeRow(string Address, string Change, string Before, string After, string Mac, uint AddressSort, string Status = "");
 
 public sealed partial class SitesViewModel : PageViewModel
 {
@@ -89,6 +90,14 @@ public sealed partial class SitesViewModel : PageViewModel
 
     [ObservableProperty]
     private string _comparisonText = string.Empty;
+
+    /// <summary>Also list devices without a change, and those the other scan did not look at.</summary>
+    [ObservableProperty]
+    private bool _showEveryDevice;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExportComparisonCommand))]
+    private bool _isCompared;
 
     public SitesViewModel(AppServices services, IUserInterface ui, MainViewModel main)
     {
@@ -166,9 +175,7 @@ public sealed partial class SitesViewModel : PageViewModel
             new(L.T("Known devices"), L.F("{0} (favorites: {1})", devices.Count, devices.Count(d => d.IsFavorite))),
             new(L.T("Monitored devices"), (active ? _services.MonitorList?.Invoke().Count ?? 0 : site.Settings.Monitors.Count).ToString(System.Globalization.CultureInfo.InvariantCulture)),
         ];
-        Changes = [];
-        ComparisonText = string.Empty;
-        _comparison = null;
+        ForgetComparison();
         ShowScans();
     }
 
@@ -299,7 +306,8 @@ public sealed partial class SitesViewModel : PageViewModel
             return;
         }
 
-        var error = _services.Sites.Delete(row.Id);
+        // The secrets of the site's SNMP profiles go first: afterwards nobody would know about them.
+        var error = _services.SnmpProfiles.ForgetSite(row.Id) ?? _services.Sites.Delete(row.Id);
         SelectedSite = null;
         Reload();
         if (error is null)
@@ -371,9 +379,7 @@ public sealed partial class SitesViewModel : PageViewModel
 
         Fail(_services.Sites.Scans(site.Id).Delete(scan.Scan.Id));
         SelectedScan = null;
-        Changes = [];
-        ComparisonText = string.Empty;
-        _comparison = null;
+        ForgetComparison();
         ShowScans();
     }
 
@@ -394,17 +400,111 @@ public sealed partial class SitesViewModel : PageViewModel
         // Notes are written when comparing, so compare again after a language change.
         comparison = ScanComparer.Compare(comparison.Older, comparison.Newer);
         _comparison = comparison;
-        string Value(DeviceChange change, string text) => change.Kind switch
-        {
-            ChangeKind.TypeChanged => _services.Fingerprint.CategoryName(text),
-            ChangeKind.AvailabilityChanged => text == nameof(Core.Scanning.HostState.Responded) ? L.T("Answered ping") : L.T("Seen only by ARP"),
-            _ => text,
-        };
-        Changes = comparison.Changes
-            .Select(c => new ChangeRow(c.Address.ToString(), ScanComparer.Describe(c.Kind), c.Before.Length == 0 ? string.Empty : Value(c, c.Before), c.After.Length == 0 ? string.Empty : Value(c, c.After), c.Mac?.ToString() ?? string.Empty, c.Address.Value))
+        string Value(DeviceChange change, string text) => ComparisonExport.Value(change, text, _services.Fingerprint.CategoryName);
+
+        var statuses = comparison.Devices.GroupBy(d => d.Address).ToDictionary(g => g.Key, g => g.First().Status);
+        var rows = comparison.Changes
+            .Select(c => new ChangeRow(c.Address.ToString(), ScanComparer.Describe(c.Kind), Value(c, c.Before), Value(c, c.After), c.Mac?.ToString() ?? string.Empty, c.Address.Value,
+                ScanComparer.Describe(c.Kind switch
+                {
+                    ChangeKind.Appeared => DeviceStatus.Added,
+                    ChangeKind.Disappeared => DeviceStatus.Removed,
+                    _ => statuses.GetValueOrDefault(c.Address, DeviceStatus.Modified),
+                })))
             .ToList();
+        if (ShowEveryDevice)
+        {
+            rows.AddRange(comparison.Devices
+                .Where(d => d.Status is DeviceStatus.Unchanged or DeviceStatus.NotCollected)
+                .Select(d => new ChangeRow(d.Address.ToString(),
+                    d.NotCollected.Count > 0 ? L.F("Not collected: {0}", string.Join(", ", d.NotCollected.Select(ScanComparer.Describe))) : string.Empty,
+                    string.Empty, string.Empty, d.Mac?.ToString() ?? string.Empty, d.Address.Value, ScanComparer.Describe(d.Status))));
+            rows = [.. rows.OrderBy(r => r.AddressSort)];
+        }
+
+        rows.AddRange(comparison.Links.Select(l => new ChangeRow(string.Empty, L.T("Links between devices"),
+            l.Added ? string.Empty : l.Link.ToString(), l.Added ? l.Link.ToString() : string.Empty, string.Empty, uint.MaxValue,
+            ScanComparer.Describe(l.Added ? DeviceStatus.Added : DeviceStatus.Removed))));
+        Changes = rows;
+        IsCompared = true;
+
         var summary = L.F("Compared {0} with {1}: {2} change(s), {3} device(s) unchanged.", ReportBuilder.Time(comparison.Older.Taken), ReportBuilder.Time(comparison.Newer.Taken), comparison.Changes.Count, comparison.Unchanged);
-        ComparisonText = string.Join(Environment.NewLine, new[] { summary }.Concat(comparison.Notes));
+        var counts = string.Join(", ", Enum.GetValues<DeviceStatus>().Select(status => $"{ScanComparer.Describe(status)}: {comparison.Count(status)}"));
+        var lines = new List<string> { summary, counts };
+        lines.AddRange(comparison.Notes);
+        if (comparison.NotCompared.Count > 0)
+        {
+            lines.Add(L.F("Not compared, because one of the scans did not collect it: {0}.", string.Join(", ", comparison.NotCompared.Select(ScanComparer.Describe))));
+        }
+
+        ComparisonText = string.Join(Environment.NewLine, lines);
+    }
+
+    partial void OnShowEveryDeviceChanged(bool value)
+    {
+        if (_comparison is not null)
+        {
+            ShowComparison(_comparison);
+        }
+    }
+
+    private void ForgetComparison()
+    {
+        Changes = [];
+        ComparisonText = string.Empty;
+        _comparison = null;
+        IsCompared = false;
+    }
+
+    /// <param name="format">"pdf", "csv" or "json".</param>
+    [RelayCommand(CanExecute = nameof(IsCompared))]
+    private async Task ExportComparisonAsync(string format)
+    {
+        if (_comparison is not { } comparison || Current is not { } site)
+        {
+            return;
+        }
+
+        var name = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"comparison-{SafeFileName(site.Name)}-{DateTime.Now:yyyyMMdd-HHmm}");
+        if (await _ui.PickSaveFileAsync(L.T("Export the comparison"), name, format.ToUpperInvariant(), format) is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            var written = new List<string> { path };
+            if (format == "json")
+            {
+                File.WriteAllText(path, ComparisonExport.Json(comparison, site.Name));
+            }
+            else
+            {
+                var document = ComparisonExport.Document(comparison, site.Name, _services.Fingerprint.CategoryName);
+                if (format == "pdf")
+                {
+                    File.WriteAllBytes(path, PdfExport.Write(document));
+                }
+                else
+                {
+                    // One file per table; the device table is the main one.
+                    written.Clear();
+                    foreach (var table in CsvExport.Write(document, ','))
+                    {
+                        var file = table.Suffix.Length == 0 ? path : Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, $"{Path.GetFileNameWithoutExtension(path)}-{table.Suffix}.csv");
+                        File.WriteAllBytes(file, CsvExport.Encode(table.Content));
+                        written.Add(file);
+                    }
+                }
+            }
+
+            Info(L.F("Saved to {0}", string.Join(", ", written)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _services.Log.Error("The comparison could not be saved", ex);
+            Fail(L.F("Could not save: {0}", ex.Message));
+        }
     }
 
     public static string SafeFileName(string name)

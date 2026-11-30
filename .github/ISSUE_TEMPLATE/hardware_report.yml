@@ -1,0 +1,26 @@
+name: Test on real equipment / Проверка на оборудовании
+description: Results with a switch, camera, adapter or capture driver
+labels: ["hardware"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove serial numbers, addresses, names and credentials. Уберите серийные номера, адреса, имена и пароли.
+  - type: input
+    id: equipment
+    attributes:
+      label: Equipment, model and firmware / Оборудование, модель, прошивка
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Program version / Версия программы
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: Checks and results (see the hardware checklist) / Проверки и результаты
+    validations:
+      required: true
