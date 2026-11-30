@@ -2,6 +2,7 @@ using FieldNetworkAssistant.Core.Configuration;
 using FieldNetworkAssistant.Core.Monitoring;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Scanning;
+using FieldNetworkAssistant.Core.Snmp;
 
 namespace FieldNetworkAssistant.Core.Sites;
 
@@ -38,6 +39,9 @@ public sealed record SiteSettings
     public string PreferredAdapterName { get; init; } = string.Empty;
 
     public List<MonitorEntry> Monitors { get; init; } = [];
+
+    /// <summary>Named SNMP settings without their secrets.</summary>
+    public List<SnmpProfile> SnmpProfiles { get; init; } = [];
 }
 
 /// <summary>What a report of this site contains by default.</summary>
@@ -111,6 +115,7 @@ public sealed record SiteProfile
                 Scanner = checkedSettings.Scanner,
                 Monitoring = checkedSettings.Monitoring,
                 PreferredAdapterName = Limit(settings.PreferredAdapterName, MaxNameLength),
+                SnmpProfiles = (settings.SnmpProfiles ?? []).Where(p => p is not null).Select(p => p.Normalize()).DistinctBy(p => p.Id).Take(100).ToList(),
                 Monitors = (settings.Monitors ?? [])
                     .Where(m => m is not null && m.Address.IsAssignableUnicast && Enum.IsDefined(m.Method)
                                 && (m.Method != MonitorMethod.Tcp || m.Port is >= 1 and <= 65535))

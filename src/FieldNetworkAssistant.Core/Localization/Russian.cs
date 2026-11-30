@@ -1327,5 +1327,10 @@ internal static class Russian
         { "View {0}", "Вид {0}" },
         { "Possible path {0}", "Возможный путь {0}" },
         { "{0}, channel {1}: {2}", "{0}, канал {1}: {2}" },
+        { "Enter a name for the profile.", "Введите имя профиля." },
+        { "A profile with this name already exists.", "Профиль с таким именем уже существует." },
+        { "There are too many profiles.", "Слишком много профилей." },
+        { "There are too many switches in this site.", "В этом объекте слишком много коммутаторов." },
+        { "Could not save: {0}", "Не удалось сохранить: {0}" },
     };
 }

@@ -290,6 +290,27 @@ public sealed record SwitchSnapshot
 
     public string DisplayName => string.IsNullOrWhiteSpace(System.Name) ? Address : System.Name;
 
+    /// <summary>Lists missing from a hand-edited or imported file become empty ones.</summary>
+    public SwitchSnapshot Normalize() => this with
+    {
+        Address = Address ?? string.Empty,
+        System = System ?? new(),
+        Sections = Present(Sections),
+        Interfaces = Present(Interfaces),
+        BridgePorts = Present(BridgePorts),
+        ForwardingTable = Present(ForwardingTable),
+        Vlans = Present(Vlans),
+        PortVlans = Present(PortVlans),
+        LldpNeighbors = [.. Present(LldpNeighbors).Select(n => n with { Capabilities = n.Capabilities ?? [], ManagementAddresses = n.ManagementAddresses ?? [] })],
+        CdpNeighbors = [.. Present(CdpNeighbors).Select(n => n with { Capabilities = n.Capabilities ?? [] })],
+        Entities = Present(Entities),
+        PoePorts = Present(PoePorts),
+        PoeSupplies = Present(PoeSupplies),
+    };
+
+    private static IReadOnlyList<T> Present<T>(IReadOnlyList<T>? list)
+        where T : class => list is null ? [] : list.Any(v => v is null) ? [.. list.Where(v => v is not null)] : list;
+
     public SectionResult Section(CollectionSection section) =>
         Sections.FirstOrDefault(s => s.Section == section) ?? new SectionResult(section, SectionState.NotCollected);
 

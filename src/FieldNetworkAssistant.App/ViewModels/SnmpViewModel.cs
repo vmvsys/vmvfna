@@ -17,9 +17,6 @@ namespace FieldNetworkAssistant.App.ViewModels;
 /// </summary>
 public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
 {
-    private const char Separator = '\u001f';
-    private const string CommunityOwner = "community";
-
     private string? _selected;
     private string? _belongsTo;
 
@@ -177,10 +174,7 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
                 return null;
             }
 
-            var value = sent.Version != SnmpVersion.V3
-                ? new DeviceCredential(CommunityOwner, string.Join(Separator, sent.Version == SnmpVersion.V1 ? "1" : "2c", sent.Community))
-                : new DeviceCredential(sent.UserName, string.Join(Separator, "3", sent.Auth, sent.Priv, sent.AuthPassword, sent.PrivPassword));
-            return store.Save(key, value) ? null : L.T("The password could not be stored by Windows.");
+            return store.Save(key, SnmpSecrets.Encode(sent)) ? null : L.T("The password could not be stored by Windows.");
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
@@ -190,25 +184,21 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
 
     private bool Load(DeviceCredential saved)
     {
-        var parts = saved.Password.Split(Separator);
-        if (parts is ["1" or "2c", var community])
+        if (SnmpSecrets.Decode(saved) is not { } stored
+            || AuthChoices.FirstOrDefault(c => c.Value == stored.Auth) is not { } authChoice
+            || PrivChoices.FirstOrDefault(c => c.Value == stored.Priv) is not { } privChoice)
         {
-            Version = Versions.First(c => c.Value == (parts[0] == "1" ? SnmpVersion.V1 : SnmpVersion.V2c));
-            (Community, UserName, AuthPassword, PrivPassword, Remember) = (community, string.Empty, string.Empty, string.Empty, true);
-            return true;
+            return false;
         }
 
-        if (parts is ["3", var auth, var priv, var authPassword, var privPassword]
-            && Enum.TryParse<SnmpAuthProtocol>(auth, out var a) && Enum.TryParse<SnmpPrivProtocol>(priv, out var p)
-            && AuthChoices.FirstOrDefault(c => c.Value == a) is { } authChoice && PrivChoices.FirstOrDefault(c => c.Value == p) is { } privChoice)
+        Version = Versions.First(c => c.Value == stored.Version);
+        if (stored.Version == SnmpVersion.V3)
         {
-            Version = Versions.First(c => c.Value == SnmpVersion.V3);
             (Auth, Priv) = (authChoice, privChoice);
-            (Community, UserName, AuthPassword, PrivPassword, Remember) = (string.Empty, saved.UserName, authPassword, privPassword, true);
-            return true;
         }
 
-        return false;
+        (Community, UserName, AuthPassword, PrivPassword, Remember) = (stored.Community, stored.UserName, stored.AuthPassword, stored.PrivPassword, true);
+        return true;
     }
 }
 

@@ -1,9 +1,11 @@
 using System.Text.Json;
 using FieldNetworkAssistant.Core.Configuration;
+using FieldNetworkAssistant.Core.Infrastructure;
 using FieldNetworkAssistant.Core.Inventory;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Persistence;
+using FieldNetworkAssistant.Core.Snmp;
 
 namespace FieldNetworkAssistant.Core.Sites;
 
@@ -42,6 +44,9 @@ public sealed class SiteExportFile
     public List<DeviceRecord> Devices { get; set; } = [];
 
     public List<ScanSnapshot> Scans { get; set; } = [];
+
+    /// <summary>Switches and the tables read from them. Contains no credentials.</summary>
+    public List<ManagedSwitch> Switches { get; set; } = [];
 }
 
 /// <summary>
@@ -125,6 +130,18 @@ public sealed class SiteManager
 
     public string DevicesPath(string id) =>
         id == SiteProfile.DefaultId ? Path.Combine(_data, "devices.json") : Path.Combine(Folder(id), "devices.json");
+
+    public string InfrastructurePath(string id) =>
+        id == SiteProfile.DefaultId ? Path.Combine(_data, "infrastructure.json") : Path.Combine(Folder(id), "infrastructure.json");
+
+    public IReadOnlyList<ManagedSwitch> SwitchesOf(string id) => InfrastructureStore.Clean(
+        new JsonStore<InfrastructureDocument>(InfrastructurePath(id), () => new InfrastructureDocument(), _log).Load().Switches);
+
+    public string? SaveSnmpProfiles(IReadOnlyList<SnmpProfile> profiles)
+    {
+        var active = Active;
+        return Write((active with { Settings = active.Settings with { SnmpProfiles = [.. profiles] }, Modified = DateTimeOffset.Now }).Normalize());
+    }
 
     /// <summary>The inventory follows the active site.</summary>
     public void Attach(DeviceInventory inventory) => _inventory = inventory;
@@ -212,6 +229,12 @@ public sealed class SiteManager
             if (File.Exists(devices))
             {
                 File.Copy(devices, DevicesPath(copy.Id));
+            }
+
+            var switches = InfrastructurePath(source.Id);
+            if (File.Exists(switches))
+            {
+                File.Copy(switches, InfrastructurePath(copy.Id));
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -336,7 +359,9 @@ public sealed class SiteManager
         var file = new SiteExportFile
         {
             Format = SiteExportFile.FormatName,
-            Site = site,
+            // User names belong to the credentials, which are never exported.
+            Site = site with { Settings = site.Settings with { SnmpProfiles = [.. site.Settings.SnmpProfiles.Select(p => p with { UserName = string.Empty })] } },
+            Switches = [.. SwitchesOf(id)],
             Devices = [.. DevicesOf(id)],
             Scans = [.. Scans(id).LoadAll()],
         };
@@ -391,6 +416,12 @@ public sealed class SiteManager
             Directory.CreateDirectory(Folder(site.Id));
             var devices = (file.Devices ?? []).Where(d => d is not null).DistinctBy(d => d.Id).Take(MaxDevices).Select(Sanitize).ToList();
             new JsonStore<DeviceDocument>(DevicesPath(site.Id), () => new DeviceDocument(), _log).Save(new DeviceDocument { Devices = devices });
+            var switches = InfrastructureStore.Clean(file.Switches);
+            if (switches.Count > 0)
+            {
+                new JsonStore<InfrastructureDocument>(InfrastructurePath(site.Id), () => new InfrastructureDocument(), _log).Save(new InfrastructureDocument { Switches = switches });
+            }
+
             var scans = Scans(site.Id);
             foreach (var scan in (file.Scans ?? []).Where(s => s is { Hosts: not null, ScannedPorts: not null }).Take(MaxScans))
             {
