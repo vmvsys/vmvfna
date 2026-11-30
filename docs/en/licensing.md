@@ -4,7 +4,7 @@
 
 ## Current state
 
-© 2026 VMV System. The repository contains **no licence file**, so all rights are reserved: nobody else may legally
+© 2026 VMV Systems. The repository contains **no licence file**, so all rights are reserved: nobody else may legally
 reuse, change or redistribute the code. This stays so until the owner decides otherwise. The choice below is a
 recommendation, not a decision and not legal advice.
 
@@ -12,8 +12,8 @@ recommendation, not a decision and not legal advice.
 
 | Option | Others may | Obligations for them | Suits when |
 |---|---|---|---|
-| No licence (source visible) | read and fork on GitHub only | — | the code is shown but not given away |
-| Source-available (for example PolyForm Noncommercial 1.0.0) | use and change for non-commercial purposes | keep notices | commercial use should stay with VMV System |
+| No licence (source visible) | read and fork on GitHub only | - | the code is shown but not given away |
+| Source-available (for example PolyForm Noncommercial 1.0.0) | use and change for non-commercial purposes | keep notices | commercial use should stay with VMV Systems |
 | MIT | anything, including closed commercial products | keep the copyright notice | maximum adoption |
 | Apache-2.0 | anything, including closed commercial products | keep notices, state changes; includes a patent grant and protects the trademark | permissive with more legal clarity |
 | GPL-3.0 | anything, but distributed derivatives must publish their source under GPL | copyleft | derivatives must stay open |
@@ -21,7 +21,7 @@ recommendation, not a decision and not legal advice.
 ## Recommendation
 
 - If other people should be able to use and improve the program: **Apache-2.0**. It is compatible with all bundled
-  components (MIT, BSD-3-Clause, OFL 1.1) and states that the names "VMV System", "Field Network Assistant" and
+  components (MIT, BSD-3-Clause, OFL 1.1) and states that the names "VMV Systems", "Field Network Assistant" and
   "VMVFNA" are not licensed.
 - If the publication is only to show the product and commercial rights matter: **keep no licence**, or choose a
   source-available licence after legal advice.

@@ -6,7 +6,7 @@
 
 Документированный путь не гарантирует, что конкретное устройство его поддерживает: это зависит от прошивки, настроек и модели. ONVIF, если устройство его поддерживает, сообщает адрес самого устройства. Ни один из этих путей не проверялся проектом на физическом оборудовании.
 
-`{channel}` — номер канала в пути, `{channel2}` — он же двумя цифрами.
+`{channel}` - номер канала в пути, `{channel2}` - он же двумя цифрами.
 
 ## Hikvision
 
@@ -21,11 +21,11 @@
 - Порт по умолчанию: 554
 - Номер первого канала в пути: 1
 - Достоверность: высокая
-- Примечания: Путь заканчивается номером канала и номером потока (01 — основной, 02 — дополнительный). В статье для камер приведён канал 1, для регистраторов — каналы 17 и 19. В статье поддержки также упоминается порт 10554 для доступа с аутентификацией; проверьте порт RTSP, заданный на устройстве.
+- Примечания: Путь заканчивается номером канала и номером потока (01 - основной, 02 - дополнительный). В статье для камер приведён канал 1, для регистраторов - каналы 17 и 19. В статье поддержки также упоминается порт 10554 для доступа с аутентификацией; проверьте порт RTSP, заданный на устройстве.
 - Источники:
-  - [How do I get my RTSP stream?](https://supportusa.hikvision.com/support/solutions/articles/17000129064-how-do-i-get-my-rtsp-stream-) — Hikvision support portal (производитель, 2025-10-30)
-  - [RTSP stream from a camera](https://supportusa.hikvision.com/support/solutions/articles/17000129022-do-you-have-an-example-showing-the-format-for-getting-a-rtsp-stream-from-a-camera-) — Hikvision support portal (производитель, 2022-10-21)
-  - [RTSP stream from a NVR/DVR](https://supportusa.hikvision.com/support/solutions/articles/17000129024-do-you-have-an-example-showing-the-format-for-getting-a-rtsp-stream-from-a-nvr-dvr-) — Hikvision support portal (производитель, 2022-10-21)
+  - [How do I get my RTSP stream?](https://supportusa.hikvision.com/support/solutions/articles/17000129064-how-do-i-get-my-rtsp-stream-) - Hikvision support portal (производитель, 2025-10-30)
+  - [RTSP stream from a camera](https://supportusa.hikvision.com/support/solutions/articles/17000129022-do-you-have-an-example-showing-the-format-for-getting-a-rtsp-stream-from-a-camera-) - Hikvision support portal (производитель, 2022-10-21)
+  - [RTSP stream from a NVR/DVR](https://supportusa.hikvision.com/support/solutions/articles/17000129024-do-you-have-an-example-showing-the-format-for-getting-a-rtsp-stream-from-a-nvr-dvr-) - Hikvision support portal (производитель, 2022-10-21)
 
 ## Dahua
 
@@ -42,7 +42,7 @@
 - Достоверность: высокая
 - Примечания: Нумерация каналов начинается с 1. Руководство относится к видеосерверу; тот же формат приведён в руководствах Dahua для других семейств устройств.
 - Источники:
-  - [Dahua Network Video Server User's Manual V1.1.1](https://www.dahuasecurity.com/asset/upload/uploads/soft/20181107/Dahua-Network-Video-Server-Users-Manual-V1.1.1.pdf) — Dahua Technology (производитель, 2018-11-07)
+  - [Dahua Network Video Server User's Manual V1.1.1](https://www.dahuasecurity.com/asset/upload/uploads/soft/20181107/Dahua-Network-Video-Server-Users-Manual-V1.1.1.pdf) - Dahua Technology (производитель, 2018-11-07)
 
 ### models with a second extra stream
 
@@ -56,7 +56,7 @@
 - Достоверность: низкая
 - Примечания: Второй дополнительный поток описан в вики сообщества, а не в проверенном официальном документе.
 - Источники:
-  - [RTSP via VLC](https://dahuawiki.com/Remote_Access/RTSP_via_VLC) — DahuaWiki (community) (**неофициальный**, 2019-07-24)
+  - [RTSP via VLC](https://dahuawiki.com/Remote_Access/RTSP_via_VLC) - DahuaWiki (community) (**неофициальный**, 2019-07-24)
 
 ## Uniview
 
@@ -71,9 +71,9 @@
 - Типы устройств: камера
 - Порт по умолчанию: 554
 - Достоверность: высокая
-- Примечания: Камеры fisheye используют video4–video7 для четырёх PTZ-видов и video8 для панорамы.
+- Примечания: Камеры fisheye используют video4-video7 для четырёх PTZ-видов и video8 для панорамы.
 - Источники:
-  - [How to Get a Uniview Camera's RTSP Stream? V1.1](https://www.uniview.com/res/202310/26/20231026_1890310_How%20to%20Get%20a%20Uniview%20Camera's%20RTSP%20Stream_974039_168459_0.pdf) — Uniview (производитель, 2023-09-26)
+  - [How to Get a Uniview Camera's RTSP Stream? V1.1](https://www.uniview.com/res/202310/26/20231026_1890310_How%20to%20Get%20a%20Uniview%20Camera's%20RTSP%20Stream_974039_168459_0.pdf) - Uniview (производитель, 2023-09-26)
 
 ### dual-lens cameras, second (PTZ) lens
 
@@ -88,7 +88,7 @@
 - Достоверность: высокая
 - Примечания: Первый объектив использует обычные пути камер.
 - Источники:
-  - [How to Get a Uniview Camera's RTSP Stream? V1.1](https://www.uniview.com/res/202310/26/20231026_1890310_How%20to%20Get%20a%20Uniview%20Camera's%20RTSP%20Stream_974039_168459_0.pdf) — Uniview (производитель, 2023-09-26)
+  - [How to Get a Uniview Camera's RTSP Stream? V1.1](https://www.uniview.com/res/202310/26/20231026_1890310_How%20to%20Get%20a%20Uniview%20Camera's%20RTSP%20Stream_974039_168459_0.pdf) - Uniview (производитель, 2023-09-26)
 
 ### NVR
 
@@ -101,9 +101,9 @@
 - Порт по умолчанию: 554
 - Номер первого канала в пути: 1
 - Достоверность: высокая
-- Примечания: c1 — первый канал; s0 — основной поток, s1 — дополнительный.
+- Примечания: c1 - первый канал; s0 - основной поток, s1 - дополнительный.
 - Источники:
-  - [How to Get the URLs for Uniview IPC and NVR? V1.1](https://www.uniview.com/res/202310/26/20231026_1890323_How%20to%20Get%20the%20URLs%20for%20Uniview%20IPC%20and%20NVR_975509_168459_0.pdf) — Uniview (производитель, 2023-09-26)
+  - [How to Get the URLs for Uniview IPC and NVR? V1.1](https://www.uniview.com/res/202310/26/20231026_1890323_How%20to%20Get%20the%20URLs%20for%20Uniview%20IPC%20and%20NVR_975509_168459_0.pdf) - Uniview (производитель, 2023-09-26)
 
 ## Axis
 
@@ -119,8 +119,8 @@
 - Достоверность: высокая
 - Примечания: Отдельных путей основного и дополнительного потока нет: параметры videocodec, resolution или streamprofile определяют, что передаётся. Параметр camera выбирает видеоисточник на устройствах с несколькими источниками.
 - Источники:
-  - [RTSP endpoints](https://developer.axis.com/video-streaming-and-recording/video-streaming/reference/rtsp-endpoints/) — Axis Communications developer documentation (производитель)
-  - [Stream with RTSP](https://developer.axis.com/video-streaming-and-recording/video-streaming/how-to-guides/rtsp/) — Axis Communications developer documentation (производитель)
+  - [RTSP endpoints](https://developer.axis.com/video-streaming-and-recording/video-streaming/reference/rtsp-endpoints/) - Axis Communications developer documentation (производитель)
+  - [Stream with RTSP](https://developer.axis.com/video-streaming-and-recording/video-streaming/how-to-guides/rtsp/) - Axis Communications developer documentation (производитель)
 
 ## Hanwha Vision (Samsung Wisenet)
 
@@ -136,7 +136,7 @@
 - Достоверность: средняя
 - Примечания: Разрешение и кодек каждого номера профиля задаются на камере. Официальная страница отклонила автоматический доступ; формат взят из её фрагмента в поисковой выдаче.
 - Источники:
-  - [What are the RTSP URLs of Hanwha Devices?](https://support.hanwhavision.com/hc/en-001/articles/47257361792659-What-are-the-RTSP-URLs-of-Hanwha-Devices) — Hanwha Vision support (производитель)
+  - [What are the RTSP URLs of Hanwha Devices?](https://support.hanwhavision.com/hc/en-001/articles/47257361792659-What-are-the-RTSP-URLs-of-Hanwha-Devices) - Hanwha Vision support (производитель)
 
 ### multi-sensor cameras and encoders
 
@@ -150,7 +150,7 @@
 - Достоверность: средняя
 - Примечания: Нумерация сенсоров в пути начинается с 0. Взято из фрагмента официальной страницы в поисковой выдаче.
 - Источники:
-  - [What are the RTSP URLs of Hanwha Devices?](https://support.hanwhavision.com/hc/en-001/articles/47257361792659-What-are-the-RTSP-URLs-of-Hanwha-Devices) — Hanwha Vision support (производитель)
+  - [What are the RTSP URLs of Hanwha Devices?](https://support.hanwhavision.com/hc/en-001/articles/47257361792659-What-are-the-RTSP-URLs-of-Hanwha-Devices) - Hanwha Vision support (производитель)
 
 ### NVR, DVR
 
@@ -164,7 +164,7 @@
 - Достоверность: средняя
 - Примечания: Нумерация каналов в пути начинается с 0. Порт RTSP задаётся на регистраторе. Взято из фрагмента официальной страницы в поисковой выдаче.
 - Источники:
-  - [What are the RTSP URLs of Hanwha Devices?](https://support.hanwhavision.com/hc/en-001/articles/47257361792659-What-are-the-RTSP-URLs-of-Hanwha-Devices) — Hanwha Vision support (производитель)
+  - [What are the RTSP URLs of Hanwha Devices?](https://support.hanwhavision.com/hc/en-001/articles/47257361792659-What-are-the-RTSP-URLs-of-Hanwha-Devices) - Hanwha Vision support (производитель)
 
 ## Bosch
 
@@ -179,9 +179,9 @@
 - Порт по умолчанию: 554
 - Номер первого канала в пути: 1
 - Достоверность: средняя
-- Примечания: inst выбирает поток, line — видеовход; оба нумеруются с 1. Параметры описаны в статье; их сочетание следует проверить на устройстве. Часть параметров зависит от прошивки.
+- Примечания: inst выбирает поток, line - видеовход; оба нумеруются с 1. Параметры описаны в статье; их сочетание следует проверить на устройстве. Часть параметров зависит от прошивки.
 - Источники:
-  - [How is RTSP usage supported with Bosch VIP devices?](https://knowledge.keenfinity-group.com/video-systems/article/how-is-rtsp-usage-supported-with-bosch-vip-devices) — KEENFINITY Group knowledge base (производитель)
+  - [How is RTSP usage supported with Bosch VIP devices?](https://knowledge.keenfinity-group.com/video-systems/article/how-is-rtsp-usage-supported-with-bosch-vip-devices) - KEENFINITY Group knowledge base (производитель)
 
 ### FLEXIDOME 3100i
 
@@ -194,7 +194,7 @@
 - Достоверность: средняя
 - Примечания: В статье второй поток этой модели приведён без вопросительного знака.
 - Источники:
-  - [How can I retrieve the 2nd stream RTSP URL of the FLEXIDOME 3100i?](https://knowledge.keenfinity-group.com/video-systems/article/how-can-i-retrieve-the-2nd-stream-rtsp-url-of-the-) — KEENFINITY Group knowledge base (производитель)
+  - [How can I retrieve the 2nd stream RTSP URL of the FLEXIDOME 3100i?](https://knowledge.keenfinity-group.com/video-systems/article/how-can-i-retrieve-the-2nd-stream-rtsp-url-of-the-) - KEENFINITY Group knowledge base (производитель)
 
 ## VIVOTEK
 
@@ -209,9 +209,9 @@
 - Типы устройств: камера
 - Порт по умолчанию: 554
 - Достоверность: средняя
-- Примечания: Имена доступа можно изменить на камере, число потоков зависит от модели. Взято из копии руководства производителя на стороннем сайте; live2.sdp и live3.sdp — из фрагмента справочника команд в поисковой выдаче.
+- Примечания: Имена доступа можно изменить на камере, число потоков зависит от модели. Взято из копии руководства производителя на стороннем сайте; live2.sdp и live3.sdp - из фрагмента справочника команд в поисковой выдаче.
 - Источники:
-  - [VIVOTEK FD8167 User Manual, page 83 (copy)](https://www.manualslib.com/manual/910786/Vivotek-Fd8167.html?page=83) — ManualsLib (third-party host) (**неофициальный**)
+  - [VIVOTEK FD8167 User Manual, page 83 (copy)](https://www.manualslib.com/manual/910786/Vivotek-Fd8167.html?page=83) - ManualsLib (third-party host) (**неофициальный**)
 
 ## TP-Link (VIGI, Tapo)
 
@@ -227,7 +227,7 @@
 - Достоверность: высокая
 - Примечания: Используется учётная запись камеры, созданная в приложении VIGI.
 - Источники:
-  - [How to View VIGI Camera on PC Through RTSP Stream (FAQ 3718)](https://www.tp-link.com/en/support/faq/3718/) — TP-Link (производитель, 2026-09-15)
+  - [How to View VIGI Camera on PC Through RTSP Stream (FAQ 3718)](https://www.tp-link.com/en/support/faq/3718/) - TP-Link (производитель, 2026-09-15)
 
 ### Tapo cameras (wide-angle or only lens)
 
@@ -241,7 +241,7 @@
 - Достоверность: высокая
 - Примечания: Требуется учётная запись камеры, созданная в приложении Tapo. Большинство моделей с аккумулятором не поддерживают RTSP.
 - Источники:
-  - [Tapo Camera ONVIF and RTSP Common Questions (FAQ 4465)](https://www.tp-link.com/support/faq/4465/) — TP-Link (производитель, 2026-07-01)
+  - [Tapo Camera ONVIF and RTSP Common Questions (FAQ 4465)](https://www.tp-link.com/support/faq/4465/) - TP-Link (производитель, 2026-07-01)
 
 ### Tapo dual-lens cameras, telephoto lens (for example C246D, C840)
 
@@ -255,7 +255,7 @@
 - Достоверность: высокая
 - Примечания: Требуется учётная запись камеры, созданная в приложении Tapo.
 - Источники:
-  - [Tapo Camera ONVIF and RTSP Common Questions (FAQ 4465)](https://www.tp-link.com/support/faq/4465/) — TP-Link (производитель, 2026-07-01)
+  - [Tapo Camera ONVIF and RTSP Common Questions (FAQ 4465)](https://www.tp-link.com/support/faq/4465/) - TP-Link (производитель, 2026-07-01)
 
 ## Reolink
 
@@ -272,7 +272,7 @@
 - Достоверность: высокая
 - Примечания: У одиночной камеры канал 01. На регистраторе или хабе номер в пути отсчитывается с 1.
 - Источники:
-  - [Introduction to RTSP](https://support.reolink.com/hc/en-us/articles/900000630706-Introduction-to-RTSP/) — Reolink support (производитель)
+  - [Introduction to RTSP](https://support.reolink.com/hc/en-us/articles/900000630706-Introduction-to-RTSP/) - Reolink support (производитель)
 
 ### earlier firmware (H.264)
 
@@ -287,7 +287,7 @@
 - Достоверность: низкая
 - Примечания: Форма из сообщений на форуме сообщества производителя.
 - Источники:
-  - [RTSP URLs (forum topic)](https://community.reolink.com/topic/1182/rtsp-urls) — Reolink community forum (**неофициальный**)
+  - [RTSP URLs (forum topic)](https://community.reolink.com/topic/1182/rtsp-urls) - Reolink community forum (**неофициальный**)
 
 ## Milesight
 
@@ -303,7 +303,7 @@
 - Порт по умолчанию: 554
 - Достоверность: высокая
 - Источники:
-  - [User manual, 8.2.1.3 RTSP](https://www.milesight.com/support/download/document-center/ipc-series/ai/en/user-manual/rtsp.html) — Milesight (производитель, 2024)
+  - [User manual, 8.2.1.3 RTSP](https://www.milesight.com/support/download/document-center/ipc-series/ai/en/user-manual/rtsp.html) - Milesight (производитель, 2024)
 
 ### fisheye cameras in multi-channel mode
 
@@ -320,7 +320,7 @@
 - Достоверность: высокая
 - Примечания: В многоканальном режиме каждый путь соответствует одному виду.
 - Источники:
-  - [Fisheye user manual, RTSP](https://www.milesight.com/support/download/document-center/ipc-series/fisheye/en/user-manual/rtsp.html) — Milesight (производитель, 2024)
+  - [Fisheye user manual, RTSP](https://www.milesight.com/support/download/document-center/ipc-series/fisheye/en/user-manual/rtsp.html) - Milesight (производитель, 2024)
 
 ## Tiandy
 
@@ -338,7 +338,7 @@
 - Достоверность: низкая
 - Примечания: Официальный документ с путями RTSP не найден. Это сведения пользователей; предпочтительнее использовать ONVIF.
 - Источники:
-  - [Tiandy camera URLs](https://www.ispyconnect.com/camera/tiandy) — iSpyConnect (community) (**неофициальный**, 2026-06-09)
+  - [Tiandy camera URLs](https://www.ispyconnect.com/camera/tiandy) - iSpyConnect (community) (**неофициальный**, 2026-06-09)
 
 ## Provision-ISR
 
@@ -356,11 +356,11 @@
 - Достоверность: низкая
 - Примечания: Официальный документ с путями RTSP не найден. Это сведения пользователей; предпочтительнее использовать ONVIF.
 - Источники:
-  - [Provision camera URLs](https://www.ispyconnect.com/camera/provision) — iSpyConnect (community) (**неофициальный**, 2026-06-09)
+  - [Provision camera URLs](https://www.ispyconnect.com/camera/provision) - iSpyConnect (community) (**неофициальный**, 2026-06-09)
 
 ## Что не охвачено
 
-Официальные документы для Tiandy и Provision-ISR не найдены: их записи — сведения пользователей. Страницы поддержки Hanwha Vision отклонили автоматический доступ, поэтому формат взят из фрагментов поисковой выдачи и отмечен средней достоверностью. Для камер других производителей используйте ONVIF или адрес из документации устройства.
+Официальные документы для Tiandy и Provision-ISR не найдены: их записи - сведения пользователей. Страницы поддержки Hanwha Vision отклонили автоматический доступ, поэтому формат взят из фрагментов поисковой выдачи и отмечен средней достоверностью. Для камер других производителей используйте ONVIF или адрес из документации устройства.
 
 ## Добавление путей
 

@@ -168,7 +168,7 @@ public sealed partial class PortFinderViewModel : PanelViewModel
         }
 
         return new PortCard(
-            $"{candidate.Switch.DisplayName} · {candidate.PortName}",
+            $"{candidate.Switch.DisplayName} | {candidate.PortName}",
             ConfidenceName(candidate.Confidence),
             isBest,
             facts,

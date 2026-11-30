@@ -46,7 +46,7 @@ TCP, UDP, DHCP, DNS/mDNS/LLMNR, RTSP, ONVIF and WS-Discovery, HTTP and SSDP firs
 (never the community), LLDP, CDP. Passwords in addresses and headers are not shown in the decoded fields; the
 hexadecimal view shows the raw bytes as recorded.
 
-Display filter: words that must all match — a protocol (`dns`), an address (`10.0.0.20` or `ip=10.0.0.20`),
+Display filter: words that must all match - a protocol (`dns`), an address (`10.0.0.20` or `ip=10.0.0.20`),
 `port=554`, `mac=00:11:22:33:44:55`, `vlan=10`, or any text; `!` negates, for example `!arp`.
 
 Up to 100 000 packets are loaded and 20 000 listed; use the filter for larger files, or a dedicated analyser.

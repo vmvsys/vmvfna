@@ -52,7 +52,7 @@ Prices and the free allowance were read on 30 November 2026 from GitHub's
 $12 of compute per month; Linux 2-core $0.006 and Windows 2-core (x64 and ARM64) $0.010 per minute. Figures below are
 run time multiplied by the price; GitHub rounds each job up to whole minutes, so invoices differ slightly.
 
-### Before (28–29 November)
+### Before (28-29 November)
 
 Every push ran the complete suite on Windows x64 and then ARM64, and binaries were stored for 90 days: 403 x64 and 466
 ARM64 minutes in 22 runs, **$8.69** in two days.

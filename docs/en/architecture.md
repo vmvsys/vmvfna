@@ -62,7 +62,7 @@ Additional addresses use `CreateUnicastIpAddressEntry`: only the running network
 gateway or DNS is set, and the address disappears after a restart. An address counts as owned only if adapter, address,
 prefix and creation time match the register, which is written before the call. Candidates start at the preferred host
 number; Windows performs duplicate address detection, and a duplicate is removed and the next address tried. A subnet
-is skipped if adding it would redirect other traffic. `AutoConfigurationService` repeats snapshot → plan → actions,
+is skipped if adding it would redirect other traffic. `AutoConfigurationService` repeats snapshot -> plan -> actions,
 woken by Windows change notifications.
 
 Switching DHCP and manual settings is the only operation that changes stored Windows configuration. It runs
@@ -82,7 +82,7 @@ stripped of control characters.
 - **DHCP and routes** read Windows data; renewal is an explicit helper operation.
 - **Traceroute** probes all hops per round and keeps bounded history.
 - **ONVIF, UPnP** talk only to the address that answered; no redirects or proxies; passwords only as digests.
-- **RTSP** TCP → OPTIONS → DESCRIBE → SDP → SETUP/TEARDOWN; the video check counts RTP headers and decodes nothing.
+- **RTSP** TCP -> OPTIONS -> DESCRIBE -> SDP -> SETUP/TEARDOWN; the video check counts RTP headers and decodes nothing.
   The path library (`rtsp-paths.json`) records manufacturer, family, template, sources and whether a source is
   official; a path search tries at most 16 with a pause and stops at a stream or an authentication answer.
 - **SNMP** is the project's own implementation of GET, GETNEXT, GETBULK and walk (no SET) for v1, v2c and v3 (RFC
@@ -90,8 +90,8 @@ stripped of control characters.
   unauthenticated or unencrypted answers are rejected where the level requires more; walks are bounded and stop when
   object identifiers do not increase. Profile secrets are stored in Windows Credential Manager or kept in memory.
 - **Switches**: `SwitchCollector` reads sections and records for each whether it was collected, empty, partial, failed
-  or not read. A failed reading never replaces an earlier snapshot. `PortMapper` follows MAC → forwarding entry →
-  bridge port → interface over an index and grades the confidence; `PoeDiagnostics` states the source of every value.
+  or not read. A failed reading never replaces an earlier snapshot. `PortMapper` follows MAC -> forwarding entry ->
+  bridge port -> interface over an index and grades the confidence; `PoeDiagnostics` states the source of every value.
 - **Topology**: one node per device (matched by MAC, address and name), every link with a class and sources; own layout
   and drawing, export to SVG, JSON, CSV.
 - **Packet capture**: `NpcapBackend` loads libpcap from `System32\Npcap` at run time; `PktmonBackend` asks the helper,

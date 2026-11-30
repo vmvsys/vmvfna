@@ -63,7 +63,7 @@ public sealed record SnapshotHost
 /// <summary>A link between two pieces of infrastructure at the time of a scan.</summary>
 public sealed record SnapshotLink(string From, string? FromPort, string To, string? ToPort, LinkClass Class)
 {
-    public override string ToString() => $"{From}{(FromPort is null ? string.Empty : " " + FromPort)} — {To}{(ToPort is null ? string.Empty : " " + ToPort)}";
+    public override string ToString() => $"{From}{(FromPort is null ? string.Empty : " " + FromPort)} - {To}{(ToPort is null ? string.Empty : " " + ToPort)}";
 }
 
 /// <summary>The devices one completed scan found. Kept until the user deletes it.</summary>
@@ -439,7 +439,7 @@ public static class ScanComparer
     private static DeviceResult Result(DeviceStatus status, SnapshotHost host, IReadOnlyList<DeviceChange>? changes = null, IReadOnlyList<ComparedField>? missing = null) =>
         new(status, host.Address, host.Mac, host.HostName ?? host.SnmpName ?? host.Model ?? string.Empty, changes ?? [], missing ?? []);
 
-    private static string? Port(SnapshotHost host) => host.SwitchPort is null ? null : $"{host.SwitchName ?? host.SwitchAddress} · {host.SwitchPort}";
+    private static string? Port(SnapshotHost host) => host.SwitchPort is null ? null : $"{host.SwitchName ?? host.SwitchAddress} | {host.SwitchPort}";
 
     private static string? Vlans(SnapshotHost host) => host.Vlans is { Count: > 0 } list ? string.Join(", ", list.Order()) : null;
 

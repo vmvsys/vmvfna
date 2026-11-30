@@ -511,7 +511,7 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
         if (record?.SwitchPort is { } port)
         {
             Add(L.T("Switch"), $"{port.SwitchName} ({port.SwitchAddress})");
-            Add(L.T("Switch port"), $"{port.Port} — {PortFinderViewModel.ConfidenceName(port.Confidence)}");
+            Add(L.T("Switch port"), $"{port.Port} - {PortFinderViewModel.ConfidenceName(port.Confidence)}");
             Add("VLAN", string.Join(", ", port.Vlans));
             Add(L.T("Port known as of"), ReportBuilder.Time(port.Checked));
         }

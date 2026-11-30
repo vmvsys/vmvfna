@@ -90,8 +90,8 @@ See [known limitations](en/known-limitations.md) and the [hardware checklist](PH
 | 12 | CI cost | $8.69 in two days before; $0.02 to $0.19 per run now | [CI](en/ci.md#cost) |
 | 13 | Updated workflows | `ci`, `windows-checks`, `package`, `extended` | [CI](en/ci.md#workflows) |
 | 14 | Documentation in English and Russian | done | [README](../README.md) |
-| 15 | Repository clean-up | obsolete Russian root documents and phase 2 audit, checklist and report replaced; English-first with Russian equivalents; community files; build telemetry off; no tool references or secrets in tracked files; no licence file (decision open) | [licensing](en/licensing.md) |
-| 16 | Release clean-up | releases 2911262013, 2911260345, 2811261854 and 2811261707 deleted (their tags remain); release 2911262306 kept with its installers and portable archives only (x64 and ARM64), the other 10 files removed; nothing new published | — |
+| 15 | Repository clean-up | obsolete Russian root documents and phase 2 audit, checklist and report replaced; English-first with Russian equivalents; community files; build telemetry off; no secrets in tracked files; no licence file (decision open) | [licensing](en/licensing.md) |
+| 16 | Release clean-up | releases 2911262013, 2911260345, 2811261854 and 2811261707 deleted (their tags remain); release 2911262306 kept with its installers and portable archives only (x64 and ARM64), the other 10 files removed; nothing new published | - |
 | 17 | Test report | this document | |
 | 18 | Limitations | done | [limitations](en/known-limitations.md) |
 | 19 | Installation and upgrade | done | [installation](en/installation.md) |

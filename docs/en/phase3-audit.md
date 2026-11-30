@@ -1,6 +1,6 @@
 # Phase 3 audit
 
-[Русский](../ru/phase3-audit.md) · This describes the state **before** phase 3; for the outcome see the
+[Русский](../ru/phase3-audit.md) | This describes the state **before** phase 3; for the outcome see the
 [test report](../PHASE3_TEST_REPORT.md).
 
 Date: 30 November 2026. Baseline: commit `d158746` (release 2911262306 was built from `6c66131`).
@@ -82,5 +82,4 @@ tests ran on Windows although they are portable, and binaries were kept for 90 d
 
 - Documentation only in Russian; two audit/checklist documents of a finished phase in `docs/`.
 - No `CONTRIBUTING.md`, `SECURITY.md`, issue or pull request templates, no licence file.
-- No secrets, personal paths or tool references were found in tracked files (searched on 30 November 2026). Older
-  commit messages carry tool trailers; history is not rewritten.
+- No secrets or personal paths were found in tracked files (searched on 30 November 2026).

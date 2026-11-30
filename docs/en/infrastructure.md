@@ -8,8 +8,8 @@ simulated SNMP agent. See the [hardware checklist](../PHASE3_HARDWARE_TEST_CHECK
 
 ## Reading a switch
 
-1. *Infrastructure → SNMP profiles*: create a profile with the version and access details.
-2. *Infrastructure → Switches*: enter the address, choose the profile, **Add switch**, then **Read** (or **Read all**).
+1. *Infrastructure -> SNMP profiles*: create a profile with the version and access details.
+2. *Infrastructure -> Switches*: enter the address, choose the profile, **Add switch**, then **Read** (or **Read all**).
 3. The tabs show the interfaces, the MAC address table, VLANs, neighbours, hardware and which tables the device
    answered. A failed reading keeps the earlier tables and says why.
 
@@ -18,8 +18,8 @@ On Cisco IOS switches turn on **Read each VLAN (Cisco)**: the forwarding table i
 
 ## Switch port of a device
 
-*Find port* (or **Find switch port** on a device) follows the chain: MAC address → forwarding table → bridge port →
-interface → port. Every step comes from a table that was read.
+*Find port* (or **Find switch port** on a device) follows the chain: MAC address -> forwarding table -> bridge port ->
+interface -> port. Every step comes from a table that was read.
 
 | Confidence | Meaning |
 |---|---|
@@ -38,7 +38,7 @@ Two sources, shown separately:
 
 - **Over SNMP** (LLDP-MIB, CISCO-CDP-MIB): neighbours of every port of a read switch. Where the switch does not say
   which interface an LLDP port number belongs to, the port is marked as inferred.
-- **On the cable** (*Infrastructure → Cable neighbours*): listens on the chosen interface for the announcements the
+- **On the cable** (*Infrastructure -> Cable neighbours*): listens on the chosen interface for the announcements the
   switch sends by itself, usually within 30 to 60 seconds, and shows the switch, port, VLAN, voice VLAN and management
   address. It uses packet capture (see [packet capture](packet-capture.md)) limited to these two kinds of frames; the
   temporary file is deleted.
@@ -55,13 +55,13 @@ A drawing built from the read switches, the device list and this computer. Each 
 | Inferred | tables that allow other explanations |
 | Physical path unknown | a logical relation, for example the default gateway |
 
-Drag to move, wheel or `+`/`−` to zoom, click for details and sources, search by name, IP or MAC, filter by class,
+Drag to move, wheel or `+`/`-` to zoom, click for details and sources, search by name, IP or MAC, filter by class,
 hide end devices. Export to SVG, JSON or CSV writes what is shown. Devices without any known link are listed only on
 request.
 
 ## Power over Ethernet
 
-*Infrastructure → PoE* explains POWER-ETHERNET-MIB: per port the state, class, counters of refusals, overloads and
+*Infrastructure -> PoE* explains POWER-ETHERNET-MIB: per port the state, class, counters of refusals, overloads and
 short circuits since the switch started, and per power group the budget, consumption and threshold.
 
 - Power per port (allocated, measured) exists only where the switch has the Cisco extension MIB. Otherwise it is shown

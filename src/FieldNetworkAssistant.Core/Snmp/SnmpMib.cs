@@ -278,6 +278,6 @@ public sealed class SnmpMib
     {
         var shown = content.Length > 256 ? content[..256] : content;
         var text = string.Join(':', Convert.ToHexString(shown).Chunk(2).Select(c => new string(c)));
-        return content.Length > 256 ? text + "…" : text;
+        return content.Length > 256 ? text + "..." : text;
     }
 }

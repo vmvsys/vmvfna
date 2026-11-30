@@ -59,7 +59,7 @@ public static class TopologyExport
             var y1 = from.Y + (TopologyLayout.NodeHeight / 2);
             var x2 = to.X + (TopologyLayout.NodeWidth / 2);
             var y2 = to.Y + (TopologyLayout.NodeHeight / 2);
-            var title = Escape(string.Join(" · ", new[] { edge.FromPort, edge.ToPort, TopologyGraph.ClassName(edge.Class) }.Concat(edge.Sources).Where(v => !string.IsNullOrEmpty(v))));
+            var title = Escape(string.Join(" | ", new[] { edge.FromPort, edge.ToPort, TopologyGraph.ClassName(edge.Class) }.Concat(edge.Sources).Where(v => !string.IsNullOrEmpty(v))));
             Add($"<line x1=\"{x1:0.#}\" y1=\"{y1:0.#}\" x2=\"{x2:0.#}\" y2=\"{y2:0.#}\" stroke=\"{color}\" stroke-width=\"1.6\" stroke-dasharray=\"{dash}\"><title>{title}</title></line>");
         }
 
@@ -102,7 +102,7 @@ public static class TopologyExport
         _ => ("#808890", "2 4"),
     };
 
-    private static string Short(string text, int length) => text.Length <= length ? text : string.Create(CultureInfo.InvariantCulture, $"{text.AsSpan(0, length - 1)}…");
+    private static string Short(string text, int length) => text.Length <= length ? text : string.Create(CultureInfo.InvariantCulture, $"{text.AsSpan(0, length - 1)}...");
 
     private static string Escape(string text) =>
         SecurityElement.Escape(new string([.. text.Where(c => !char.IsControl(c) && c is not ('￾' or '￿'))])) ?? string.Empty;

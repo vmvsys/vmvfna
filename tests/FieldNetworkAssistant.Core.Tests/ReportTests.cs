@@ -62,7 +62,7 @@ public sealed class ReportTests : IDisposable
             Wifi = WifiBytes.Office()
                 .Select((a, i) => new WifiHeard(i == 3 ? a with { Details = a.Details with { Ssid = "=2+2 <b>открытая</b>" } } : a, DateTimeOffset.Now, i != 4, "Hangzhou Hikvision Digital Technology Co.,Ltd."))
                 .ToList(),
-            SiteName = "Объект 2 — склад «Север»",
+            SiteName = "Объект 2 - склад «Север»",
             SiteDescription = "Видеонаблюдение и СКУД",
             SiteCreated = DateTimeOffset.Now.AddDays(-3),
             SiteNotes = $"Щит ЩС-1. pwd={Secret}",
@@ -190,7 +190,7 @@ public sealed class ReportTests : IDisposable
         Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(PdfExport.Write(document), 0, 5));
         var main = CsvExport.Write(document, ';').Single(f => f.Suffix.Length == 0).Content;
         Assert.Contains("'=cmd", main);
-        Assert.Contains("sw · Gi1/0/2", main);
+        Assert.Contains("sw | Gi1/0/2", main);
         using var json = JsonDocument.Parse(ComparisonExport.Json(comparison, "Объект А"));
         Assert.Equal("vmvfna-comparison", json.RootElement.GetProperty("format").GetString());
         Assert.Equal(1, json.RootElement.GetProperty("summary").GetProperty("Added").GetInt32());

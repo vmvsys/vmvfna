@@ -33,11 +33,11 @@ public sealed partial class AboutViewModel : PageViewModel
     public string Contact => BuildInfo.Contact;
 
     public string Components => string.Join(Environment.NewLine,
-        "Avalonia, Avalonia DataGrid — MIT",
-        "CommunityToolkit.Mvvm — MIT",
-        ".NET — MIT",
-        "PDFsharp, MigraDoc — MIT",
-        "Noto Sans — SIL Open Font License 1.1",
+        "Avalonia, Avalonia DataGrid - MIT",
+        "CommunityToolkit.Mvvm - MIT",
+        ".NET - MIT",
+        "PDFsharp, MigraDoc - MIT",
+        "Noto Sans - SIL Open Font License 1.1",
         "IEEE MA-L, MA-M, MA-S, IAB registries");
 
     public override void Relocalize()

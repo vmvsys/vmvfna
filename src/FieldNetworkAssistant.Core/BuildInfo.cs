@@ -12,7 +12,7 @@ public static class BuildInfo
     public const string Title = "Field Network Assistant";
 
     /// <summary>Owner, author and publisher.</summary>
-    public const string Publisher = "VMV System";
+    public const string Publisher = "VMV Systems";
 
     public const string Website = "https://vmvsys.net";
 

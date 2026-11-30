@@ -44,7 +44,7 @@ public sealed record RtspProfile
 
     public string Notes => L.IsRussian && NotesRu.Length > 0 ? NotesRu : NotesEn;
 
-    public string Title => $"{Family}{(IsOfficial ? string.Empty : " — " + L.T("unofficial"))}";
+    public string Title => $"{Family}{(IsOfficial ? string.Empty : " - " + L.T("unofficial"))}";
 
     /// <summary>The path for a channel the user counts from 1, as printed on recorders.</summary>
     public string Path(RtspStream stream, int channel)

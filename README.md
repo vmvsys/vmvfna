@@ -6,7 +6,7 @@ A Windows 11 tool (x64 and ARM64) for network engineers working on site. It keep
 USB Ethernet or Wi-Fi) in several IPv4 subnets at once without switching DHCP off, finds and checks devices, reads
 switches, draws the network, records packets and writes reports.
 
-Publisher: **VMV System** — <https://vmvsys.net> — <max@vmvsys.net>
+Publisher: **VMV Systems** - <https://vmvsys.net> - <max@vmvsys.net>
 
 ## What it does
 
@@ -35,7 +35,7 @@ Download the files of the latest release.
 | Portable, x64 / ARM64 | `VMVFNA-Portable-<version>.zip` / `VMVFNA-Portable-<version>-arm64.zip` |
 
 No separate .NET installation and no driver is needed. The version is the build time written as `DDMMYYHHmm`.
-The files are not code-signed, so SmartScreen may warn ("More info" → "Run anyway"). See
+The files are not code-signed, so SmartScreen may warn ("More info" -> "Run anyway"). See
 [installation and upgrade](docs/en/installation.md).
 
 ## Documentation
@@ -46,8 +46,8 @@ The files are not code-signed, so SmartScreen may warn ("More info" → "Run any
 - [Packet capture](docs/en/packet-capture.md)
 - [RTSP paths by manufacturer](docs/RTSP_VENDOR_PATHS.md)
 - [Known limitations](docs/en/known-limitations.md)
-- [Architecture](docs/en/architecture.md) · [Dependencies and licences](docs/en/dependencies.md) · [Builds and CI](docs/en/ci.md)
-- [Test report](docs/PHASE3_TEST_REPORT.md) · [Hardware test checklist](docs/PHASE3_HARDWARE_TEST_CHECKLIST.md)
+- [Architecture](docs/en/architecture.md) | [Dependencies and licences](docs/en/dependencies.md) | [Builds and CI](docs/en/ci.md)
+- [Test report](docs/PHASE3_TEST_REPORT.md) | [Hardware test checklist](docs/PHASE3_HARDWARE_TEST_CHECKLIST.md)
 
 ## Build from source
 
@@ -67,5 +67,5 @@ Please report security problems privately; see [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-© 2026 VMV System. No licence for reuse is granted yet; see [licensing](docs/en/licensing.md). Third-party components
+© 2026 VMV Systems. No licence for reuse is granted yet; see [licensing](docs/en/licensing.md). Third-party components
 keep their own licences ([list](docs/en/dependencies.md)); their texts are delivered in `THIRD-PARTY-NOTICES.txt`.

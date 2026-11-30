@@ -69,7 +69,7 @@ public sealed record PortMapping
 }
 
 /// <summary>
-/// Finds the switch port of a device: address → forwarding table → bridge port → interface → port. Every step comes
+/// Finds the switch port of a device: address -> forwarding table -> bridge port -> interface -> port. Every step comes
 /// from a table that was read; where a step is missing, the result says so.
 /// </summary>
 public static class PortMapper

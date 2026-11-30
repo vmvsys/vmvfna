@@ -55,7 +55,7 @@ public sealed partial class SwitchCollector
 
         var vlans = await Remote(LldpRemoteVlan).ConfigureAwait(false);
 
-        // The management address is part of the index: …, subtype, length, address bytes.
+        // The management address is part of the index: ..., subtype, length, address bytes.
         var addresses = new Dictionary<(uint, uint, uint), List<string>>();
         foreach (var (index, _) in await reader.ColumnAsync(LldpRemoteAddress, ct).ConfigureAwait(false))
         {

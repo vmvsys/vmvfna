@@ -208,7 +208,7 @@ public sealed record PoePortReading
 
     public int? Priority { get; init; }
 
-    /// <summary>pethPsePortPowerClassifications: 1 is class 0 … 5 is class 4.</summary>
+    /// <summary>pethPsePortPowerClassifications: 1 is class 0 ... 5 is class 4.</summary>
     public int? Classification { get; init; }
 
     public string? TypeText { get; init; }

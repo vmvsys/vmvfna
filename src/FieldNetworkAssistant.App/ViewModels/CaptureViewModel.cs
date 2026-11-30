@@ -311,7 +311,7 @@ public sealed partial class CaptureViewModel : PageViewModel
             parts.Add(L.F("lost: {0}", status.Dropped));
         }
 
-        return string.Join(" · ", parts);
+        return string.Join(" | ", parts);
     }
 
     [RelayCommand(CanExecute = nameof(IsRunning))]

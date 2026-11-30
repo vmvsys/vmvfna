@@ -2,7 +2,7 @@
 
 [Документация на русском](README.ru.md)
 
-Field Network Assistant (VMVFNA) is developed by VMV System. Reports of problems and results of tests on real
+Field Network Assistant (VMVFNA) is developed by VMV Systems. Reports of problems and results of tests on real
 equipment are especially welcome.
 
 No licence for reuse is granted yet ([licensing](docs/en/licensing.md)). Before preparing a code change, write to

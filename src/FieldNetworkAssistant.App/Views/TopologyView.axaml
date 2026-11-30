@@ -17,7 +17,7 @@
         <WrapPanel>
           <Button Classes="accent" Content="{l:T 'Refresh'}" Command="{Binding RefreshCommand}" />
           <Button Content="+" Command="{Binding ZoomInCommand}" MinWidth="36" HorizontalContentAlignment="Center" ToolTip.Tip="{l:T 'Zoom in'}" />
-          <Button Content="−" Command="{Binding ZoomOutCommand}" MinWidth="36" HorizontalContentAlignment="Center" ToolTip.Tip="{l:T 'Zoom out'}" />
+          <Button Content="-" Command="{Binding ZoomOutCommand}" MinWidth="36" HorizontalContentAlignment="Center" ToolTip.Tip="{l:T 'Zoom out'}" />
           <Button Content="{l:T 'Fit'}" Command="{Binding FitCommand}" />
           <TextBox Width="240" Text="{Binding Search}" PlaceholderText="{l:T 'Search name, IP or MAC'}" />
           <Button Content="{l:T 'Export SVG'}" Command="{Binding ExportCommand}" CommandParameter="svg" />

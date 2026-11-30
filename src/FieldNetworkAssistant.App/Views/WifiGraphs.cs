@@ -160,7 +160,7 @@ public sealed class ChannelGraph : SignalScaleGraph
         foreach (var accessPoint in shown.OrderByDescending(a => a.Bssid == Highlighted).ThenByDescending(a => a.RssiDbm))
         {
             var name = accessPoint.Ssid ?? L.T("(hidden network)");
-            var text = Label(name.Length > 20 ? name[..19] + "…" : name, 11, new SolidColorBrush(ColorOf(accessPoint.Bssid.GetHashCode())));
+            var text = Label(name.Length > 20 ? name[..19] + "..." : name, 11, new SolidColorBrush(ColorOf(accessPoint.Bssid.GetHashCode())));
             var x = Math.Clamp(X(accessPoint.CenterMhz) - (text.Width / 2), Left + 2, Math.Max(Left + 2, width - text.Width - 2));
             var box = new Rect(x, Math.Max(0, Y(accessPoint.RssiDbm, top, height) - text.Height - 1), text.Width, text.Height);
             if (!placed.Any(p => p.Intersects(box)))

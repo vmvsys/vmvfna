@@ -12,11 +12,11 @@ Anything different from the expected result is a defect: attach a screenshot and
 
 | # | Action | Expected | Result |
 |---|---|---|---|
-| 1.1 | Windows 11 x64: run the new installer over the installed release | upgrade without errors; one VMVFNA entry with the new version, publisher VMV System | |
+| 1.1 | Windows 11 x64: run the new installer over the installed release | upgrade without errors; one VMVFNA entry with the new version, publisher VMV Systems | |
 | 1.2 | Open the program after the upgrade | settings, sites, devices, favorites, notes and saved scans are there | |
 | 1.3 | Windows 11 ARM64: install the ARM64 package | the process is ARM64 in Task Manager | |
 | 1.4 | Uninstall while addresses are configured | added addresses are gone, DHCP enabled | |
-| 1.5 | About page, window title, file properties | Field Network Assistant, VMV System, website, contact, version | |
+| 1.5 | About page, window title, file properties | Field Network Assistant, VMV Systems, website, contact, version | |
 | 1.6 | Russian and English Windows; switch the language | language follows Windows; switching changes every page | |
 | 1.7 | Scaling 100, 125, 150, 200 %: every page and Infrastructure tab | nothing cut off, everything reachable by scrolling | |
 

@@ -178,7 +178,7 @@ public class LayoutTests
         h.AddHost("192.168.1.200", "02:11:22:33:44:55", ping: 3);
         h.Vm.OpenScanner(S("192.168.1.0/24"));
         await h.Vm.Scanner.StartCommand.ExecuteAsync(null);
-        h.Vm.Sites.NewName = russian ? "Объект 2 — склад" : "Site 2 - warehouse";
+        h.Vm.Sites.NewName = russian ? "Объект 2 - склад" : "Site 2 - warehouse";
         h.Vm.Sites.CreateCommand.Execute(null);
         h.Vm.Sites.SelectedSite = h.Vm.Sites.Sites.Single(s => s.IsActive);
         h.Vm.CurrentPage = h.Vm.Sites;

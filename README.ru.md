@@ -6,7 +6,7 @@
 USB-Ethernet или Wi-Fi) одновременно в нескольких IPv4-подсетях, не отключая DHCP, находит и проверяет устройства,
 читает коммутаторы, строит схему сети, записывает пакеты и формирует отчёты.
 
-Издатель: **VMV System** — <https://vmvsys.net> — <max@vmvsys.net>
+Издатель: **VMV Systems** - <https://vmvsys.net> - <max@vmvsys.net>
 
 ## Возможности
 
@@ -34,8 +34,8 @@ USB-Ethernet или Wi-Fi) одновременно в нескольких IPv4
 | Установщик ARM64 | `VMVFNA-Setup-<версия>-arm64.exe` |
 | Переносная версия x64 / ARM64 | `VMVFNA-Portable-<версия>.zip` / `VMVFNA-Portable-<версия>-arm64.zip` |
 
-Отдельно устанавливать .NET и драйверы не нужно. Версия — это время сборки в виде `DDMMYYHHmm`. Файлы не подписаны,
-поэтому SmartScreen может предупредить («Подробнее» → «Выполнить в любом случае»). См.
+Отдельно устанавливать .NET и драйверы не нужно. Версия - это время сборки в виде `DDMMYYHHmm`. Файлы не подписаны,
+поэтому SmartScreen может предупредить («Подробнее» -> «Выполнить в любом случае»). См.
 [установку и обновление](docs/ru/installation.md).
 
 ## Документация
@@ -46,8 +46,8 @@ USB-Ethernet или Wi-Fi) одновременно в нескольких IPv4
 - [Захват пакетов](docs/ru/packet-capture.md)
 - [Пути RTSP по производителям](docs/ru/RTSP_VENDOR_PATHS.md)
 - [Известные ограничения](docs/ru/known-limitations.md)
-- [Архитектура](docs/ru/architecture.md) · [Зависимости и лицензии](docs/ru/dependencies.md) · [Сборка и CI](docs/ru/ci.md)
-- [Отчёт о тестировании](docs/ru/PHASE3_TEST_REPORT.md) · [Проверки на оборудовании](docs/ru/PHASE3_HARDWARE_TEST_CHECKLIST.md)
+- [Архитектура](docs/ru/architecture.md) | [Зависимости и лицензии](docs/ru/dependencies.md) | [Сборка и CI](docs/ru/ci.md)
+- [Отчёт о тестировании](docs/ru/PHASE3_TEST_REPORT.md) | [Проверки на оборудовании](docs/ru/PHASE3_HARDWARE_TEST_CHECKLIST.md)
 
 ## Сборка из исходного кода
 
@@ -67,6 +67,6 @@ dotnet test tests/FieldNetworkAssistant.App.Tests -c Release
 
 ## Лицензия
 
-© 2026 VMV System. Лицензия на повторное использование пока не предоставляется, см.
+© 2026 VMV Systems. Лицензия на повторное использование пока не предоставляется, см.
 [о лицензировании](docs/ru/licensing.md). Сторонние компоненты сохраняют свои лицензии
 ([список](docs/ru/dependencies.md)); их тексты поставляются в `THIRD-PARTY-NOTICES.txt`.

@@ -214,7 +214,7 @@ public sealed partial class NeighborListenViewModel : PanelViewModel
             Add(L.T("Chassis ID"), n.ChassisId);
             Add(L.T("Sender MAC"), n.SourceMac?.ToString());
             Add(L.T("Heard"), ReportBuilder.Time(n.Heard));
-            return new NeighborCard($"{n.Protocol}: {n.SystemName ?? n.ChassisId} · {n.PortId}", facts);
+            return new NeighborCard($"{n.Protocol}: {n.SystemName ?? n.ChassisId} | {n.PortId}", facts);
         }).ToList();
     }
 }

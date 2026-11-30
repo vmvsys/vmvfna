@@ -1,45 +1,37 @@
-<!-- Draft for the next release. Not published; publish only when authorised. -->
-**Field Network Assistant (VMVFNA) 3011262236** (commit `1528951`), VMV System. Windows 11 x64 and ARM64.
-No .NET installation or driver needed.
+Field Network Assistant (VMVFNA) for Windows 11, x64 and ARM64. Publisher: **VMV Systems**, https://vmvsys.net, max@vmvsys.net
 
-## New
+[Русский перевод](https://github.com/mvvlasov/vmvfna/blob/main/docs/ru/release-notes.md)
 
-- **SNMP**: v1 added; GET, GETNEXT, GETBULK and walk; object names and ready sets; export; credential profiles per
-  site in Windows Credential Manager; AES-192/256 and 3DES.
-- **Infrastructure**: reading switch tables; switch port of a device with confidence and evidence; LLDP and CDP over
-  SNMP and from the cable; PoE diagnostics. Hints for Dahua switches.
-- **Topology** with the source of every link; export to SVG, JSON, CSV.
-- **Packet capture** with the packet monitor of Windows, or with Npcap if you installed it; protocol view and filters.
-- **RTSP**: documented paths of manufacturers with their sources.
-- **Scan comparison**: switch port, VLAN, PoE, model, firmware, links; export to PDF, CSV, JSON.
-- About page; reports with infrastructure and topology.
-- Downloads are now an installer and a portable zip archive. Documentation in English and Russian.
+## Downloads
 
-## Not verified on hardware
+| File | For |
+|---|---|
+| `VMVFNA-Setup-3011262236.exe` | installer, x64 (most computers) |
+| `VMVFNA-Portable-3011262236.zip` | portable, x64 |
+| `VMVFNA-Setup-3011262236-arm64.exe` | installer, ARM64 |
+| `VMVFNA-Portable-3011262236-arm64.zip` | portable, ARM64 |
 
-Switches (including Dahua), PoE, LLDP/CDP, topology and RTSP paths were tested against simulations only; Npcap was
-not tested on Windows. See docs/en/known-limitations.md and docs/PHASE3_TEST_REPORT.md in the
-repository.
+No .NET installation or driver is needed. The files are not code-signed.
+
+## What is new
+
+- **SNMP** v1, v2c and v3: GET, GETNEXT, GETBULK and walk, object names, export, access profiles kept in Windows Credential Manager.
+- **Infrastructure**: switch tables, switch port of a device with confidence and evidence, LLDP and CDP, PoE diagnostics, hints for Dahua switches.
+- **Topology** with the source of every link; export to SVG, JSON and CSV.
+- **Packet capture** with the packet monitor of Windows, or with Npcap if you installed it.
+- **RTSP** paths of common camera manufacturers with their sources.
+- **Scan comparison** with switch port, VLAN, PoE and device facts; export to PDF, CSV and JSON.
+- Documentation in English and Russian.
 
 ## Upgrade
 
-Run the installer over the installed version; settings, sites, devices and scans are kept.
-Details: docs/en/installation.md. Files are not code-signed.
+Run the installer over the installed version. Settings, sites, devices and scans are kept.
 
----
+## Not verified
 
-## По-русски
+- The ARM64 files were built but have not been run.
+- Switches (including Dahua), PoE, LLDP and CDP, topology and RTSP paths were tested against simulations only.
+- Npcap was not tested on Windows.
+- The publisher name inside the program files of this build lacks its last letter; the next build corrects it.
 
-- **SNMP**: добавлена версия 1; GET, GETNEXT, GETBULK и walk; имена объектов и готовые наборы; выгрузка; профили
-  доступа объекта в диспетчере учётных данных Windows; AES-192/256, 3DES.
-- **Инфраструктура**: чтение таблиц коммутаторов; порт коммутатора для устройства с достоверностью и основаниями;
-  LLDP и CDP по SNMP и по кабелю; диагностика PoE. Подсказки для коммутаторов Dahua.
-- **Топология** с источником каждой связи; выгрузка в SVG, JSON, CSV.
-- **Захват пакетов** монитором пакетов Windows или установленным вами Npcap; разбор протоколов и фильтры.
-- **RTSP**: документированные пути производителей с источниками.
-- **Сравнение сканирований**: порт, VLAN, PoE, модель, прошивка, связи; выгрузка в PDF, CSV, JSON.
-- Страница «О программе»; разделы инфраструктуры и топологии в отчётах.
-- Файлы выпуска: установщик и переносной zip-архив. Документация на русском и английском.
-
-Коммутаторы (в том числе Dahua), PoE, LLDP/CDP, топология и пути RTSP проверены только на имитации; Npcap в Windows
-не проверялся. Подробнее: docs/ru/known-limitations.md.
+Details: `docs/en/known-limitations.md` and `docs/PHASE3_TEST_REPORT.md` in the repository.

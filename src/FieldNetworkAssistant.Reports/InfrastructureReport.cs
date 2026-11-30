@@ -48,7 +48,7 @@ internal static class InfrastructureReport
             }
 
             var supplies = string.Join("; ", power.Supplies.Select(s => L.F("group {0}: budget {1}, consumption {2}", s.Group, s.Budget, s.Consumption)));
-            yield return new ReportText($"PoE — {snapshot.DisplayName}: {supplies}");
+            yield return new ReportText($"PoE - {snapshot.DisplayName}: {supplies}");
             yield return new ReportTable(
                 [L.T("Port"), L.T("State"), L.T("Class"), L.T("Allocated"), L.T("Consumption"), L.T("Findings")],
                 [2.6, 2.4, 1, 2, 2, 8],

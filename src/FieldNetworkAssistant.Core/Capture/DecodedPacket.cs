@@ -106,7 +106,7 @@ public sealed record DecodedPacket
 
         if (shown < Data.Length)
         {
-            text.Append("…\n");
+            text.Append("...\n");
         }
 
         return text.ToString();

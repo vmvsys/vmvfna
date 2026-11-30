@@ -105,7 +105,7 @@ public static class PdfExport
         var footer = section.Footers.Primary.AddParagraph();
         footer.Format.Alignment = ParagraphAlignment.Right;
         footer.Format.Font.Size = 7;
-        footer.AddText($"{report.Title}  ·  {report.PageLabel} ");
+        footer.AddText($"{report.Title}  |  {report.PageLabel} ");
         footer.AddPageField();
         footer.AddText($" {report.PageOf} ");
         footer.AddNumPagesField();

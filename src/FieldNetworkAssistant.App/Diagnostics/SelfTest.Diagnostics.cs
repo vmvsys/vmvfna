@@ -318,7 +318,7 @@ public sealed partial class SelfTest
     {
         var data = new ReportData
         {
-            SiteName = "Self-test — самопроверка",
+            SiteName = "Self-test - самопроверка",
             Interface = adapter,
             Dhcp = dhcp,
             Routes = routes,

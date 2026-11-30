@@ -276,7 +276,7 @@ public sealed class SiteTests : IDisposable
         var result = ScanComparer.Compare(older, newer);
 
         Assert.Equal([ChangeKind.SwitchPortChanged, ChangeKind.VlanChanged, ChangeKind.FirmwareChanged], result.Changes.Select(c => c.Kind));
-        Assert.Equal(("sw · Gi1/0/1", "sw · Gi1/0/7"), (result.Changes[0].Before, result.Changes[0].After));
+        Assert.Equal(("sw | Gi1/0/1", "sw | Gi1/0/7"), (result.Changes[0].Before, result.Changes[0].After));
         var moved = result.Devices.Single(d => d.Address.ToString() == "10.0.0.5");
         Assert.Equal(DeviceStatus.Modified, moved.Status);
         Assert.Equal([ComparedField.Model], moved.NotCollected);

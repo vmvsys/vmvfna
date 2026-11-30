@@ -8,9 +8,9 @@
     <AnalysisLevel>latest</AnalysisLevel>
     <InvariantGlobalization>true</InvariantGlobalization>
     <Product>Field Network Assistant</Product>
-    <Company>VMV System</Company>
-    <Authors>VMV System</Authors>
-    <Copyright>© 2026 VMV System</Copyright>
+    <Company>VMV Systems</Company>
+    <Authors>VMV Systems</Authors>
+    <Copyright>© 2026 VMV Systems</Copyright>
     <PackageProjectUrl>https://vmvsys.net</PackageProjectUrl>
     <!-- The version of a build is its time as DDMMYYHHmm; the publish scripts supply it. -->
     <BuildNumber Condition="'$(BuildNumber)' == ''">dev</BuildNumber>

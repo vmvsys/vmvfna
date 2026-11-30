@@ -20,7 +20,7 @@
 ; The short name stays the name of files, folders and shortcuts, so that an upgrade replaces the earlier version.
 #define Name "VMVFNA"
 #define Title "Field Network Assistant"
-#define Publisher "VMV System"
+#define Publisher "VMV Systems"
 #define Website "https://vmvsys.net"
 #define Contact "max@vmvsys.net"
 

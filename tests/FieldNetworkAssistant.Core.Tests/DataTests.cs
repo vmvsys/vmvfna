@@ -435,7 +435,7 @@ public class BuildInfoTests
         Assert.Equal("VMVFNA", BuildInfo.ProductName);
         Assert.Matches(@"^(dev|\d{10})$", BuildInfo.Version);
         Assert.Equal($"Field Network Assistant (VMVFNA) {BuildInfo.Version}", BuildInfo.Display);
-        Assert.Equal(("VMV System", "https://vmvsys.net", "max@vmvsys.net"), (BuildInfo.Publisher, BuildInfo.Website, BuildInfo.Contact));
+        Assert.Equal(("VMV Systems", "https://vmvsys.net", "max@vmvsys.net"), (BuildInfo.Publisher, BuildInfo.Website, BuildInfo.Contact));
 
         var numeric = typeof(BuildInfo).Assembly.GetName().Version!;
         var expected = BuildInfo.Version == BuildInfo.DevelopmentBuild

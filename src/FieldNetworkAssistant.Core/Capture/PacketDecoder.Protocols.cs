@@ -96,7 +96,7 @@ public sealed partial class PacketDecoder
             if (onvif && OnvifAction().Match(head) is { Success: true } action)
             {
                 fields.Add(("Operation", action.Groups[1].Value));
-                b.Info += " — " + action.Groups[1].Value;
+                b.Info += " - " + action.Groups[1].Value;
             }
         }
         else if (source is 554 or 8554 || destination is 554 or 8554)

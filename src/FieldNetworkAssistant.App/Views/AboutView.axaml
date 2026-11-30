@@ -24,7 +24,7 @@
             <Button Content="{Binding Contact}" Command="{Binding WriteMessageCommand}" />
             <Button Content="{l:T 'Open data folder'}" Command="{Binding OpenDataCommand}" />
           </WrapPanel>
-          <TextBlock Text="© 2026 VMV System" />
+          <TextBlock Text="© 2026 VMV Systems" />
         </StackPanel>
       </Border>
       <Border Classes="card">

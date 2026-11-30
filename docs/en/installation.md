@@ -7,14 +7,14 @@ libpcap filters; without it capture uses the tools built into Windows.
 
 | Variant | File | Location |
 |---|---|---|
-| **Installer, x64** (most computers) | `VMVFNA-Setup-<version>.exe` | `C:\Program Files\VMVFNA`, VMVFNA in the Start menu, removal through Settings → Apps |
+| **Installer, x64** (most computers) | `VMVFNA-Setup-<version>.exe` | `C:\Program Files\VMVFNA`, VMVFNA in the Start menu, removal through Settings -> Apps |
 | Installer, ARM64 | `VMVFNA-Setup-<version>-arm64.exe` | the same, for laptops with ARM processors |
 | Portable | `VMVFNA-Portable-<version>.zip` (x64) or `VMVFNA-Portable-<version>-arm64.zip`, containing `VMVFNA.exe` | extract anywhere, preferably where ordinary programs cannot write |
 
 Requirements: Windows 11 (the program also accepts Windows 10 version 2004, which has not been tested). The installer
 uses English or Russian according to the Windows language.
 
-The files are not code-signed, so SmartScreen may warn: "More info" → "Run anyway". Compare the SHA-256 checksum of a
+The files are not code-signed, so SmartScreen may warn: "More info" -> "Run anyway". Compare the SHA-256 checksum of a
 download with the one published next to it.
 
 ## Upgrade

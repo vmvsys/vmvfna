@@ -20,7 +20,7 @@
           "port": 554,
           "confidence": "high",
           "notesEn": "The path ends with the channel number followed by the stream number (01 main, 02 sub). The camera article shows channel 1, the recorder article channels 17 and 19. The support article also mentions port 10554 for access with authentication; check the RTSP port set on the device.",
-          "notesRu": "Путь заканчивается номером канала и номером потока (01 — основной, 02 — дополнительный). В статье для камер приведён канал 1, для регистраторов — каналы 17 и 19. В статье поддержки также упоминается порт 10554 для доступа с аутентификацией; проверьте порт RTSP, заданный на устройстве.",
+          "notesRu": "Путь заканчивается номером канала и номером потока (01 - основной, 02 - дополнительный). В статье для камер приведён канал 1, для регистраторов - каналы 17 и 19. В статье поддержки также упоминается порт 10554 для доступа с аутентификацией; проверьте порт RTSP, заданный на устройстве.",
           "sources": [
             { "title": "How do I get my RTSP stream?", "publisher": "Hikvision support portal", "url": "https://supportusa.hikvision.com/support/solutions/articles/17000129064-how-do-i-get-my-rtsp-stream-", "official": true, "date": "2025-10-30" },
             { "title": "RTSP stream from a camera", "publisher": "Hikvision support portal", "url": "https://supportusa.hikvision.com/support/solutions/articles/17000129022-do-you-have-an-example-showing-the-format-for-getting-a-rtsp-stream-from-a-camera-", "official": true, "date": "2022-10-21" },
@@ -88,7 +88,7 @@
           "port": 554,
           "confidence": "high",
           "notesEn": "Fisheye cameras use video4 to video7 for the four PTZ views and video8 for the panorama.",
-          "notesRu": "Камеры fisheye используют video4–video7 для четырёх PTZ-видов и video8 для панорамы.",
+          "notesRu": "Камеры fisheye используют video4-video7 для четырёх PTZ-видов и video8 для панорамы.",
           "sources": [
             { "title": "How to Get a Uniview Camera's RTSP Stream? V1.1", "publisher": "Uniview", "url": "https://www.uniview.com/res/202310/26/20231026_1890310_How%20to%20Get%20a%20Uniview%20Camera's%20RTSP%20Stream_974039_168459_0.pdf", "official": true, "date": "2023-09-26" }
           ]
@@ -123,7 +123,7 @@
           "port": 554,
           "confidence": "high",
           "notesEn": "c1 is the first channel; s0 is the main stream, s1 the sub stream.",
-          "notesRu": "c1 — первый канал; s0 — основной поток, s1 — дополнительный.",
+          "notesRu": "c1 - первый канал; s0 - основной поток, s1 - дополнительный.",
           "sources": [
             { "title": "How to Get the URLs for Uniview IPC and NVR? V1.1", "publisher": "Uniview", "url": "https://www.uniview.com/res/202310/26/20231026_1890323_How%20to%20Get%20the%20URLs%20for%20Uniview%20IPC%20and%20NVR_975509_168459_0.pdf", "official": true, "date": "2023-09-26" }
           ]
@@ -230,7 +230,7 @@
           "port": 554,
           "confidence": "medium",
           "notesEn": "inst selects the stream and line the video input, both counted from 1. The article documents the parameters; the combination should be confirmed on the device. Some parameters depend on the firmware.",
-          "notesRu": "inst выбирает поток, line — видеовход; оба нумеруются с 1. Параметры описаны в статье; их сочетание следует проверить на устройстве. Часть параметров зависит от прошивки.",
+          "notesRu": "inst выбирает поток, line - видеовход; оба нумеруются с 1. Параметры описаны в статье; их сочетание следует проверить на устройстве. Часть параметров зависит от прошивки.",
           "sources": [
             { "title": "How is RTSP usage supported with Bosch VIP devices?", "publisher": "KEENFINITY Group knowledge base", "url": "https://knowledge.keenfinity-group.com/video-systems/article/how-is-rtsp-usage-supported-with-bosch-vip-devices", "official": true }
           ]
@@ -269,7 +269,7 @@
           "port": 554,
           "confidence": "medium",
           "notesEn": "Access names can be changed on the camera and the number of streams depends on the model. Read from a copy of the manufacturer's manual on another site; live2.sdp and live3.sdp from a search engine excerpt of the command reference.",
-          "notesRu": "Имена доступа можно изменить на камере, число потоков зависит от модели. Взято из копии руководства производителя на стороннем сайте; live2.sdp и live3.sdp — из фрагмента справочника команд в поисковой выдаче.",
+          "notesRu": "Имена доступа можно изменить на камере, число потоков зависит от модели. Взято из копии руководства производителя на стороннем сайте; live2.sdp и live3.sdp - из фрагмента справочника команд в поисковой выдаче.",
           "sources": [
             { "title": "VIVOTEK FD8167 User Manual, page 83 (copy)", "publisher": "ManualsLib (third-party host)", "url": "https://www.manualslib.com/manual/910786/Vivotek-Fd8167.html?page=83", "official": false }
           ]

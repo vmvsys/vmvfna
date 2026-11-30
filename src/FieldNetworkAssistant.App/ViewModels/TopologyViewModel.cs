@@ -332,7 +332,7 @@ public sealed partial class TopologyViewModel : PageViewModel
             var (mine, theirs) = forward ? (e.FromPort, e.ToPort) : (e.ToPort, e.FromPort);
             return new LinkRow(
                 other.Label,
-                string.Join(" → ", new[] { mine ?? "?", theirs ?? "?" }) + (e.Vlans.Count > 0 ? "  VLAN " + string.Join(", ", e.Vlans) : string.Empty),
+                string.Join(" -> ", new[] { mine ?? "?", theirs ?? "?" }) + (e.Vlans.Count > 0 ? "  VLAN " + string.Join(", ", e.Vlans) : string.Empty),
                 TopologyGraph.ClassName(e.Class),
                 string.Join(Environment.NewLine, e.Sources),
                 other.Id);

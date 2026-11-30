@@ -338,7 +338,7 @@ public sealed partial class PacketDecoder
         fields.Add(("Acknowledgement", acknowledgement.ToString(CultureInfo.InvariantCulture)));
         fields.Add(("Window", Text(U16(data, 14))));
         var payload = data[headerLength..];
-        b.Info = $"{source} → {destination} [{flags}] len={payload.Length}";
+        b.Info = $"{source} -> {destination} [{flags}] len={payload.Length}";
         if (payload.Length > 0)
         {
             Application(b, true, source, destination, payload);
@@ -354,7 +354,7 @@ public sealed partial class PacketDecoder
         fields.Add(("Destination port", Text(destination)));
         fields.Add(("Length", Text(length)));
         var payload = data[8..Math.Clamp(length == 0 ? data.Length : length, 8, data.Length)];
-        b.Info = $"{source} → {destination} len={payload.Length}";
+        b.Info = $"{source} -> {destination} len={payload.Length}";
         if (payload.Length > 0)
         {
             Application(b, false, source, destination, payload);

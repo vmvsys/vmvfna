@@ -1,11 +1,11 @@
 # User guide
 
-[Русский](../ru/user-guide.md) · [Installation and upgrade](installation.md) · [Known limitations](known-limitations.md)
+[Русский](../ru/user-guide.md) | [Installation and upgrade](installation.md) | [Known limitations](known-limitations.md)
 
 ## Language
 
 By default (**Automatic (Windows language)**) the program follows the display language of the current Windows user:
-Russian gives a Russian interface, any other language an English one. Choose it by hand under **Settings → Language**.
+Russian gives a Russian interface, any other language an English one. Choose it by hand under **Settings -> Language**.
 The change applies at once, without a restart or a save button, and is remembered. **Reset all settings** returns to
 automatic. Messages shown on pages before the switch are cleared.
 
@@ -50,11 +50,11 @@ When the computer has a Wi-Fi adapter, the **Wi-Fi** page appears after **Networ
   on request.
 - After a scan, the **recommended channel for each band** is shown with a rating, the number and strength of
   neighbouring networks, and advice about your current channel. Your own network is not counted as a neighbour (choose
-  another one, or count all, on the **Channels** tab). A neighbour counts from nothing at −90 dBm to fully at −50 dBm,
+  another one, or count all, on the **Channels** tab). A neighbour counts from nothing at -90 dBm to fully at -50 dBm,
   partial overlap is worse than a shared channel, and the advertised airtime load is included. In 2.4 GHz only 1, 6 and
   11 are proposed; in 5 and 6 GHz a channel with a clean 80 MHz block is preferred, then one without DFS. This is an
   estimate from the received networks: interference from other sources is not measured.
-- Windows 11 shows Wi-Fi networks to programs only when location access is allowed (**Settings → Privacy & security →
+- Windows 11 shows Wi-Fi networks to programs only when location access is allowed (**Settings -> Privacy & security ->
   Location**, including desktop apps). Without it the program explains this and offers to open the settings.
 - **Networks**: name (SSID), signal, channel, band 2.4 / 5 / 6 GHz, width, security, standard (Wi-Fi 4 to 7), access
   point address (BSSID), manufacturer, last seen. Band filter, search, hidden networks, sorting. Open, WEP and WPA
@@ -224,9 +224,9 @@ version, publisher, website and contact.
 Files placed in `%LOCALAPPDATA%\VMVFNA` extend the built-in data; restart the program afterwards. Entries with the same
 identifier replace built-in ones.
 
-- `fingerprint-rules.json` — device types, like [the built-in file](../../data/fingerprint-rules.json).
-- `snmp-mibs.json` — object names and sets, like [the built-in file](../../data/snmp-mibs.json).
-- `rtsp-paths.json` — camera paths, like [the built-in file](../../data/rtsp-paths.json).
+- `fingerprint-rules.json` - device types, like [the built-in file](../../data/fingerprint-rules.json).
+- `snmp-mibs.json` - object names and sets, like [the built-in file](../../data/snmp-mibs.json).
+- `rtsp-paths.json` - camera paths, like [the built-in file](../../data/rtsp-paths.json).
 
 ## Command line
 
@@ -244,11 +244,11 @@ into a file that it deletes. Run it on your own test network with DHCP, with the
 
 ## Data
 
-- `%LOCALAPPDATA%\VMVFNA` — settings (`settings.json`), window position (`window.json`), devices of the default site
+- `%LOCALAPPDATA%\VMVFNA` - settings (`settings.json`), window position (`window.json`), devices of the default site
   (`devices.json`), switches (`infrastructure.json`), sites and scans (`sites\`), captures (`captures\`), log
   (`logs\app.log`). Set `VMVFNA_DATA_DIR` for another location.
-- `%ProgramData%\VMVFNA` — register of added addresses and the helper log.
-- Windows Credential Manager — camera passwords, SNMP communities and passwords, only if you allow saving them
+- `%ProgramData%\VMVFNA` - register of added addresses and the helper log.
+- Windows Credential Manager - camera passwords, SNMP communities and passwords, only if you allow saving them
   (entries `VMVFNA:...`).
 
 To remove a portable copy: run `--cleanup`, turn off start with Windows, delete the program, both folders and the
