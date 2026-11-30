@@ -63,7 +63,7 @@ dotnet test tests/FieldNetworkAssistant.App.Tests -c Release
 |---|---|---|
 | `ci` (Linux) | около 3,5 мин (30 ноября) | $0,02 |
 | `windows-checks` | 13 мин (30 ноября) | $0,13 |
-| `package` | см. [отчёт о тестировании](PHASE3_TEST_REPORT.md) | |
+| `package`, пакеты x64 и ARM64 | 18,5 мин (30 ноября, [отчёт](PHASE3_TEST_REPORT.md)) | $0,19 |
 | `extended`, только x64 | около 37 мин (29 ноября, похожие шаги) | $0,37 |
 | `extended` с ARM64 | около 85 мин (29 ноября) | $0,85 |
 

@@ -63,7 +63,7 @@ ARM64 minutes in 22 runs, **$8.69** in two days.
 |---|---|---|
 | `ci` (Linux) | about 3.5 min (30 November) | $0.02 |
 | `windows-checks` | 13 min (30 November) | $0.13 |
-| `package` | measured in the [test report](../PHASE3_TEST_REPORT.md) | |
+| `package`, x64 and ARM64 packages | 18.5 min (30 November, [report](../PHASE3_TEST_REPORT.md)) | $0.19 |
 | `extended`, x64 only | about 37 min (29 November, similar steps) | $0.37 |
 | `extended`, with ARM64 | about 85 min (29 November) | $0.85 |
 

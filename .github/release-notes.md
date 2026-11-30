@@ -1,5 +1,5 @@
-<!-- Draft for the next release. Not published. Replace {VERSION} and {COMMIT} when a release is authorised. -->
-**Field Network Assistant (VMVFNA) {VERSION}** (commit `{COMMIT}`), VMV System. Windows 11 x64 and ARM64.
+<!-- Draft for the next release. Not published; publish only when authorised. -->
+**Field Network Assistant (VMVFNA) 3011262236** (commit `1528951`), VMV System. Windows 11 x64 and ARM64.
 No .NET installation or driver needed.
 
 ## New
