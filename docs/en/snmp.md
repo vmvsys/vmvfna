@@ -85,7 +85,16 @@ From Dahua manuals; **not verified on hardware by this project**.
   communities: change them on the switch.
 - Product pages state SNMP v1/v2c/v3 (for example
   [PFS4226-24GT-370](https://www.dahuasecurity.com/in/products/Transmission/PoE-Switches/All-gigabit-PoE-Switch/PFS4226-24GT-370)).
-- The manuals read for this project do not list the MIBs the switches implement. Which of the tables above a model
-  answers has to be checked on the device; see the [hardware checklist](../PHASE3_HARDWARE_TEST_CHECKLIST.md).
+- The manuals read for this project **contain no list of supported MIBs and no MIB download**. What they say:
+  - "All managed devices have their own MIB file", to be compiled on the management system (V1.0.5, above).
+  - Information received by LLDP is kept "in the form of standard MIB" so that a management system can query it
+    (V1.0.0, above, and the
+    [Ethernet Switch (Managed Switch) manual V1.0.0](https://www.fsm.fi/downloads/products/h/hs4412-8et-120/Dahua_Ethernet_Switch_(Managed_Switch)_User_Manual_V1_0_0.pdf)).
+  - An 8-port L2 managed PoE switch manual
+    ([V1.0.1, copy](https://ami-com.ru/upload/iblock/d13/enpw6c4s1noxbnz8tyempvbpwxixz47r.pdf)) offers MD5 or SHA
+    authentication and AES or DES encryption, and shows a view that includes `.1.3.6.1`.
+- So the MAC table, VLAN, PoE and entity tables are not promised by these documents. Which of the tables above a model
+  answers has to be checked on the device; see the [hardware checklist](../PHASE3_HARDWARE_TEST_CHECKLIST.md). The MIB
+  file of a model can be requested from Dahua support or the supplier.
 - The community MIB `DAHUA-SNMP-MIB` (enterprise 1004849) describes cameras and recorders; it is not used for
   switches.
