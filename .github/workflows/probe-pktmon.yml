@@ -1,0 +1,48 @@
+name: probe-pktmon
+
+# Temporary: records what the packet monitor of Windows prints, so that its output is not guessed. Removed afterwards.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          function Run([string]$line) {
+            Write-Host "`n===== $line"
+            cmd /c "$line 2>&1"
+            Write-Host "----- exit $LASTEXITCODE"
+          }
+          [System.Environment]::OSVersion.VersionString
+          Get-NetAdapter | Format-Table Name, ifIndex, InterfaceGuid, MacAddress, Status -AutoSize | Out-String -Width 200
+          Run "pktmon start help"
+          Run "pktmon status"
+          Run "pktmon filter list"
+          Run "pktmon filter list --json"
+          Run "pktmon list"
+          Run "pktmon list --json"
+          Run "pktmon filter add VMVFNA-DNS -t UDP -p 53"
+          Run "pktmon filter add VMVFNA-LLDP -d 0x88cc"
+          Run "pktmon filter add VMVFNA-CDP -m 01-00-0C-CC-CC-CC"
+          Run "pktmon filter list"
+          Run "pktmon start --capture --comp nics --pkt-size 0 --file-name C:\probe.etl --file-size 16"
+          Run "pktmon status"
+          Run "pktmon start --capture --file-name C:\probe2.etl"
+          Run "nslookup example.com 8.8.8.8"
+          Start-Sleep 3
+          Run "pktmon stop"
+          Run "pktmon stop"
+          Run "pktmon etl2pcap C:\probe.etl --out C:\probe.pcapng"
+          Run "pktmon etl2pcap help"
+          Get-Item C:\probe* | Format-Table Name, Length
+          Run "pktmon filter remove"
+          Run "pktmon filter list"
+          $id = ((pktmon list --json) -join "`n")
+          Write-Host $id
