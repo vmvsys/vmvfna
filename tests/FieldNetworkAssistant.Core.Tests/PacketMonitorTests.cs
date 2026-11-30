@@ -246,7 +246,8 @@ public sealed class PacketMonitorTests : IDisposable
     {
         await using var controller = Controller();
         var (client, server) = Pipes();
-        var serving = new BrokerServer(new MonitoringBroker(controller)).RunAsync(server, Ct);
+        // The broker is the real one, as in the elevated helper: every link between the page and the monitor is used.
+        var serving = new BrokerServer(Broker(controller)).RunAsync(server, Ct);
         await using var remote = new RemoteAddressBroker(client);
         var backend = new PktmonBackend(remote, () => true);
         var output = _dir.File("out.pcapng");
@@ -316,19 +317,18 @@ public sealed class PacketMonitorTests : IDisposable
         }
     }
 
-    private sealed class MonitoringBroker(PacketMonitorController controller) : IAddressBroker
+    private static AddressBroker Broker(PacketMonitorController? controller)
     {
-        public Task<BrokerResult> PrepareAsync(CancellationToken cancellationToken = default) => Task.FromResult(BrokerResult.Ok);
+        var network = FakeNetwork.WithDhcpLan();
+        return new(network, network, new MemoryOwnedStore(), options: new AddressBrokerOptions { PacketMonitor = controller });
+    }
 
-        public Task<BrokerResult> AddAsync(string adapterId, Core.Net.Ipv4Address address, int prefixLength, TimeSpan dadTimeout, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    [Fact]
+    public async Task A_broker_without_the_packet_monitor_refuses_to_capture()
+    {
+        var (result, state) = await ((IAddressBroker)Broker(null)).PacketMonitorAsync(PacketMonitorAction.Start, new MonitorCaptureRequest { AdapterId = Adapter }, Ct);
 
-        public Task<BrokerResult> RemoveAsync(string adapterId, Core.Net.Ipv4Address address, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-
-        public Task<BrokerResult> RemoveAllAsync(CancellationToken cancellationToken = default) => Task.FromResult(BrokerResult.Ok);
-
-        public Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<OwnedAddress>>([]);
-
-        public Task<(BrokerResult Result, MonitorCaptureState? State)> PacketMonitorAsync(PacketMonitorAction action, MonitorCaptureRequest? request, CancellationToken cancellationToken = default) =>
-            controller.PerformAsync(action, request, cancellationToken);
+        Assert.Equal(BrokerStatus.Rejected, result.Status);
+        Assert.Null(state);
     }
 }

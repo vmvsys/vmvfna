@@ -61,7 +61,7 @@
                   <DataGridTextColumn Header="{l:T 'SNMP profile'}" Binding="{Binding Profile}" Width="180" x:DataType="vm:SwitchRow" />
                   <DataGridTextColumn Header="{l:T 'Interfaces'}" Binding="{Binding Interfaces}" Width="130" x:DataType="vm:SwitchRow" />
                   <DataGridTextColumn Header="{l:T 'MAC addresses'}" Binding="{Binding Addresses}" Width="140" x:DataType="vm:SwitchRow" />
-                  <DataGridTextColumn Header="{l:T 'Neighbours'}" Binding="{Binding Neighbors}" Width="90" x:DataType="vm:SwitchRow" />
+                  <DataGridTextColumn Header="{l:T 'Neighbours'}" Binding="{Binding Neighbors}" Width="120" x:DataType="vm:SwitchRow" />
                   <DataGridTextColumn Header="{l:T 'PoE ports'}" Binding="{Binding Poe}" Width="120" x:DataType="vm:SwitchRow" />
                   <DataGridTextColumn Header="{l:T 'Tables read'}" Binding="{Binding Read}" Width="175" x:DataType="vm:SwitchRow" />
                   <DataGridTextColumn Header="{l:T 'State'}" Binding="{Binding State}" Width="260" x:DataType="vm:SwitchRow" />

@@ -185,6 +185,12 @@ public sealed class AddressBroker : IAddressBroker
         return result;
     }
 
+    /// <summary>The monitor checks every value itself and refuses to disturb a capture it did not start.</summary>
+    public Task<(BrokerResult Result, MonitorCaptureState? State)> PacketMonitorAsync(PacketMonitorAction action, MonitorCaptureRequest? request, CancellationToken cancellationToken = default) =>
+        _options.PacketMonitor is { } monitor
+            ? monitor.PerformAsync(action, request, cancellationToken)
+            : Task.FromResult<(BrokerResult, MonitorCaptureState?)>((new BrokerResult(BrokerStatus.Rejected, L.T("Packet capture is not available.")), null));
+
     public async Task<BrokerResult> RenewDhcpAsync(string adapterId, CancellationToken cancellationToken = default)
     {
         if (_options.Dhcp is not { } dhcp)
