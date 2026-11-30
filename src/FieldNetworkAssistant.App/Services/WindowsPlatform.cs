@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using FieldNetworkAssistant.Core;
+using FieldNetworkAssistant.Core.Capture;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Scanning;
 using FieldNetworkAssistant.Windows;
@@ -37,6 +38,8 @@ public static class WindowsPlatform
             Routes = new WindowsRouteTable(),
             TtlProbe = new WindowsPingService(),
             Credentials = new WindowsCredentialStore(log),
+            HasPacketMonitor = WindowsPacketMonitor.IsAvailable,
+            CaptureLibrary = PcapLibrary.LoadNpcap,
         };
         var services = new AppServices(dataDirectory, platform, log);
         log.Info("Application started", ("version", BuildInfo.Version), ("os", Environment.OSVersion), ("elevated", Elevation.IsElevated));

@@ -92,6 +92,18 @@
     <DataTemplate DataType="vm:ReportsViewModel">
       <views:ReportsView />
     </DataTemplate>
+    <DataTemplate DataType="vm:InfrastructureViewModel">
+      <views:InfrastructureView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:CaptureViewModel">
+      <views:CaptureView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:TopologyViewModel">
+      <views:TopologyView />
+    </DataTemplate>
+    <DataTemplate DataType="vm:AboutViewModel">
+      <views:AboutView />
+    </DataTemplate>
     <DataTemplate DataType="vm:Field">
       <Grid ColumnDefinitions="2*,12,3*" Margin="0,2">
         <TextBlock Classes="label" Text="{Binding Label}" TextWrapping="Wrap" VerticalAlignment="Top" />

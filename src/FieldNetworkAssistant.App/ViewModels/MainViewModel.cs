@@ -53,8 +53,18 @@ public sealed partial class MainViewModel : ObservableObject
         Sites = new SitesViewModel(services, ui, this);
         Reports = new ReportsViewModel(services, ui, Network, this);
         Wifi = new WifiViewModel(services, ui, Network);
+        Infrastructure = new InfrastructureViewModel(services, ui, Network);
+        Capture = new CaptureViewModel(services, ui, Network);
+        Topology = new TopologyViewModel(services, ui, Network)
+        {
+            ShowSwitchPage = ShowSwitch,
+            ShowDevicePage = ShowDevice,
+            FindPortPage = (mac, address) => FindSwitchPort(mac, address),
+        };
+        About = new AboutViewModel(services, ui);
         Dashboard = new DashboardViewModel(services, this);
-        Pages = [Dashboard, Network, Dhcp, Scanner, Traceroute, Routes, Onvif, Upnp, Rtsp, Snmp, Devices, Monitor, Sites, Reports, Settings];
+
+        Pages = [Dashboard, Network, Dhcp, Scanner, Traceroute, Routes, Onvif, Upnp, Rtsp, Snmp, Infrastructure, Capture, Devices, Topology, Monitor, Sites, Reports, Settings, About];
         Network.SnapshotChanged += (_, _) => ShowWifiPage(Wifi.Update(Network.Snapshot));
         _currentPage = Dashboard;
         services.MonitorList = Monitor.Entries;
@@ -97,6 +107,14 @@ public sealed partial class MainViewModel : ObservableObject
 
     public WifiViewModel Wifi { get; }
 
+    public InfrastructureViewModel Infrastructure { get; }
+
+    public CaptureViewModel Capture { get; }
+
+    public TopologyViewModel Topology { get; }
+
+    public AboutViewModel About { get; }
+
     public ReportsViewModel Reports { get; }
 
     partial void OnCurrentPageChanged(PageViewModel value)
@@ -105,6 +123,7 @@ public sealed partial class MainViewModel : ObservableObject
         Wifi.HidePassword();
         Wifi.IsShown = value == Wifi;
         Routes.IsShown = value == Routes;
+        Topology.IsShown = value == Topology;
         value.Activate();
     }
 
@@ -120,10 +139,32 @@ public sealed partial class MainViewModel : ObservableObject
         CurrentPage = Snmp;
     }
 
+    public void ShowSwitch(string address)
+    {
+        Infrastructure.ShowSwitch(address);
+        CurrentPage = Infrastructure;
+    }
+
+    public void ShowDevice(Guid id)
+    {
+        Devices.Select(id);
+        CurrentPage = Devices;
+    }
+
+    public void FindSwitchPort(MacAddress? mac, Ipv4Address address)
+    {
+        Infrastructure.FindPort(mac, address);
+        CurrentPage = Infrastructure;
+    }
+
     /// <summary>Stops everything that is running, removing added addresses. False when they could not be removed.</summary>
     public async Task<bool> StopActivitiesAsync()
     {
         CancelOperations();
+
+        // A running capture is completed before the program ends.
+        await Capture.EndAsync();
+        await Infrastructure.Neighbors.EndAsync();
         if (Monitor.IsRunning)
         {
             await Monitor.StopCommand.ExecuteAsync(null);
@@ -147,6 +188,8 @@ public sealed partial class MainViewModel : ObservableObject
         Rtsp.Cancel();
         Upnp.Stop();
         Snmp.Cancel();
+        Infrastructure.Cancel();
+        Capture.Stop();
         Wifi.Stop();
         Devices.CancelIdentification();
     }
@@ -162,6 +205,9 @@ public sealed partial class MainViewModel : ObservableObject
         Rtsp.Clear();
         Upnp.Clear();
         Snmp.Clear();
+        Infrastructure.SiteChanged();
+        Capture.Clear();
+        Topology.Clear();
         Wifi.Clear();
         _services.LastTrace = null;
         Reports.Load();

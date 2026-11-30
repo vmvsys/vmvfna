@@ -67,25 +67,8 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
         var auth = Auth?.Value ?? SnmpAuthProtocol.Sha1;
         var priv = Priv?.Value ?? SnmpPrivProtocol.Aes128;
         Versions = [new(SnmpVersion.V1, "v1"), new(SnmpVersion.V2c, "v2c"), new(SnmpVersion.V3, "v3")];
-        AuthChoices =
-        [
-            new(SnmpAuthProtocol.None, L.T("None")),
-            new(SnmpAuthProtocol.Md5, "MD5"),
-            new(SnmpAuthProtocol.Sha1, "SHA-1"),
-            new(SnmpAuthProtocol.Sha256, "SHA-256"),
-            new(SnmpAuthProtocol.Sha384, "SHA-384"),
-            new(SnmpAuthProtocol.Sha512, "SHA-512"),
-        ];
-        PrivChoices =
-        [
-            new(SnmpPrivProtocol.None, L.T("None")),
-            new(SnmpPrivProtocol.Des, "DES"),
-            new(SnmpPrivProtocol.Aes128, "AES-128"),
-            new(SnmpPrivProtocol.Aes192, "AES-192"),
-            new(SnmpPrivProtocol.Aes256, "AES-256"),
-            new(SnmpPrivProtocol.Aes192Cisco, "AES-192 (Cisco)"),
-            new(SnmpPrivProtocol.Aes256Cisco, "AES-256 (Cisco)"),
-        ];
+        AuthChoices = SnmpText.AuthChoices();
+        PrivChoices = SnmpText.PrivChoices();
         Version = Versions.First(c => c.Value == version);
         Auth = AuthChoices.First(c => c.Value == auth);
         Priv = PrivChoices.First(c => c.Value == priv);
@@ -358,7 +341,7 @@ public sealed partial class SnmpViewModel : PageViewModel
                 var failure = result.Failure;
                 var detail = result.Detail;
                 var community = credential.Version != SnmpVersion.V3;
-                SetSummary(() => Explain(failure, community, detail));
+                SetSummary(() => SnmpText.Explain(failure, community, detail));
             }
 
             if (Input.Apply(key, credential, result.System is not null) is { } storing)
@@ -386,22 +369,6 @@ public sealed partial class SnmpViewModel : PageViewModel
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
     public void Cancel() => _stop?.Cancel();
-
-    private static string Explain(SnmpFailure failure, bool community, string detail) => failure switch
-    {
-        SnmpFailure.NoAnswer when community => L.T("No answer. The address may be wrong, SNMP may be off or filtered, or the community is not accepted: devices stay silent in that case."),
-        SnmpFailure.NoAnswer => L.T("No answer. The address may be wrong, or SNMP is off or filtered."),
-        SnmpFailure.PortUnreachable => L.T("The device reports that nothing listens on this UDP port."),
-        SnmpFailure.UnknownUser => L.T("The device does not know this user name."),
-        SnmpFailure.WrongAuthentication => L.T("Authentication failed: check the password and the protocol. It was tried once."),
-        SnmpFailure.DecryptionFailed => L.T("The device could not decrypt the request: check the privacy password and protocol."),
-        SnmpFailure.SecurityLevelRefused => L.T("The device does not allow this level of authentication and encryption for the user."),
-        SnmpFailure.NotInTimeWindow => L.T("The device rejected the time stamp of the request."),
-        SnmpFailure.Refused => L.F("The device refused the request. {0}", detail),
-        SnmpFailure.InvalidResponse => L.T("The answer is not valid SNMP."),
-        SnmpFailure.Untrusted => L.T("The answer was not signed or encrypted as required, so it was not used."),
-        _ => L.F("The request could not be sent: {0}", detail),
-    };
 
     private void ShowFacts()
     {

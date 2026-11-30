@@ -57,6 +57,8 @@
     { "id": "text-intercom", "category": "intercom", "weight": 0.6, "httpText": ["Intercom", "Door Station", "Doorphone", "VTO"], "wholeWord": true, "en": "Web page mentions an intercom", "ru": "Веб-страница указывает на домофон" },
     { "id": "onvif-intercom", "category": "intercom", "weight": 0.8, "onvifText": ["Intercom", "VTO", "Door Station"], "wholeWord": true, "en": "ONVIF name or model mentions an intercom", "ru": "Имя или модель ONVIF указывает на домофон" },
 
+    { "id": "dahua-switch-snmp", "category": "switch", "weight": 0.85, "vendor": ["Dahua"], "snmpText": ["PFS3", "PFS4", "PFS5", "PFS6"], "en": "SNMP description names a Dahua switch model (PFS series)", "ru": "Описание SNMP называет модель коммутатора Dahua (серия PFS)" },
+    { "id": "dahua-switch-http", "category": "switch", "weight": 0.8, "vendor": ["Dahua"], "httpText": ["PFS3", "PFS4", "PFS5", "PFS6"], "en": "Web page names a Dahua switch model (PFS series)", "ru": "Веб-страница называет модель коммутатора Dahua (серия PFS)" },
     { "id": "snmp-switch", "category": "switch", "weight": 0.7, "snmpText": ["Switch", "Catalyst", "ProCurve", "SwOS"], "wholeWord": true, "en": "SNMP description mentions a switch", "ru": "Описание SNMP указывает на коммутатор" },
     { "id": "snmp-router", "category": "router", "weight": 0.6, "snmpText": ["Router", "RouterOS", "Firewall", "FortiGate", "pfSense", "OPNsense"], "wholeWord": true, "en": "SNMP description mentions a router or firewall", "ru": "Описание SNMP указывает на маршрутизатор или МСЭ" },
     { "id": "snmp-ap", "category": "accesspoint", "weight": 0.7, "snmpText": ["Access Point", "AirOS", "UAP"], "wholeWord": true, "en": "SNMP description mentions an access point", "ru": "Описание SNMP указывает на точку доступа" },

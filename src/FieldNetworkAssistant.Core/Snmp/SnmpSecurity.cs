@@ -27,12 +27,15 @@ public enum SnmpPrivProtocol
     /// <summary>The other extension of the key (draft-reeder), used by Cisco and some others.</summary>
     Aes192Cisco,
     Aes256Cisco,
+
+    /// <summary>Triple DES (draft-reeder-snmpv3-usm-3desede), offered by some switches instead of AES.</summary>
+    TripleDes,
 }
 
 /// <summary>
 /// The user-based security model of SNMPv3: key derivation (RFC 3414), HMAC authentication including SHA-256,
-/// SHA-384 and SHA-512 (RFC 7860), DES (RFC 3414) and AES-128 (RFC 3826) encryption, and the two common
-/// non-standard forms of AES-192 and AES-256. MD5, SHA-1 and DES are weak, but they are what many installed devices
+/// SHA-384 and SHA-512 (RFC 7860), DES (RFC 3414) and AES-128 (RFC 3826) encryption, the two common non-standard
+/// forms of AES-192 and AES-256, and Triple DES as drafted by Reeder. MD5, SHA-1 and DES are weak, but they are what many installed devices
 /// speak; the choice is the device's, not the program's.
 /// </summary>
 public static class SnmpSecurity
@@ -70,6 +73,9 @@ public static class SnmpSecurity
     {
         SnmpPrivProtocol.Aes192 or SnmpPrivProtocol.Aes192Cisco => 24,
         SnmpPrivProtocol.Aes256 or SnmpPrivProtocol.Aes256Cisco => 32,
+
+        // 24 bytes of key and 8 from which the initial vector is made.
+        SnmpPrivProtocol.TripleDes => 32,
         _ => 16,
     };
 
@@ -81,7 +87,7 @@ public static class SnmpSecurity
         var key = LocalizeKey(auth, password, engineId);
         while (key.Length < KeyLength(priv))
         {
-            var more = priv is SnmpPrivProtocol.Aes192Cisco or SnmpPrivProtocol.Aes256Cisco
+            var more = priv is SnmpPrivProtocol.Aes192Cisco or SnmpPrivProtocol.Aes256Cisco or SnmpPrivProtocol.TripleDes
                 ? Localize(auth, key, engineId)
                 : CryptographicOperations.HashData(Algorithm(auth), key);
             var longer = new byte[key.Length + more.Length];
@@ -140,14 +146,14 @@ public static class SnmpSecurity
     public static (byte[] Data, byte[] Salt) Encrypt(SnmpPrivProtocol protocol, byte[] key, int boots, int time, long counter, byte[] data)
     {
         var salt = new byte[8];
-        if (protocol == SnmpPrivProtocol.Des)
+        if (protocol is SnmpPrivProtocol.Des or SnmpPrivProtocol.TripleDes)
         {
             BinaryPrimitives.WriteInt32BigEndian(salt, boots);
             BinaryPrimitives.WriteInt32BigEndian(salt.AsSpan(4), (int)counter);
-            using var des = CreateDes(key);
+            using var cipher = BlockCipher(protocol, key);
             var padded = new byte[(data.Length + 7) / 8 * 8];
             data.CopyTo(padded, 0);
-            return (des.EncryptCbc(padded, DesIv(key, salt), PaddingMode.None), salt);
+            return (cipher.EncryptCbc(padded, BlockIv(protocol, key, salt), PaddingMode.None), salt);
         }
 
         BinaryPrimitives.WriteInt64BigEndian(salt, counter);
@@ -161,15 +167,15 @@ public static class SnmpSecurity
             throw new SnmpFormatException("The encrypted part is invalid.");
         }
 
-        if (protocol == SnmpPrivProtocol.Des)
+        if (protocol is SnmpPrivProtocol.Des or SnmpPrivProtocol.TripleDes)
         {
             if (data.Length % 8 != 0)
             {
                 throw new SnmpFormatException("The encrypted part is invalid.");
             }
 
-            using var des = CreateDes(key);
-            return des.DecryptCbc(data, DesIv(key, salt), PaddingMode.None);
+            using var cipher = BlockCipher(protocol, key);
+            return cipher.DecryptCbc(data, BlockIv(protocol, key, salt), PaddingMode.None);
         }
 
         return AesCfb(key.AsSpan(0, KeyLength(protocol)).ToArray(), AesIv(boots, time, salt), data, encrypt: false);
@@ -197,19 +203,21 @@ public static class SnmpSecurity
         return result[..data.Length];
     }
 
-    private static DES CreateDes(byte[] key)
+    private static SymmetricAlgorithm BlockCipher(SnmpPrivProtocol protocol, byte[] key)
     {
-        var des = DES.Create();
-        des.Key = key[..8];
-        return des;
+        SymmetricAlgorithm cipher = protocol == SnmpPrivProtocol.TripleDes ? TripleDES.Create() : DES.Create();
+        cipher.Key = key[..(protocol == SnmpPrivProtocol.TripleDes ? 24 : 8)];
+        return cipher;
     }
 
-    private static byte[] DesIv(byte[] key, byte[] salt)
+    /// <summary>The part of the key behind the cipher key, mixed with the salt of the message.</summary>
+    private static byte[] BlockIv(SnmpPrivProtocol protocol, byte[] key, byte[] salt)
     {
+        var start = protocol == SnmpPrivProtocol.TripleDes ? 24 : 8;
         var iv = new byte[8];
         for (var i = 0; i < 8; i++)
         {
-            iv[i] = (byte)(key[8 + i] ^ salt[i]);
+            iv[i] = (byte)(key[start + i] ^ salt[i]);
         }
 
         return iv;

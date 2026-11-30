@@ -183,6 +183,17 @@ public sealed partial class DevicesViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(IsIdentifying))]
     public void CancelIdentification() => _identification?.Cancel();
 
+    /// <summary>Selects a device chosen elsewhere in the program, removing filters that would hide it.</summary>
+    public void Select(Guid id)
+    {
+        if (Rows.All(r => r.Record.Id != id))
+        {
+            (Search, FavoritesOnly, SelectedCategory) = (string.Empty, false, Categories[0]);
+        }
+
+        SelectedRow = Rows.FirstOrDefault(r => r.Record.Id == id) ?? SelectedRow;
+    }
+
     public void SiteChanged()
     {
         CancelIdentification();

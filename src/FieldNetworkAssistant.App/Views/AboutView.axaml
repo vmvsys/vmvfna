@@ -1,0 +1,45 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.AboutView"
+             x:DataType="vm:AboutViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="20,16" Spacing="12" MaxWidth="760" HorizontalAlignment="Left">
+      <TextBlock Classes="title" Text="{Binding Title}" />
+      <Border Classes="banner" Classes.error="{Binding IsError}"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="8">
+          <TextBlock Classes="heading" Text="{Binding ProductTitle}" Margin="0" />
+          <TextBlock TextWrapping="Wrap" Text="{l:T 'A field tool for network engineers: addresses, discovery, switch and camera diagnostics, topology and reports.'}" />
+          <ItemsControl ItemsSource="{Binding Facts}" />
+          <WrapPanel>
+            <WrapPanel.Styles>
+              <Style Selector="Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>
+            </WrapPanel.Styles>
+            <Button Content="{Binding Website}" Command="{Binding OpenWebsiteCommand}" />
+            <Button Content="{Binding Contact}" Command="{Binding WriteMessageCommand}" />
+            <Button Content="{l:T 'Open data folder'}" Command="{Binding OpenDataCommand}" />
+          </WrapPanel>
+          <TextBlock Text="© 2026 VMV System" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="heading" Text="{l:T 'Privacy'}" Margin="0" />
+          <TextBlock TextWrapping="Wrap" Text="{l:T 'The program collects no usage statistics and sends nothing about you or your networks anywhere. It talks only to the devices and networks you work with. The vendor database is downloaded from IEEE only when you ask for an update.'}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Classes="heading" Text="{l:T 'Third-party components'}" Margin="0" />
+          <SelectableTextBlock Text="{Binding Components}" />
+          <TextBlock Classes="label" TextWrapping="Wrap" Text="{l:T 'Licence texts are in the file THIRD-PARTY-NOTICES.txt delivered with the program. Npcap, if you install it for packet capture, is a separate product with its own licence and is not part of this program.'}" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

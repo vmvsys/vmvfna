@@ -32,3 +32,22 @@ public sealed class AtLeast : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
+
+/// <summary>
+/// For a page whose upper part grows when the window narrows: the page fills the window, and never becomes lower than
+/// the upper part plus the given height for everything below it.
+/// </summary>
+public sealed class FillBelow : IMultiValueConverter
+{
+    public static readonly FillBelow Instance = new();
+
+    private const double PageMargin = 32;
+
+    public object? Convert(IList<object?> values, Type targetType, object? parameter, CultureInfo culture)
+    {
+        var below = parameter is string text && double.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+        var window = values.Count > 0 && values[0] is double height ? height - PageMargin : 0;
+        var above = values.Count > 1 && values[1] is double upper ? upper : 0;
+        return Math.Max(window, above + below);
+    }
+}

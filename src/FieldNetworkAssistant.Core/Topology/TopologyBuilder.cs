@@ -503,7 +503,15 @@ public static partial class TopologyBuilder
             return;
         }
 
-        var node = registry.Find(computer.Mac, computer.Address is null ? [] : [computer.Address]) ?? registry.Add(computer.Mac, computer.Address);
+        var node = registry.Find(computer.Mac, computer.Address is null ? [] : [computer.Address]);
+
+        // A switch whose tables were read is not this computer, whatever addresses say.
+        if (node is null or { Snapshot: not null })
+        {
+            node = registry.Add(computer.Mac, computer.Address);
+            node.Address ??= computer.Address;
+        }
+
         registry.Know(node, computer.Mac, computer.Address);
         node.Kind = NodeKind.ThisComputer;
         node.Description = computer.Name;

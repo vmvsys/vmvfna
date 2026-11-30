@@ -139,6 +139,7 @@ internal sealed class Harness : IAsyncDisposable
             WifiScanner = WifiScanner,
             DiscoveryDestination = discovery,
             SsdpDestination = ssdp,
+            CaptureBackends = [MonitorCapture, LiveCapture],
         };
         Services = new AppServices(
             Directory.Path,
@@ -179,6 +180,10 @@ internal sealed class Harness : IAsyncDisposable
     public FakeWifiScanner WifiScanner { get; } = new();
 
     public FakeRoutes Routes { get; } = new();
+
+    internal FakeCapture MonitorCapture { get; } = new("pktmon", false);
+
+    internal FakeCapture LiveCapture { get; } = new("npcap", true);
 
     public FakePath Path { get; } = new();
 

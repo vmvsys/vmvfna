@@ -18,6 +18,8 @@
     <Compile Include="../FieldNetworkAssistant.Core.Tests/Fakes.cs" Link="Fakes.cs" />
     <Compile Include="../FieldNetworkAssistant.Core.Tests/NetworkServers.cs" Link="NetworkServers.cs" />
     <Compile Include="../FieldNetworkAssistant.Core.Tests/WifiSamples.cs" Link="WifiSamples.cs" />
+    <Compile Include="../FieldNetworkAssistant.Core.Tests/SwitchFixtures.cs" Link="SwitchFixtures.cs" />
+    <Compile Include="../FieldNetworkAssistant.Core.Tests/PacketFixtures.cs" Link="PacketFixtures.cs" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

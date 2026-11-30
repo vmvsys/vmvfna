@@ -59,6 +59,9 @@
                 ToolTip.Tip="{l:T 'Connects to well-known ports, reads the start web page and asks for RTSP options. No passwords are used.'}" />
         <Button Content="{l:T 'Test RTSP'}" Command="{Binding TestRtspCommand}" />
         <Button Content="SNMP" Command="{Binding QuerySnmpCommand}" />
+        <Button Content="{l:T 'Find switch port'}" Command="{Binding FindSwitchPortCommand}"
+                ToolTip.Tip="{l:T 'Looks for the device in the tables already read from the switches.'}" />
+        <Button Content="{l:T 'Show switch'}" Command="{Binding ShowSwitchCommand}" IsVisible="{Binding HasSwitchPort}" />
       </WrapPanel>
       <ItemsControl ItemsSource="{Binding FoundFacts}" />
 

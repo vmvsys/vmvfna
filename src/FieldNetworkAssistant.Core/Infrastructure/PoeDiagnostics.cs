@@ -29,7 +29,7 @@ public sealed record PowerValue(double? Watts, string? Source = null)
 {
     public static readonly PowerValue None = new((double?)null);
 
-    public override string ToString() => Watts is { } watts ? string.Create(CultureInfo.InvariantCulture, $"{watts:0.0##} W") : L.T("Not available");
+    public override string ToString() => Watts is { } watts ? L.F("{0} W", watts.ToString("0.0##", CultureInfo.InvariantCulture)) : L.T("Not available");
 }
 
 public sealed record PoePortStatus

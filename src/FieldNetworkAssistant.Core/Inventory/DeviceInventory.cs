@@ -64,6 +64,8 @@ public sealed record DeviceRecord
 
     public SnmpFacts? Snmp { get; init; }
 
+    public SwitchPortFacts? SwitchPort { get; init; }
+
     public UpnpFacts? Upnp { get; init; }
 
     public IReadOnlyList<HttpFacts> Http { get; init; } = [];
@@ -301,6 +303,43 @@ public sealed class DeviceInventory
 
         Changed?.Invoke(this, EventArgs.Empty);
         return result;
+    }
+
+    /// <summary>
+    /// Adds facts to existing records, with one change notification. No record is created, and what the user typed
+    /// stays. Returns how many records changed.
+    /// </summary>
+    /// <param name="addFacts">The record with new facts, or null to leave it alone.</param>
+    public int EnrichExisting(Func<DeviceRecord, DeviceRecord?> addFacts)
+    {
+        var count = 0;
+        lock (_gate)
+        {
+            foreach (var existing in _records.ToList())
+            {
+                if (addFacts(existing) is not { } changed)
+                {
+                    continue;
+                }
+
+                Put(Classified(changed with
+                {
+                    Id = existing.Id,
+                    Description = existing.Description,
+                    Category = existing.Category,
+                    Notes = existing.Notes,
+                    IsFavorite = existing.IsFavorite,
+                }));
+                count++;
+            }
+        }
+
+        if (count > 0)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        return count;
     }
 
     /// <summary>The record of an ONVIF device, matched by its endpoint reference first (it may have a new address).</summary>

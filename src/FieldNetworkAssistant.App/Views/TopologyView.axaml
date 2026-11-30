@@ -1,0 +1,109 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:v="using:FieldNetworkAssistant.App.Views"
+             x:Class="FieldNetworkAssistant.App.Views.TopologyView"
+             x:DataType="vm:TopologyViewModel">
+  <UserControl.Styles>
+    <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,10,6" /></Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="PageScroll">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=560}"
+          Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*" ColumnDefinitions="*,12,320">
+      <TextBlock Classes="title" Text="{Binding Title}" Margin="0,0,0,8" />
+
+      <StackPanel Grid.Row="1" Grid.ColumnSpan="3">
+        <WrapPanel>
+          <Button Classes="accent" Content="{l:T 'Refresh'}" Command="{Binding RefreshCommand}" />
+          <Button Content="+" Command="{Binding ZoomInCommand}" MinWidth="36" HorizontalContentAlignment="Center" ToolTip.Tip="{l:T 'Zoom in'}" />
+          <Button Content="−" Command="{Binding ZoomOutCommand}" MinWidth="36" HorizontalContentAlignment="Center" ToolTip.Tip="{l:T 'Zoom out'}" />
+          <Button Content="{l:T 'Fit'}" Command="{Binding FitCommand}" />
+          <TextBox Width="240" Text="{Binding Search}" PlaceholderText="{l:T 'Search name, IP or MAC'}" />
+          <Button Content="{l:T 'Export SVG'}" Command="{Binding ExportCommand}" CommandParameter="svg" />
+          <Button Content="{l:T 'Export JSON'}" Command="{Binding ExportCommand}" CommandParameter="json" />
+          <Button Content="{l:T 'Export CSV'}" Command="{Binding ExportCommand}" CommandParameter="csv" />
+        </WrapPanel>
+        <WrapPanel>
+          <CheckBox IsChecked="{Binding ShowConfirmed}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Line StartPoint="0,0" EndPoint="22,0" Stroke="#1B7F3B" StrokeThickness="3" VerticalAlignment="Center" />
+              <TextBlock Text="{l:T 'Confirmed physical'}" />
+            </StackPanel>
+          </CheckBox>
+          <CheckBox IsChecked="{Binding ShowNeighbor}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Line StartPoint="0,0" EndPoint="22,0" Stroke="#1F5FBF" StrokeThickness="3" VerticalAlignment="Center" />
+              <TextBlock Text="LLDP/CDP" />
+            </StackPanel>
+          </CheckBox>
+          <CheckBox IsChecked="{Binding ShowSnmp}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Line StartPoint="0,0" EndPoint="22,0" Stroke="#6A4FB3" StrokeThickness="3" StrokeDashArray="3,1" VerticalAlignment="Center" />
+              <TextBlock Text="{l:T 'Forwarding table (SNMP)'}" />
+            </StackPanel>
+          </CheckBox>
+          <CheckBox IsChecked="{Binding ShowInferred}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Line StartPoint="0,0" EndPoint="22,0" Stroke="#B26A00" StrokeThickness="3" StrokeDashArray="1.5,1" VerticalAlignment="Center" />
+              <TextBlock Text="{l:T 'Inferred'}" />
+            </StackPanel>
+          </CheckBox>
+          <CheckBox IsChecked="{Binding ShowUnknown}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Line StartPoint="0,0" EndPoint="22,0" Stroke="#808890" StrokeThickness="3" StrokeDashArray="0.7,1.3" VerticalAlignment="Center" />
+              <TextBlock Text="{l:T 'Physical path unknown'}" />
+            </StackPanel>
+          </CheckBox>
+          <CheckBox Content="{l:T 'End devices'}" IsChecked="{Binding EndDevices}" />
+          <CheckBox Content="{l:T 'Devices without links'}" IsChecked="{Binding Unconnected}" />
+        </WrapPanel>
+      </StackPanel>
+
+      <Border Grid.Row="2" Grid.ColumnSpan="3" Classes="banner" Classes.error="{Binding IsError}" Margin="0,0,0,6"
+              IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+      </Border>
+      <TextBlock Grid.Row="3" Grid.ColumnSpan="3" Classes="label" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,6" />
+
+      <Border Grid.Row="4" Classes="card" Padding="1" ClipToBounds="True">
+        <v:TopologyCanvas Graph="{Binding Graph}" Arrangement="{Binding Arrangement}" SelectedId="{Binding SelectedId}"
+                          Matches="{Binding Matches}" Zoom="{Binding Zoom}" FitRequest="{Binding FitRequest}" />
+      </Border>
+
+      <Border Grid.Row="4" Grid.Column="2" Classes="card" Padding="12">
+        <Grid>
+          <TextBlock Classes="label" TextWrapping="Wrap" IsVisible="{Binding !HasSelection}"
+                     Text="{l:T 'Click a device in the drawing to see what is known about it and where each link comes from. Drag to move, turn the wheel to zoom.'}" />
+          <ScrollViewer IsVisible="{Binding HasSelection}">
+            <StackPanel Spacing="4">
+              <SelectableTextBlock Classes="heading" Text="{Binding SelectedTitle}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding SelectedFacts}" />
+              <WrapPanel>
+                <Button Content="{l:T 'Show switch'}" Command="{Binding ShowSwitchCommand}" IsVisible="{Binding CanShowSwitch}" />
+                <Button Content="{l:T 'Show in device list'}" Command="{Binding ShowDeviceCommand}" IsVisible="{Binding CanShowDevice}" />
+                <Button Content="{l:T 'Find port'}" Command="{Binding FindPortCommand}" IsVisible="{Binding CanFindPort}" />
+              </WrapPanel>
+              <ItemsControl ItemsSource="{Binding SelectedLinks}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LinkRow">
+                    <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="0,6">
+                      <StackPanel Spacing="2">
+                        <Button Content="{Binding Neighbor}" Padding="6,2"
+                                Command="{Binding $parent[ItemsControl].((vm:TopologyViewModel)DataContext).SelectCommand}"
+                                CommandParameter="{Binding NodeId}" />
+                        <TextBlock Text="{Binding Ports}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding Class}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Classes="label" Text="{Binding Source}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

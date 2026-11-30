@@ -1,0 +1,378 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:v="using:FieldNetworkAssistant.App.Views"
+             x:Class="FieldNetworkAssistant.App.Views.InfrastructureView"
+             x:DataType="vm:InfrastructureViewModel">
+  <UserControl.Styles>
+    <Style Selector="TabItem"><Setter Property="FontSize" Value="14" /><Setter Property="MinHeight" Value="34" /></Style>
+    <Style Selector="WrapPanel.bar > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+    <Style Selector="WrapPanel.buttons > Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>
+    <Style Selector="WrapPanel.buttons > CheckBox"><Setter Property="Margin" Value="0,0,16,6" /></Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="PageScroll">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=730}"
+          Margin="20,16" RowDefinitions="Auto,*">
+      <TextBlock Classes="title" Text="{Binding Title}" Margin="0,0,0,6" />
+      <TabControl Grid.Row="1" SelectedIndex="{Binding Tab, Mode=TwoWay}">
+
+        <!-- Switches and their tables -->
+        <TabItem Header="{l:T 'Switches'}">
+          <Grid x:DataType="vm:SwitchesViewModel" DataContext="{Binding Switches, DataType=vm:InfrastructureViewModel}"
+                RowDefinitions="Auto,Auto,Auto,Auto,150,*" Margin="0,6,0,0">
+            <WrapPanel Classes="bar">
+              <StackPanel>
+                <TextBlock Classes="label" Text="{l:T 'IP address'}" />
+                <TextBox Width="170" Text="{Binding NewAddress}" PlaceholderText="192.168.1.2" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text="{l:T 'SNMP profile'}" />
+                <ComboBox Width="230" ItemsSource="{Binding Profiles}" SelectedItem="{Binding Profile}" />
+              </StackPanel>
+              <StackPanel>
+                <TextBlock Classes="label" Text=" " />
+                <CheckBox Content="{l:T 'Read each VLAN (Cisco)'}" IsChecked="{Binding PerVlan}"
+                          ToolTip.Tip="{l:T 'Asks for the forwarding table of every VLAN separately, with community@vlan or the context vlan-N. Needed on Cisco IOS switches.'}" />
+              </StackPanel>
+            </WrapPanel>
+            <WrapPanel Grid.Row="1" Classes="buttons">
+              <Button Content="{l:T 'Add switch'}" Command="{Binding AddCommand}" />
+              <Button Classes="accent" Content="{l:T 'Read'}" Command="{Binding ReadCommand}" MinWidth="90" HorizontalContentAlignment="Center" />
+              <Button Content="{l:T 'Read all'}" Command="{Binding ReadAllCommand}" />
+              <Button Content="{l:T 'Cancel'}" Command="{Binding CancelCommand}" />
+              <Button Content="{l:T 'Save settings'}" Command="{Binding ApplyCommand}" />
+              <Button Content="{l:T 'Remove'}" Command="{Binding RemoveCommand}" />
+            </WrapPanel>
+            <Border Grid.Row="2" Classes="banner" Classes.error="{Binding IsError}" Margin="0,0,0,6"
+                    IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+            </Border>
+            <StackPanel Grid.Row="3" IsVisible="{Binding IsRunning}" Spacing="4" Margin="0,0,0,6">
+              <ProgressBar IsIndeterminate="True" />
+              <TextBlock Text="{Binding Progress}" />
+            </StackPanel>
+            <Border Grid.Row="4" Classes="card" Padding="0">
+              <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True" AutoGenerateColumns="False"
+                        CanUserResizeColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" SortMemberPath="AddressSort" Width="125" x:DataType="vm:SwitchRow" />
+                  <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" SortMemberPath="Name" Width="150" x:DataType="vm:SwitchRow" />
+                  <DataGridTextColumn Header="{l:T 'SNMP profile'}" Binding="{Binding Profile}" Width="180" x:DataType="vm:SwitchRow" />
+                  <DataGridTextColumn Header="{l:T 'Interfaces'}" Binding="{Binding Interfaces}" Width="130" x:DataType="vm:SwitchRow" />
+                  <DataGridTextColumn Header="{l:T 'MAC addresses'}" Binding="{Binding Addresses}" Width="140" x:DataType="vm:SwitchRow" />
+                  <DataGridTextColumn Header="{l:T 'Neighbours'}" Binding="{Binding Neighbors}" Width="90" x:DataType="vm:SwitchRow" />
+                  <DataGridTextColumn Header="{l:T 'PoE ports'}" Binding="{Binding Poe}" Width="120" x:DataType="vm:SwitchRow" />
+                  <DataGridTextColumn Header="{l:T 'Tables read'}" Binding="{Binding Read}" Width="175" x:DataType="vm:SwitchRow" />
+                  <DataGridTextColumn Header="{l:T 'State'}" Binding="{Binding State}" Width="260" x:DataType="vm:SwitchRow" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <TabControl Grid.Row="5" Margin="0,6,0,0">
+              <TabItem Header="{l:T 'Overview'}">
+                <ScrollViewer>
+                  <StackPanel Spacing="10">
+                    <SelectableTextBlock Text="{Binding Guidance}" TextWrapping="Wrap"
+                                         IsVisible="{Binding Guidance, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <Grid ColumnDefinitions="*,12,*">
+                      <ItemsControl ItemsSource="{Binding Summary}" VerticalAlignment="Top" />
+                      <ItemsControl Grid.Column="2" ItemsSource="{Binding Sections}" VerticalAlignment="Top" />
+                    </Grid>
+                  </StackPanel>
+                </ScrollViewer>
+              </TabItem>
+              <TabItem Header="{l:T 'Interfaces'}">
+                <DataGrid ItemsSource="{Binding Interfaces}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True" GridLinesVisibility="Horizontal">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="ifIndex" Binding="{Binding Index}" SortMemberPath="Index" Width="80" x:DataType="vm:InterfaceRow" />
+                    <DataGridTextColumn Header="{l:T 'Port'}" Binding="{Binding Name}" SortMemberPath="Name" Width="120" x:DataType="vm:InterfaceRow" />
+                    <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description}" SortMemberPath="Description" Width="200" x:DataType="vm:InterfaceRow" />
+                    <DataGridTextColumn Header="{l:T 'Link'}" Binding="{Binding Status}" SortMemberPath="Status" Width="130" x:DataType="vm:InterfaceRow" />
+                    <DataGridTextColumn Header="{l:T 'Speed'}" Binding="{Binding Speed}" Width="100" x:DataType="vm:InterfaceRow" />
+                    <DataGridTextColumn Header="PVID" Binding="{Binding Vlan}" Width="85" x:DataType="vm:InterfaceRow" />
+                    <DataGridTextColumn Header="LAG" Binding="{Binding Lag}" Width="80" x:DataType="vm:InterfaceRow" />
+                    <DataGridTextColumn Header="{l:T 'MAC addresses'}" Binding="{Binding Addresses}" Width="140" x:DataType="vm:InterfaceRow" />
+                    <DataGridTextColumn Header="{l:T 'Errors in / out'}" Binding="{Binding Errors}" Width="180" x:DataType="vm:InterfaceRow" />
+                    <DataGridTextColumn Header="MAC" Binding="{Binding Mac}" Width="155" x:DataType="vm:InterfaceRow" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </TabItem>
+              <TabItem Header="{l:T 'MAC addresses'}">
+                <Grid RowDefinitions="Auto,*">
+                  <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,6">
+                    <TextBox Width="280" Text="{Binding AddressFilter}" PlaceholderText="{l:T 'Search MAC, port, VLAN, device'}" />
+                    <TextBlock Classes="label" Text="{Binding AddressNote}" />
+                  </StackPanel>
+                  <DataGrid Grid.Row="1" ItemsSource="{Binding Addresses}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True" GridLinesVisibility="Horizontal">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Header="MAC" Binding="{Binding Mac}" SortMemberPath="Mac" Width="155" x:DataType="vm:AddressRow" />
+                      <DataGridTextColumn Header="{l:T 'Port'}" Binding="{Binding Port}" SortMemberPath="Port" Width="130" x:DataType="vm:AddressRow" />
+                      <DataGridTextColumn Header="VLAN" Binding="{Binding Vlan}" SortMemberPath="Vlan" Width="75" x:DataType="vm:AddressRow" />
+                      <DataGridTextColumn Header="{l:T 'Device'}" Binding="{Binding Device}" SortMemberPath="Device" Width="200" x:DataType="vm:AddressRow" />
+                      <DataGridTextColumn Header="{l:T 'Vendor'}" Binding="{Binding Vendor}" SortMemberPath="Vendor" Width="200" x:DataType="vm:AddressRow" />
+                      <DataGridTextColumn Header="{l:T 'Entry'}" Binding="{Binding Kind}" Width="140" x:DataType="vm:AddressRow" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </Grid>
+              </TabItem>
+              <TabItem Header="VLAN">
+                <DataGrid ItemsSource="{Binding Vlans}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True" GridLinesVisibility="Horizontal">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="VLAN" Binding="{Binding Id}" Width="90" x:DataType="vm:VlanRow" />
+                    <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" Width="240" x:DataType="vm:VlanRow" />
+                    <DataGridTextColumn Header="{l:T 'Filtering database'}" Binding="{Binding Database}" Width="170" x:DataType="vm:VlanRow" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </TabItem>
+              <TabItem Header="{l:T 'Neighbours'}">
+                <DataGrid ItemsSource="{Binding Neighbors}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True" GridLinesVisibility="Horizontal">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="{l:T 'Source'}" Binding="{Binding Protocol}" Width="115" x:DataType="vm:NeighborRow" />
+                    <DataGridTextColumn Header="{l:T 'Local port'}" Binding="{Binding LocalPort}" Width="150" x:DataType="vm:NeighborRow" />
+                    <DataGridTextColumn Header="{l:T 'Neighbour'}" Binding="{Binding Name}" Width="180" x:DataType="vm:NeighborRow" />
+                    <DataGridTextColumn Header="{l:T 'Remote port'}" Binding="{Binding RemotePort}" Width="160" x:DataType="vm:NeighborRow" />
+                    <DataGridTextColumn Header="{l:T 'IP address'}" Binding="{Binding Address}" Width="130" x:DataType="vm:NeighborRow" />
+                    <DataGridTextColumn Header="{l:T 'Capabilities'}" Binding="{Binding Capabilities}" Width="150" x:DataType="vm:NeighborRow" />
+                    <DataGridTextColumn Header="{l:T 'Platform'}" Binding="{Binding Platform}" Width="220" x:DataType="vm:NeighborRow" />
+                    <DataGridTextColumn Header="{l:T 'Note'}" Binding="{Binding Note}" Width="200" x:DataType="vm:NeighborRow" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </TabItem>
+              <TabItem Header="{l:T 'Hardware'}">
+                <DataGrid ItemsSource="{Binding Hardware}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True" GridLinesVisibility="Horizontal">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="{l:T 'Class'}" Binding="{Binding Class}" Width="130" x:DataType="vm:HardwareRow" />
+                    <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" Width="170" x:DataType="vm:HardwareRow" />
+                    <DataGridTextColumn Header="{l:T 'Model'}" Binding="{Binding Model}" Width="160" x:DataType="vm:HardwareRow" />
+                    <DataGridTextColumn Header="{l:T 'Serial number'}" Binding="{Binding Serial}" Width="150" x:DataType="vm:HardwareRow" />
+                    <DataGridTextColumn Header="{l:T 'Software'}" Binding="{Binding Software}" Width="120" x:DataType="vm:HardwareRow" />
+                    <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description}" Width="260" x:DataType="vm:HardwareRow" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </TabItem>
+            </TabControl>
+          </Grid>
+        </TabItem>
+
+        <!-- Switch port of a device -->
+        <TabItem Header="{l:T 'Find port'}">
+          <Grid x:DataType="vm:PortFinderViewModel" DataContext="{Binding Finder, DataType=vm:InfrastructureViewModel}"
+                RowDefinitions="Auto,Auto,Auto,*" Margin="0,6,0,0">
+            <StackPanel Spacing="6">
+              <WrapPanel Classes="buttons">
+                <TextBox Width="260" Margin="0,0,8,6" Text="{Binding Query}" PlaceholderText="{l:T 'MAC or IP address of the device'}">
+                  <TextBox.KeyBindings>
+                    <KeyBinding Gesture="Enter" Command="{Binding FindCommand}" />
+                  </TextBox.KeyBindings>
+                </TextBox>
+                <Button Classes="accent" Content="{l:T 'Find port'}" Command="{Binding FindCommand}" />
+              </WrapPanel>
+              <TextBlock Classes="label" Text="{Binding DataSummary}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border Grid.Row="1" Classes="banner" Classes.error="{Binding IsError}" Margin="0,6"
+                    IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+            </Border>
+            <StackPanel Grid.Row="2" Spacing="4" Margin="0,6">
+              <SelectableTextBlock Text="{Binding Result}" TextWrapping="Wrap" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Notes}" TextWrapping="Wrap" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="3">
+              <ItemsControl ItemsSource="{Binding Cards}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PortCard">
+                    <Border Classes="card" Margin="0,0,0,10">
+                      <StackPanel Spacing="4">
+                        <WrapPanel>
+                          <TextBlock Classes="heading" Text="{Binding Title}" Margin="0,0,12,6" />
+                          <TextBlock Text="{Binding Confidence}" Classes.good="{Binding IsBest}" Margin="0,2,12,0" />
+                          <Button Content="{l:T 'Show switch'}"
+                                  Command="{Binding $parent[ItemsControl].((vm:PortFinderViewModel)DataContext).ShowSwitchCommand}"
+                                  CommandParameter="{Binding SwitchAddress}" />
+                        </WrapPanel>
+                        <ItemsControl ItemsSource="{Binding Facts}" />
+                        <TextBlock Classes="label" Text="{l:T 'Evidence'}" Margin="0,6,0,0" />
+                        <SelectableTextBlock Text="{Binding Evidence}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
+        </TabItem>
+
+        <!-- Power over Ethernet -->
+        <TabItem Header="PoE">
+          <Grid x:DataType="vm:PoeViewModel" DataContext="{Binding Poe, DataType=vm:InfrastructureViewModel}"
+                RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Margin="0,6,0,0">
+            <WrapPanel Classes="buttons">
+              <ComboBox Width="300" Margin="0,0,12,6" ItemsSource="{Binding Switches}" SelectedItem="{Binding Switch}" PlaceholderText="{l:T 'Switch'}" />
+              <CheckBox Content="{l:T 'Faults and warnings only'}" IsChecked="{Binding ProblemsOnly}" />
+              <Button Content="{l:T 'Export CSV'}" Command="{Binding ExportCommand}" />
+            </WrapPanel>
+            <Border Grid.Row="1" Classes="banner" Classes.error="{Binding IsError}" Margin="0,0,0,6"
+                    IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+            </Border>
+            <TextBlock Grid.Row="2" Text="{Binding Summary}" TextWrapping="Wrap" Margin="0,0,0,6" />
+            <ScrollViewer Grid.Row="3" MaxHeight="210">
+              <ItemsControl ItemsSource="{Binding Supplies}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PoeSupplyCard">
+                    <Border Classes="card" Width="330" Margin="0,0,10,8" Padding="12">
+                      <StackPanel>
+                        <TextBlock Classes="heading" Text="{Binding Title}" />
+                        <ItemsControl ItemsSource="{Binding Facts}" />
+                        <TextBlock Classes="bad" Text="{Binding Findings}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <Border Grid.Row="4" Classes="card" Padding="0">
+              <DataGrid ItemsSource="{Binding Ports}" IsReadOnly="True" AutoGenerateColumns="False" CanUserResizeColumns="True" GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="{l:T 'Port'}" Binding="{Binding Port}" SortMemberPath="Number" Width="170" x:DataType="vm:PoeRow" />
+                  <DataGridTextColumn Header="{l:T 'State'}" Binding="{Binding State}" SortMemberPath="State" Width="140" x:DataType="vm:PoeRow" />
+                  <DataGridTextColumn Header="{l:T 'Class'}" Binding="{Binding Class}" Width="95" x:DataType="vm:PoeRow" />
+                  <DataGridTextColumn Header="{l:T 'Class limit'}" Binding="{Binding ClassLimit}" Width="145" x:DataType="vm:PoeRow" />
+                  <DataGridTextColumn Header="{l:T 'Allocated'}" Binding="{Binding Allocated}" Width="120" x:DataType="vm:PoeRow" />
+                  <DataGridTextColumn Header="{l:T 'Consumption'}" Binding="{Binding Consumption}" Width="120" x:DataType="vm:PoeRow" />
+                  <DataGridTextColumn Header="{l:T 'Maximum'}" Binding="{Binding Maximum}" Width="115" x:DataType="vm:PoeRow" />
+                  <DataGridTemplateColumn Header="{l:T 'Findings'}" Width="420">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate x:DataType="vm:PoeRow">
+                        <TextBlock Text="{Binding Findings}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,4" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <TextBlock Grid.Row="5" Classes="label" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Text="{l:T 'Read only: ports cannot be switched from here. The class limit is what IEEE 802.3 provides to the class, not a measurement. Power per port comes only from the Cisco extension MIB; other values come from POWER-ETHERNET-MIB. The interface of a PoE port is inferred.'}" />
+          </Grid>
+        </TabItem>
+
+        <!-- Announcements heard on the cable -->
+        <TabItem Header="{l:T 'Cable neighbours'}">
+          <Grid x:DataType="vm:NeighborListenViewModel" DataContext="{Binding Neighbors, DataType=vm:InfrastructureViewModel}"
+                RowDefinitions="Auto,Auto,Auto,*" Margin="0,6,0,0">
+            <StackPanel Spacing="4">
+              <WrapPanel Classes="bar">
+                <StackPanel>
+                  <TextBlock Classes="label" Text="{l:T 'Interface'}" />
+                  <ComboBox Width="270" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+                </StackPanel>
+                <StackPanel>
+                  <TextBlock Classes="label" Text="{l:T 'Capture method'}" />
+                  <ComboBox Width="260" ItemsSource="{Binding Method.Methods}" SelectedItem="{Binding Method.Method}" />
+                </StackPanel>
+                <StackPanel>
+                  <TextBlock Classes="label" Text="{l:T 'Duration, seconds'}" />
+                  <NumericUpDown Value="{Binding Seconds}" Minimum="5" Maximum="600" />
+                </StackPanel>
+              </WrapPanel>
+              <TextBlock Classes="label" Text="{Binding Method.Detail}" TextWrapping="Wrap" />
+              <WrapPanel Classes="buttons">
+                <Button Classes="accent" Content="{l:T 'Listen'}" Command="{Binding ListenCommand}" />
+                <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+              </WrapPanel>
+            </StackPanel>
+            <Border Grid.Row="1" Classes="banner" Classes.error="{Binding IsError}" Margin="0,0,0,6"
+                    IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+            </Border>
+            <StackPanel Grid.Row="2" Spacing="4" Margin="0,0,0,6">
+              <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
+              <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+            </StackPanel>
+            <ScrollViewer Grid.Row="3">
+              <ItemsControl ItemsSource="{Binding Cards}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NeighborCard">
+                    <Border Classes="card" Margin="0,0,0,10">
+                      <StackPanel Spacing="4">
+                        <TextBlock Classes="heading" Text="{Binding Title}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Facts}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
+        </TabItem>
+
+        <!-- SNMP credential profiles -->
+        <TabItem Header="{l:T 'SNMP profiles'}">
+          <Grid x:DataType="vm:ProfilesViewModel" DataContext="{Binding Profiles, DataType=vm:InfrastructureViewModel}"
+                ColumnDefinitions="*,12,330" RowDefinitions="Auto,*" Margin="0,6,0,0">
+            <Border Grid.ColumnSpan="3" Classes="banner" Classes.error="{Binding IsError}" Margin="0,0,0,6"
+                    IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+            </Border>
+            <Grid Grid.Row="1" RowDefinitions="*,Auto">
+              <Border Classes="card" Padding="0">
+                <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" IsReadOnly="True" AutoGenerateColumns="False"
+                          CanUserResizeColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" Width="170" x:DataType="vm:SnmpProfileRow" />
+                    <DataGridTextColumn Header="{l:T 'SNMP version'}" Binding="{Binding Version}" Width="140" x:DataType="vm:SnmpProfileRow" />
+                    <DataGridTextColumn Header="{l:T 'User name'}" Binding="{Binding UserName}" Width="165" x:DataType="vm:SnmpProfileRow" />
+                    <DataGridTextColumn Header="{l:T 'Secrets'}" Binding="{Binding Secrets}" Width="210" x:DataType="vm:SnmpProfileRow" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </Border>
+              <TextBlock Grid.Row="1" Classes="label" TextWrapping="Wrap" Margin="0,6,0,0"
+                         Text="{l:T 'Profiles belong to the site. Passwords and community strings are kept by Windows for your account; they are not written to program files, logs, reports or exported sites.'}" />
+            </Grid>
+            <ScrollViewer Grid.Row="1" Grid.Column="2">
+              <Border Classes="card" Padding="12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="label" Text="{l:T 'Profile name'}" />
+                  <TextBox Text="{Binding Name}" />
+                  <TextBlock Classes="label" Text="{l:T 'SNMP version'}" />
+                  <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Versions}" SelectedItem="{Binding Version}" />
+                  <StackPanel IsVisible="{Binding IsCommunity}" Spacing="4">
+                    <TextBlock Classes="label" Text="{l:T 'Community'}" />
+                    <TextBox Text="{Binding Community}" PasswordChar="●" PlaceholderText="{Binding SecretHint}" />
+                  </StackPanel>
+                  <StackPanel IsVisible="{Binding IsUser}" Spacing="4">
+                    <TextBlock Classes="label" Text="{l:T 'User name'}" />
+                    <TextBox Text="{Binding UserName}" />
+                    <TextBlock Classes="label" Text="{l:T 'Authentication'}" />
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding AuthChoices}" SelectedItem="{Binding Auth}" />
+                    <TextBlock Classes="label" Text="{l:T 'Authentication password'}" />
+                    <TextBox Text="{Binding AuthPassword}" PasswordChar="●" PlaceholderText="{Binding SecretHint}" />
+                    <TextBlock Classes="label" Text="{l:T 'Encryption'}" />
+                    <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding PrivChoices}" SelectedItem="{Binding Priv}" />
+                    <TextBlock Classes="label" Text="{l:T 'Privacy password'}" />
+                    <TextBox Text="{Binding PrivPassword}" PasswordChar="●" PlaceholderText="{Binding SecretHint}" />
+                    <TextBlock Classes="label" Text="{l:T 'Context name (usually empty)'}" />
+                    <TextBox Text="{Binding ContextName}" />
+                  </StackPanel>
+                  <TextBlock Classes="label" Text="{l:T 'UDP port'}" />
+                  <NumericUpDown Value="{Binding Port}" Minimum="1" Maximum="65535" />
+                  <TextBlock Classes="label" Text="{l:T 'Timeout, ms'}" />
+                  <NumericUpDown Value="{Binding TimeoutMilliseconds}" Minimum="200" Maximum="30000" Increment="500" />
+                  <TextBlock Classes="label" Text="{l:T 'Retries'}" />
+                  <NumericUpDown Value="{Binding Retries}" Minimum="0" Maximum="5" />
+                  <CheckBox Content="{l:T 'Store the secrets in Windows'}" IsChecked="{Binding Keep}" IsEnabled="{Binding CanKeep}" />
+                  <WrapPanel Classes="buttons" Margin="0,6,0,0">
+                    <Button Classes="accent" Content="{l:T 'Save'}" Command="{Binding SaveCommand}" />
+                    <Button Content="{l:T 'New'}" Command="{Binding NewCommand}" />
+                    <Button Content="{l:T 'Delete'}" Command="{Binding DeleteCommand}" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
+            </ScrollViewer>
+          </Grid>
+        </TabItem>
+      </TabControl>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

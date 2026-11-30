@@ -1,5 +1,6 @@
 using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
+using FieldNetworkAssistant.Core.Capture;
 using FieldNetworkAssistant.Core.Configuration;
 using FieldNetworkAssistant.Core.Diagnostics;
 using FieldNetworkAssistant.Core.Fingerprinting;
@@ -42,6 +43,15 @@ public sealed record PlatformServices(
     public ITtlProbe TtlProbe { get; init; } = NoDiagnostics.Instance;
 
     public ICredentialStore Credentials { get; init; } = NoCredentialStore.Instance;
+
+    /// <summary>Whether the packet monitor of Windows is there.</summary>
+    public bool HasPacketMonitor { get; init; }
+
+    /// <summary>The capture library the user installed (Npcap), or null.</summary>
+    public Func<PcapLibrary?>? CaptureLibrary { get; init; }
+
+    /// <summary>The ways of capturing; null means those above. Tests supply simulated ones.</summary>
+    public IReadOnlyList<ICaptureBackend>? CaptureBackends { get; init; }
 
     /// <summary>Where ONVIF probes go; null is the standard multicast group. Tests point it at a local responder.</summary>
     public System.Net.IPEndPoint? DiscoveryDestination { get; init; }
@@ -129,6 +139,8 @@ public sealed class AppServices : IAsyncDisposable
         Mib = SnmpMib.Load(Path.Combine(dataDirectory, "snmp-mibs.json"));
         RtspPaths = RtspLibrary.Load(Path.Combine(dataDirectory, "rtsp-paths.json"));
         RtspSearch = new RtspPathSearch(Rtsp);
+        CaptureBackends = platform.CaptureBackends
+            ?? [new PktmonBackend(platform.Broker, () => platform.HasPacketMonitor, log), new NpcapBackend(platform.CaptureLibrary ?? (() => null), log)];
         Ssdp = new SsdpDiscovery(log);
         UpnpDescriptions = new UpnpDescriptionClient(log);
         Configuration = new AutoConfigurationService(platform.Environment, platform.Broker, platform.Arp, Settings, log, configurationOptions, platform.Wireless);
@@ -241,6 +253,8 @@ public sealed class AppServices : IAsyncDisposable
     public RtspLibrary RtspPaths { get; }
 
     public RtspPathSearch RtspSearch { get; }
+
+    public IReadOnlyList<ICaptureBackend> CaptureBackends { get; }
 
     public UpnpDescriptionClient UpnpDescriptions { get; }
 

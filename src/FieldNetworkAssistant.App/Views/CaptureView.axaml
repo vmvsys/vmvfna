@@ -1,0 +1,138 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             xmlns:v="using:FieldNetworkAssistant.App.Views"
+             x:Class="FieldNetworkAssistant.App.Views.CaptureView"
+             x:DataType="vm:CaptureViewModel">
+  <UserControl.Styles>
+    <Style Selector="WrapPanel.bar > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
+    <Style Selector="WrapPanel.buttons > Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>
+    <Style Selector="WrapPanel.buttons > CheckBox"><Setter Property="Margin" Value="0,0,16,6" /></Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="PageScroll">
+    <Grid Margin="20,16" RowDefinitions="Auto,*,210">
+      <Grid.Height>
+        <MultiBinding Converter="{x:Static v:FillBelow.Instance}" ConverterParameter="400">
+          <Binding Path="#PageScroll.Viewport.Height" />
+          <Binding Path="#Upper.Bounds.Height" />
+        </MultiBinding>
+      </Grid.Height>
+      <StackPanel x:Name="Upper">
+      <TextBlock Classes="title" Text="{Binding Title}" Margin="0,0,0,8" />
+
+      <StackPanel IsEnabled="{Binding !IsRunning}">
+        <WrapPanel Classes="bar">
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Interface'}" />
+            <ComboBox Width="250" ItemsSource="{Binding Network.Adapters}" SelectedItem="{Binding Network.SelectedAdapter}" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Capture method'}" />
+            <ComboBox Width="260" ItemsSource="{Binding Method.Methods}" SelectedItem="{Binding Method.Method}" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Protocol'}" />
+            <ComboBox Width="90" ItemsSource="{Binding Protocols}" SelectedItem="{Binding Protocol}" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Address'}" />
+            <TextBox Width="140" Text="{Binding Host}" PlaceholderText="{l:T 'any'}" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Port'}" />
+            <TextBox Width="75" Text="{Binding PortText}" PlaceholderText="{l:T 'any'}" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="VLAN" />
+            <TextBox Width="70" Text="{Binding VlanText}" PlaceholderText="{l:T 'any'}" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding Method.SupportsExpressions}">
+            <TextBlock Classes="label" Text="{l:T 'Filter expression (replaces the fields)'}" />
+            <TextBox Width="260" Text="{Binding Expression}" PlaceholderText="tcp port 554 and host 192.168.1.20" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'Duration, seconds'}" />
+            <NumericUpDown Value="{Binding Seconds}" Minimum="1" Maximum="3600" Increment="10" />
+          </StackPanel>
+          <StackPanel IsVisible="{Binding Method.SupportsExpressions}">
+            <TextBlock Classes="label" Text="{l:T 'Packet limit'}" />
+            <NumericUpDown Value="{Binding MaxPackets}" Minimum="1" Maximum="1000000" Increment="1000" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text="{l:T 'File limit, MB'}" />
+            <NumericUpDown Value="{Binding Megabytes}" Minimum="1" Maximum="1024" Increment="10" />
+          </StackPanel>
+          <StackPanel>
+            <TextBlock Classes="label" Text=" " />
+            <CheckBox Content="{l:T 'First 128 bytes only'}" IsChecked="{Binding HeadersOnly}" />
+          </StackPanel>
+        </WrapPanel>
+        <TextBlock Classes="label" Text="{Binding Method.Detail}" TextWrapping="Wrap" Margin="0,0,0,6" />
+      </StackPanel>
+
+      <StackPanel Spacing="6">
+        <WrapPanel Classes="buttons">
+          <Button Classes="accent" Content="{l:T 'Start capture'}" Command="{Binding StartCommand}" />
+          <Button Content="{l:T 'Stop'}" Command="{Binding StopCommand}" />
+          <Button Content="{l:T 'Open a file'}" Command="{Binding OpenCommand}" />
+          <Button Content="{l:T 'Show folder'}" Command="{Binding ShowFolderCommand}" />
+        </WrapPanel>
+        <Border Classes="banner warning">
+          <TextBlock TextWrapping="Wrap"
+                     Text="{l:T 'Captured traffic can contain passwords and personal data. Capture only networks you are allowed to examine. Files stay on this computer and are never added to reports.'}" />
+        </Border>
+        <Border Classes="banner" Classes.error="{Binding IsError}"
+                IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+        </Border>
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsRunning}" />
+        <SelectableTextBlock Text="{Binding Status}" TextWrapping="Wrap" FontWeight="SemiBold" />
+        <SelectableTextBlock Classes="label" Text="{Binding File}" TextWrapping="Wrap" IsVisible="{Binding File, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,6">
+        <TextBox Width="320" Text="{Binding DisplayText}" PlaceholderText="{l:T 'Show only, for example: rtsp 10.0.0.20 !arp'}" />
+        <TextBlock Classes="label" Text="{Binding CountText}" />
+      </StackPanel>
+      </StackPanel>
+
+      <Border Grid.Row="1" Classes="card" Padding="0">
+        <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedPacket}" IsReadOnly="True" AutoGenerateColumns="False"
+                  CanUserResizeColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="№" Binding="{Binding Number}" SortMemberPath="Number" Width="70" x:DataType="vm:PacketRow" />
+            <DataGridTextColumn Header="{l:T 'Time, s'}" Binding="{Binding Time}" Width="100" x:DataType="vm:PacketRow" />
+            <DataGridTextColumn Header="{l:T 'Source'}" Binding="{Binding Source}" SortMemberPath="Source" Width="170" x:DataType="vm:PacketRow" />
+            <DataGridTextColumn Header="{l:T 'Destination'}" Binding="{Binding Destination}" SortMemberPath="Destination" Width="170" x:DataType="vm:PacketRow" />
+            <DataGridTextColumn Header="{l:T 'Protocol'}" Binding="{Binding Protocol}" SortMemberPath="Protocol" Width="115" x:DataType="vm:PacketRow" />
+            <DataGridTextColumn Header="{l:T 'Length'}" Binding="{Binding Length}" SortMemberPath="Length" Width="100" x:DataType="vm:PacketRow" />
+            <DataGridTextColumn Header="{l:T 'Information'}" Binding="{Binding Info}" Width="460" x:DataType="vm:PacketRow" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </Border>
+
+      <Grid Grid.Row="2" ColumnDefinitions="*,12,*" Margin="0,8,0,0">
+        <Border Classes="card" Padding="10">
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding Details}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:PacketSection">
+                  <StackPanel Margin="0,0,0,6">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                    <ItemsControl ItemsSource="{Binding Fields}" Margin="12,0,0,0" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Border>
+        <Border Grid.Column="2" Classes="card" Padding="10">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto">
+            <SelectableTextBlock Text="{Binding Hex}" FontFamily="Cascadia Mono, Consolas, Menlo, monospace" FontSize="12" />
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

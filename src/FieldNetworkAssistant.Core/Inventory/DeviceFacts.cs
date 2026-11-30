@@ -98,6 +98,24 @@ public sealed record RtpReception
     public double KilobitsPerSecond => Seconds > 0 ? Bytes * 8 / 1000.0 / Seconds : 0;
 }
 
+/// <summary>The switch port a device was found on, from the tables read from the switches.</summary>
+public sealed record SwitchPortFacts
+{
+    public string SwitchName { get; init; } = string.Empty;
+
+    public string SwitchAddress { get; init; } = string.Empty;
+
+    public string Port { get; init; } = string.Empty;
+
+    public IReadOnlyList<int> Vlans { get; init; } = [];
+
+    /// <summary>How far the tables support it.</summary>
+    public Infrastructure.PortConfidence Confidence { get; init; }
+
+    /// <summary>When the switch tables were read.</summary>
+    public DateTimeOffset Checked { get; init; }
+}
+
 /// <summary>What a device reported over SNMP. The community or password used is never part of it.</summary>
 public sealed record SnmpFacts
 {

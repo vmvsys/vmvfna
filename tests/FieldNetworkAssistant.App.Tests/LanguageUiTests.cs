@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Net;
 using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -64,7 +65,7 @@ public class LanguageSelectionTests
         await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.Status.StartsWith("Активен")));
 
         Assert.Equal(
-            ["Обзор", "Сетевые интерфейсы", "Инспектор DHCP", "Сканер сети", "Трассировка", "Таблица маршрутов", "Поиск ONVIF", "Поиск UPnP", "Проверка RTSP", "SNMP", "Устройства", "Мониторинг", "Профили объектов", "Отчёты", "Настройки"],
+            ["Обзор", "Сетевые интерфейсы", "Инспектор DHCP", "Сканер сети", "Трассировка", "Таблица маршрутов", "Поиск ONVIF", "Поиск UPnP", "Проверка RTSP", "SNMP", "Инфраструктура", "Захват пакетов", "Устройства", "Топология", "Мониторинг", "Профили объектов", "Отчёты", "Настройки", "О программе"],
             h.Vm.Pages.Select(p => p.Title));
         Assert.StartsWith("Готово за", h.Vm.Scanner.ProgressText);
         Assert.StartsWith("Ответ на ping:", h.Vm.Scanner.RespondedText);
@@ -134,9 +135,17 @@ public class LayoutTests
         || text is "Gate camera" or "ICMP ping" || text.StartsWith("Lab ", StringComparison.Ordinal)
         // Network names and the names of Wi-Fi standards.
         || text.StartsWith("Neighbour", StringComparison.Ordinal) || text.StartsWith("Example Networks", StringComparison.Ordinal) || text.StartsWith("Guest network", StringComparison.Ordinal)
-        || text.StartsWith("Workshop router", StringComparison.Ordinal) || text.StartsWith("workshop pass", StringComparison.Ordinal);
+        || text.StartsWith("Workshop router", StringComparison.Ordinal) || text.StartsWith("workshop pass", StringComparison.Ordinal)
+        // What the simulated switch reports about itself and its neighbours.
+        || text is "Entrance camera" or "Floor 2 cameras" || text.Contains("sw-core", StringComparison.Ordinal) || text.Contains("sw-access", StringComparison.Ordinal)
+        || text.Contains("phone-reception", StringComparison.Ordinal) || text.Contains("sw-lab", StringComparison.Ordinal) || text.StartsWith("cisco ", StringComparison.Ordinal)
+        || text.Contains("GigabitEthernet", StringComparison.Ordinal) || text.Contains("description", StringComparison.Ordinal) && text.Contains("1/0/", StringComparison.Ordinal)
+        // The product name, and the licences of the components, which are named as their authors name them.
+        || text.StartsWith("Field Network Assistant", StringComparison.Ordinal) || text.Contains("SIL Open Font License", StringComparison.Ordinal)
+        // An example of the filter language of libpcap.
+        || text == "tcp port 554 and host 192.168.1.20";
 
-    private static async Task<Harness> PopulatedAsync(bool russian, double width, double height, System.Net.IPEndPoint discovery, int cameraPort, System.Net.IPEndPoint ssdp, int agentPort)
+    private static async Task<Harness> PopulatedAsync(bool russian, double width, double height, System.Net.IPEndPoint discovery, int cameraPort, System.Net.IPEndPoint ssdp, int agentPort, int switchPort)
     {
         var h = new Harness(systemRussian: russian, discovery: discovery, ssdp: ssdp);
         h.Network.Put(FakeNetwork.Wifi(FakeNetwork.Dhcp("192.168.1.60/24")) with { Gateways = [A("192.168.1.1")] });
@@ -212,6 +221,47 @@ public class LayoutTests
         h.Vm.Snmp.Input.Community = Core.Tests.FakeSnmpAgent.Community;
         await h.Vm.Snmp.QueryCommand.ExecuteAsync(null);
         Assert.NotNull(h.Vm.Snmp.Result);
+        // A switch with its tables, a profile for it, and a camera known in the device list.
+        var infrastructure = h.Vm.Infrastructure;
+        infrastructure.Profiles.Name = russian ? "Коммутаторы объекта" : "Site switches";
+        infrastructure.Profiles.Version = infrastructure.Profiles.Versions[1];
+        infrastructure.Profiles.Community = Core.Tests.FakeSnmpAgent.Community;
+        infrastructure.Profiles.Port = switchPort;
+        infrastructure.Profiles.SaveCommand.Execute(null);
+        Assert.Single(infrastructure.Profiles.Rows);
+        h.Services.Inventory.Update(new Core.Inventory.DeviceRecord
+        {
+            IpAddress = A("127.0.0.51"), Mac = MacAddress.Parse(LabNetwork.Camera1), Description = "Gate camera", Category = Core.Inventory.DeviceCategory.Camera,
+        });
+        infrastructure.Switches.NewAddress = "127.0.0.1";
+        infrastructure.Switches.AddCommand.Execute(null);
+        await infrastructure.Switches.ReadCommand.ExecuteAsync(null);
+        Assert.NotEmpty(infrastructure.Switches.Interfaces);
+        infrastructure.Finder.Query = "127.0.0.51";
+        infrastructure.Finder.FindCommand.Execute(null);
+        Assert.NotEmpty(infrastructure.Finder.Cards);
+        h.Vm.CurrentPage = infrastructure;
+        infrastructure.Neighbors.Seconds = 5;
+        var listening = infrastructure.Neighbors.ListenCommand.ExecuteAsync(null);
+        await Harness.Until(() => infrastructure.Neighbors.IsRunning);
+        await Task.Delay(300);
+        infrastructure.Neighbors.Stop();
+        await listening;
+
+        // A finished capture with a packet opened.
+        h.Vm.CurrentPage = h.Vm.Capture;
+        h.Vm.Capture.Method.Method = h.Vm.Capture.Method.Methods[1];
+        var capturing = h.Vm.Capture.StartCommand.ExecuteAsync(null);
+        await Harness.Until(() => h.Vm.Capture.Rows.Count == 4);
+        h.Vm.Capture.Stop();
+        await capturing;
+        h.Vm.Capture.SelectedPacket = h.Vm.Capture.Rows[2];
+
+        h.Vm.CurrentPage = h.Vm.Topology;
+        await h.Vm.Topology.RefreshAsync();
+        await Harness.Until(() => h.Vm.Topology.Graph is { Edges.Count: > 0 });
+        h.Vm.Topology.Search = "sw-access";
+
         h.Vm.Devices.SelectedRow = h.Vm.Devices.Rows.Single(r => r.Ip == "127.0.0.1");
         return h;
     }
@@ -237,14 +287,22 @@ public class LayoutTests
         await using var description = Loopback.UpnpDevice();
         await using var upnp = Loopback.Ssdp(description.Port);
         await using var agent = new FakeSnmpAgent();
-        await using var h = await PopulatedAsync(russian, width, height, responder.EndPoint, camera.Port, upnp.EndPoint, agent.Port);
+        await using var switchAgent = LabNetwork.AccessSwitch();
+        await using var h = await PopulatedAsync(russian, width, height, responder.EndPoint, camera.Port, upnp.EndPoint, agent.Port, switchAgent.Port);
+
+        // Packets are shown with the names their protocols use, like in any analyser.
+        var packetTexts = h.Vm.Capture.Rows.SelectMany(r => new[] { r.Info, r.Source, r.Destination })
+            .Concat(h.Vm.Capture.Details.SelectMany(s => s.Fields.SelectMany(f => new[] { f.Label, f.Value, s.Name })))
+            .Append(h.Vm.Capture.Hex)
+            .ToHashSet(StringComparer.Ordinal);
+        bool Data(string text) => IsData(text) || packetTexts.Contains(text);
         var problems = new List<string>();
         var english = new SortedSet<string>(StringComparer.Ordinal);
 
         async Task ExamineAsync(string name)
         {
             await h.ScreenshotAsync($"{(russian ? "ru" : "en")}-{width:0}-{name}");
-            problems.AddRange(LayoutAudit.Find(h.Window, IsData).Select(p => $"{name}: {p}"));
+            problems.AddRange(LayoutAudit.Find(h.Window, Data).Select(p => $"{name}: {p}"));
 
             // In a window of ordinary size a table page fills it exactly, without scrolling as a whole.
             if (height >= 800 && h.Window.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(s => s.Name == "PageScroll" && s.IsEffectivelyVisible) is { } whole
@@ -263,7 +321,7 @@ public class LayoutTests
             {
                 foreach (var block in h.Window.GetVisualDescendants().OfType<TextBlock>())
                 {
-                    if (block.IsEffectivelyVisible && block.Text is { } text && !IsData(text) && EnglishPhrase.IsMatch(text))
+                    if (block.IsEffectivelyVisible && block.Text is { } text && !Data(text) && EnglishPhrase.IsMatch(text))
                     {
                         english.Add($"{name}: {text}");
                     }
@@ -318,6 +376,32 @@ public class LayoutTests
             }
 
             await ScrollThroughAsync(page.GetType().Name.Replace("ViewModel", string.Empty));
+            if (page == h.Vm.Infrastructure)
+            {
+                // Every tab, and every table of the switch.
+                var inner = h.Window.GetVisualDescendants().OfType<TabControl>().Last();
+                h.Vm.Infrastructure.Tab = InfrastructureViewModel.SwitchesTab;
+                await Harness.SettleAsync(200);
+                inner = h.Window.GetVisualDescendants().OfType<TabControl>().Last();
+                for (var index = 0; index < 6; index++)
+                {
+                    inner.SelectedIndex = index;
+                    await Harness.SettleAsync(200);
+                    await ExamineAsync($"Switch{index}");
+                }
+
+                foreach (var (tab, name) in new[] { (InfrastructureViewModel.FindTab, "Find"), (InfrastructureViewModel.PoeTab, "Poe"), (InfrastructureViewModel.NeighborsTab, "Cable"), (InfrastructureViewModel.ProfilesTab, "Profiles") })
+                {
+                    h.Vm.Infrastructure.Tab = tab;
+                    await Harness.SettleAsync(250);
+                    await ExamineAsync(name);
+                    await ScrollThroughAsync(name);
+                }
+
+                h.Vm.Infrastructure.Tab = InfrastructureViewModel.SwitchesTab;
+                await Harness.SettleAsync(150);
+            }
+
             if (page == h.Vm.Scanner)
             {
                 // The change log that the device details cover.

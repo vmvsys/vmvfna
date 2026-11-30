@@ -52,6 +52,10 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
 
     public void QuerySnmp(Ipv4Address address) => main.OpenSnmp(address);
 
+    public void FindSwitchPort(MacAddress? mac, Ipv4Address address) => main.FindSwitchPort(mac, address);
+
+    public void ShowSwitch(string address) => main.ShowSwitch(address);
+
     /// <summary>Gentle identification on request: well-known ports, the start web page and RTSP OPTIONS.</summary>
     public async Task<string> IdentifyAsync(Ipv4Address address, CancellationToken cancellationToken = default)
     {
@@ -245,6 +249,9 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
     /// <summary>What diagnostic tools found out about the device. Read only.</summary>
     [ObservableProperty]
     private IReadOnlyList<Field> _foundFacts = [];
+
+    [ObservableProperty]
+    private bool _hasSwitchPort;
 
     public DeviceDetailsViewModel(DeviceActions actions, Ipv4Address address, HostResult? host, DeviceRecord? record)
     {
@@ -500,6 +507,15 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
             }
         }
 
+        HasSwitchPort = record?.SwitchPort is not null;
+        if (record?.SwitchPort is { } port)
+        {
+            Add(L.T("Switch"), $"{port.SwitchName} ({port.SwitchAddress})");
+            Add(L.T("Switch port"), $"{port.Port} — {PortFinderViewModel.ConfidenceName(port.Confidence)}");
+            Add("VLAN", string.Join(", ", port.Vlans));
+            Add(L.T("Port known as of"), ReportBuilder.Time(port.Checked));
+        }
+
         if (record?.Onvif is { } onvif)
         {
             Add(L.T("ONVIF name"), onvif.Name);
@@ -589,6 +605,18 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
 
     [RelayCommand]
     private void QuerySnmp() => _actions.QuerySnmp(Address);
+
+    [RelayCommand]
+    private void FindSwitchPort() => _actions.FindSwitchPort(CurrentRecord()?.Mac ?? (MacAddress.TryParse(MacText, out var mac) ? mac : null), Address);
+
+    [RelayCommand]
+    private void ShowSwitch()
+    {
+        if (CurrentRecord()?.SwitchPort is { } port)
+        {
+            _actions.ShowSwitch(port.SwitchAddress);
+        }
+    }
 
     private void Load(DeviceRecord record)
     {
