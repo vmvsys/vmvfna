@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "verified": "2026-11-30",
+  "manufacturers": [
+    {
+      "id": "hikvision",
+      "name": "Hikvision",
+      "match": ["Hikvision", "Hangzhou Hikvision"],
+      "profiles": [
+        {
+          "id": "hikvision-channels",
+          "family": "IPC, NVR, DVR, encoders",
+          "deviceTypes": ["camera", "recorder", "encoder"],
+          "firstChannel": 1,
+          "maxChannel": 256,
+          "streams": [
+            { "id": "main", "path": "/Streaming/Channels/{channel}01" },
+            { "id": "sub", "path": "/Streaming/Channels/{channel}02" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "The path ends with the channel number followed by the stream number (01 main, 02 sub). The camera article shows channel 1, the recorder article channels 17 and 19. The support article also mentions port 10554 for access with authentication; check the RTSP port set on the device.",
+          "notesRu": "Путь заканчивается номером канала и номером потока (01 — основной, 02 — дополнительный). В статье для камер приведён канал 1, для регистраторов — каналы 17 и 19. В статье поддержки также упоминается порт 10554 для доступа с аутентификацией; проверьте порт RTSP, заданный на устройстве.",
+          "sources": [
+            { "title": "How do I get my RTSP stream?", "publisher": "Hikvision support portal", "url": "https://supportusa.hikvision.com/support/solutions/articles/17000129064-how-do-i-get-my-rtsp-stream-", "official": true, "date": "2025-10-30" },
+            { "title": "RTSP stream from a camera", "publisher": "Hikvision support portal", "url": "https://supportusa.hikvision.com/support/solutions/articles/17000129022-do-you-have-an-example-showing-the-format-for-getting-a-rtsp-stream-from-a-camera-", "official": true, "date": "2022-10-21" },
+            { "title": "RTSP stream from a NVR/DVR", "publisher": "Hikvision support portal", "url": "https://supportusa.hikvision.com/support/solutions/articles/17000129024-do-you-have-an-example-showing-the-format-for-getting-a-rtsp-stream-from-a-nvr-dvr-", "official": true, "date": "2022-10-21" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dahua",
+      "name": "Dahua",
+      "match": ["Dahua", "Zhejiang Dahua"],
+      "profiles": [
+        {
+          "id": "dahua-realmonitor",
+          "family": "IPC, NVR, XVR, video servers",
+          "deviceTypes": ["camera", "recorder", "encoder"],
+          "firstChannel": 1,
+          "maxChannel": 256,
+          "streams": [
+            { "id": "main", "path": "/cam/realmonitor?channel={channel}&subtype=0" },
+            { "id": "sub", "path": "/cam/realmonitor?channel={channel}&subtype=1" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "Channel numbering starts at 1. The manual describes a video server; Dahua manuals for other device families show the same format.",
+          "notesRu": "Нумерация каналов начинается с 1. Руководство относится к видеосерверу; тот же формат приведён в руководствах Dahua для других семейств устройств.",
+          "sources": [
+            { "title": "Dahua Network Video Server User's Manual V1.1.1", "publisher": "Dahua Technology", "url": "https://www.dahuasecurity.com/asset/upload/uploads/soft/20181107/Dahua-Network-Video-Server-Users-Manual-V1.1.1.pdf", "official": true, "date": "2018-11-07" }
+          ]
+        },
+        {
+          "id": "dahua-extra-stream",
+          "family": "models with a second extra stream",
+          "deviceTypes": ["camera"],
+          "firstChannel": 1,
+          "maxChannel": 256,
+          "streams": [
+            { "id": "third", "path": "/cam/realmonitor?channel={channel}&subtype=2" }
+          ],
+          "port": 554,
+          "confidence": "low",
+          "notesEn": "Extra stream 2 is described by a community wiki, not by an official document that was checked.",
+          "notesRu": "Второй дополнительный поток описан в вики сообщества, а не в проверенном официальном документе.",
+          "sources": [
+            { "title": "RTSP via VLC", "publisher": "DahuaWiki (community)", "url": "https://dahuawiki.com/Remote_Access/RTSP_via_VLC", "official": false, "date": "2019-07-24" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "uniview",
+      "name": "Uniview",
+      "match": ["Uniview", "Zhejiang Uniview", "UNV"],
+      "profiles": [
+        {
+          "id": "uniview-ipc",
+          "family": "common and fisheye cameras",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "main", "path": "/media/video1" },
+            { "id": "sub", "path": "/media/video2" },
+            { "id": "third", "path": "/media/video3" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "Fisheye cameras use video4 to video7 for the four PTZ views and video8 for the panorama.",
+          "notesRu": "Камеры fisheye используют video4–video7 для четырёх PTZ-видов и video8 для панорамы.",
+          "sources": [
+            { "title": "How to Get a Uniview Camera's RTSP Stream? V1.1", "publisher": "Uniview", "url": "https://www.uniview.com/res/202310/26/20231026_1890310_How%20to%20Get%20a%20Uniview%20Camera's%20RTSP%20Stream_974039_168459_0.pdf", "official": true, "date": "2023-09-26" }
+          ]
+        },
+        {
+          "id": "uniview-dual-lens",
+          "family": "dual-lens cameras, second (PTZ) lens",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "main", "path": "/media2/video1" },
+            { "id": "sub", "path": "/media2/video2" },
+            { "id": "third", "path": "/media2/video3" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "The first lens uses the common camera paths.",
+          "notesRu": "Первый объектив использует обычные пути камер.",
+          "sources": [
+            { "title": "How to Get a Uniview Camera's RTSP Stream? V1.1", "publisher": "Uniview", "url": "https://www.uniview.com/res/202310/26/20231026_1890310_How%20to%20Get%20a%20Uniview%20Camera's%20RTSP%20Stream_974039_168459_0.pdf", "official": true, "date": "2023-09-26" }
+          ]
+        },
+        {
+          "id": "uniview-nvr",
+          "family": "NVR",
+          "deviceTypes": ["recorder"],
+          "firstChannel": 1,
+          "maxChannel": 256,
+          "streams": [
+            { "id": "main", "path": "/unicast/c{channel}/s0/live" },
+            { "id": "sub", "path": "/unicast/c{channel}/s1/live" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "c1 is the first channel; s0 is the main stream, s1 the sub stream.",
+          "notesRu": "c1 — первый канал; s0 — основной поток, s1 — дополнительный.",
+          "sources": [
+            { "title": "How to Get the URLs for Uniview IPC and NVR? V1.1", "publisher": "Uniview", "url": "https://www.uniview.com/res/202310/26/20231026_1890323_How%20to%20Get%20the%20URLs%20for%20Uniview%20IPC%20and%20NVR_975509_168459_0.pdf", "official": true, "date": "2023-09-26" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "axis",
+      "name": "Axis",
+      "match": ["Axis", "Axis Communications"],
+      "profiles": [
+        {
+          "id": "axis-media",
+          "family": "AXIS cameras and video encoders",
+          "deviceTypes": ["camera", "encoder"],
+          "firstChannel": 1,
+          "maxChannel": 64,
+          "streams": [
+            { "id": "main", "path": "/axis-media/media.amp?camera={channel}" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "There are no fixed main and sub paths: parameters such as videocodec, resolution or streamprofile select what is sent. The camera parameter selects the video source on products with several.",
+          "notesRu": "Отдельных путей основного и дополнительного потока нет: параметры videocodec, resolution или streamprofile определяют, что передаётся. Параметр camera выбирает видеоисточник на устройствах с несколькими источниками.",
+          "sources": [
+            { "title": "RTSP endpoints", "publisher": "Axis Communications developer documentation", "url": "https://developer.axis.com/video-streaming-and-recording/video-streaming/reference/rtsp-endpoints/", "official": true },
+            { "title": "Stream with RTSP", "publisher": "Axis Communications developer documentation", "url": "https://developer.axis.com/video-streaming-and-recording/video-streaming/how-to-guides/rtsp/", "official": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hanwha",
+      "name": "Hanwha Vision (Samsung Wisenet)",
+      "match": ["Hanwha", "Hanwha Vision", "Hanwha Techwin", "Samsung Techwin", "Wisenet"],
+      "profiles": [
+        {
+          "id": "hanwha-camera",
+          "family": "single-sensor IP cameras",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "profile1", "path": "/profile1/media.smp" },
+            { "id": "profile2", "path": "/profile2/media.smp" }
+          ],
+          "port": 554,
+          "confidence": "medium",
+          "notesEn": "Which resolution and codec a profile number carries is set on the camera. The official page refused automated access; the format was read from a search engine excerpt of it.",
+          "notesRu": "Разрешение и кодек каждого номера профиля задаются на камере. Официальная страница отклонила автоматический доступ; формат взят из её фрагмента в поисковой выдаче.",
+          "sources": [
+            { "title": "What are the RTSP URLs of Hanwha Devices?", "publisher": "Hanwha Vision support", "url": "https://support.hanwhavision.com/hc/en-001/articles/47257361792659-What-are-the-RTSP-URLs-of-Hanwha-Devices", "official": true }
+          ]
+        },
+        {
+          "id": "hanwha-multisensor",
+          "family": "multi-sensor cameras and encoders",
+          "deviceTypes": ["camera", "encoder"],
+          "firstChannel": 0,
+          "maxChannel": 64,
+          "streams": [
+            { "id": "profile2", "path": "/{channel}/profile2/media.smp" }
+          ],
+          "port": 554,
+          "confidence": "medium",
+          "notesEn": "Sensor numbering in the path starts at 0. Read from a search engine excerpt of the official page.",
+          "notesRu": "Нумерация сенсоров в пути начинается с 0. Взято из фрагмента официальной страницы в поисковой выдаче.",
+          "sources": [
+            { "title": "What are the RTSP URLs of Hanwha Devices?", "publisher": "Hanwha Vision support", "url": "https://support.hanwhavision.com/hc/en-001/articles/47257361792659-What-are-the-RTSP-URLs-of-Hanwha-Devices", "official": true }
+          ]
+        },
+        {
+          "id": "hanwha-recorder",
+          "family": "NVR, DVR",
+          "deviceTypes": ["recorder"],
+          "firstChannel": 0,
+          "maxChannel": 128,
+          "streams": [
+            { "id": "main", "path": "/LiveChannel/{channel}/media.smp" }
+          ],
+          "port": 554,
+          "confidence": "medium",
+          "notesEn": "Channel numbering in the path starts at 0. The RTSP port is set on the recorder. Read from a search engine excerpt of the official page.",
+          "notesRu": "Нумерация каналов в пути начинается с 0. Порт RTSP задаётся на регистраторе. Взято из фрагмента официальной страницы в поисковой выдаче.",
+          "sources": [
+            { "title": "What are the RTSP URLs of Hanwha Devices?", "publisher": "Hanwha Vision support", "url": "https://support.hanwhavision.com/hc/en-001/articles/47257361792659-What-are-the-RTSP-URLs-of-Hanwha-Devices", "official": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bosch",
+      "name": "Bosch",
+      "match": ["Bosch", "Bosch Security", "Keenfinity"],
+      "profiles": [
+        {
+          "id": "bosch-inst",
+          "family": "BVIP IP cameras and encoders",
+          "deviceTypes": ["camera", "encoder"],
+          "firstChannel": 1,
+          "maxChannel": 64,
+          "streams": [
+            { "id": "main", "path": "/?line={channel}&inst=1" },
+            { "id": "sub", "path": "/?line={channel}&inst=2" }
+          ],
+          "port": 554,
+          "confidence": "medium",
+          "notesEn": "inst selects the stream and line the video input, both counted from 1. The article documents the parameters; the combination should be confirmed on the device. Some parameters depend on the firmware.",
+          "notesRu": "inst выбирает поток, line — видеовход; оба нумеруются с 1. Параметры описаны в статье; их сочетание следует проверить на устройстве. Часть параметров зависит от прошивки.",
+          "sources": [
+            { "title": "How is RTSP usage supported with Bosch VIP devices?", "publisher": "KEENFINITY Group knowledge base", "url": "https://knowledge.keenfinity-group.com/video-systems/article/how-is-rtsp-usage-supported-with-bosch-vip-devices", "official": true }
+          ]
+        },
+        {
+          "id": "bosch-flexidome-3100i",
+          "family": "FLEXIDOME 3100i",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "sub", "path": "/inst=2" }
+          ],
+          "port": 554,
+          "confidence": "medium",
+          "notesEn": "The article gives the second stream of this model without a question mark.",
+          "notesRu": "В статье второй поток этой модели приведён без вопросительного знака.",
+          "sources": [
+            { "title": "How can I retrieve the 2nd stream RTSP URL of the FLEXIDOME 3100i?", "publisher": "KEENFINITY Group knowledge base", "url": "https://knowledge.keenfinity-group.com/video-systems/article/how-can-i-retrieve-the-2nd-stream-rtsp-url-of-the-", "official": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vivotek",
+      "name": "VIVOTEK",
+      "match": ["Vivotek"],
+      "profiles": [
+        {
+          "id": "vivotek-access-names",
+          "family": "network cameras (default access names)",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "main", "path": "/live.sdp" },
+            { "id": "sub", "path": "/live2.sdp" },
+            { "id": "third", "path": "/live3.sdp" }
+          ],
+          "port": 554,
+          "confidence": "medium",
+          "notesEn": "Access names can be changed on the camera and the number of streams depends on the model. Read from a copy of the manufacturer's manual on another site; live2.sdp and live3.sdp from a search engine excerpt of the command reference.",
+          "notesRu": "Имена доступа можно изменить на камере, число потоков зависит от модели. Взято из копии руководства производителя на стороннем сайте; live2.sdp и live3.sdp — из фрагмента справочника команд в поисковой выдаче.",
+          "sources": [
+            { "title": "VIVOTEK FD8167 User Manual, page 83 (copy)", "publisher": "ManualsLib (third-party host)", "url": "https://www.manualslib.com/manual/910786/Vivotek-Fd8167.html?page=83", "official": false }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tplink",
+      "name": "TP-Link (VIGI, Tapo)",
+      "match": ["TP-Link", "TP-LINK", "VIGI", "Tapo"],
+      "profiles": [
+        {
+          "id": "tplink-vigi",
+          "family": "VIGI cameras",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "main", "path": "/stream1" },
+            { "id": "sub", "path": "/stream2" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "The account is the camera account created in the VIGI app.",
+          "notesRu": "Используется учётная запись камеры, созданная в приложении VIGI.",
+          "sources": [
+            { "title": "How to View VIGI Camera on PC Through RTSP Stream (FAQ 3718)", "publisher": "TP-Link", "url": "https://www.tp-link.com/en/support/faq/3718/", "official": true, "date": "2026-09-15" }
+          ]
+        },
+        {
+          "id": "tplink-tapo",
+          "family": "Tapo cameras (wide-angle or only lens)",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "main", "path": "/stream1" },
+            { "id": "sub", "path": "/stream2" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "A camera account created in the Tapo app is required. Most battery models do not offer RTSP.",
+          "notesRu": "Требуется учётная запись камеры, созданная в приложении Tapo. Большинство моделей с аккумулятором не поддерживают RTSP.",
+          "sources": [
+            { "title": "Tapo Camera ONVIF and RTSP Common Questions (FAQ 4465)", "publisher": "TP-Link", "url": "https://www.tp-link.com/support/faq/4465/", "official": true, "date": "2026-07-01" }
+          ]
+        },
+        {
+          "id": "tplink-tapo-tele",
+          "family": "Tapo dual-lens cameras, telephoto lens (for example C246D, C840)",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "main", "path": "/stream6" },
+            { "id": "sub", "path": "/stream7" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "A camera account created in the Tapo app is required.",
+          "notesRu": "Требуется учётная запись камеры, созданная в приложении Tapo.",
+          "sources": [
+            { "title": "Tapo Camera ONVIF and RTSP Common Questions (FAQ 4465)", "publisher": "TP-Link", "url": "https://www.tp-link.com/support/faq/4465/", "official": true, "date": "2026-07-01" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reolink",
+      "name": "Reolink",
+      "match": ["Reolink"],
+      "profiles": [
+        {
+          "id": "reolink-preview",
+          "family": "cameras, NVR, Home Hub (not battery models, E1, Lumus, add-on cameras)",
+          "deviceTypes": ["camera", "recorder"],
+          "firstChannel": 1,
+          "maxChannel": 64,
+          "streams": [
+            { "id": "main", "path": "/Preview_{channel2}_main" },
+            { "id": "sub", "path": "/Preview_{channel2}_sub" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "A single camera is channel 01. On a recorder or hub the number in the path counts from 1.",
+          "notesRu": "У одиночной камеры канал 01. На регистраторе или хабе номер в пути отсчитывается с 1.",
+          "sources": [
+            { "title": "Introduction to RTSP", "publisher": "Reolink support", "url": "https://support.reolink.com/hc/en-us/articles/900000630706-Introduction-to-RTSP/", "official": true }
+          ]
+        },
+        {
+          "id": "reolink-h264preview",
+          "family": "earlier firmware (H.264)",
+          "deviceTypes": ["camera", "recorder"],
+          "firstChannel": 1,
+          "maxChannel": 64,
+          "streams": [
+            { "id": "main", "path": "/h264Preview_{channel2}_main" },
+            { "id": "sub", "path": "/h264Preview_{channel2}_sub" }
+          ],
+          "port": 554,
+          "confidence": "low",
+          "notesEn": "Form used in posts of the manufacturer's community forum.",
+          "notesRu": "Форма из сообщений на форуме сообщества производителя.",
+          "sources": [
+            { "title": "RTSP URLs (forum topic)", "publisher": "Reolink community forum", "url": "https://community.reolink.com/topic/1182/rtsp-urls", "official": false }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "milesight",
+      "name": "Milesight",
+      "match": ["Milesight", "Xiamen Milesight"],
+      "profiles": [
+        {
+          "id": "milesight-ipc",
+          "family": "IP cameras",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "main", "path": "/main" },
+            { "id": "sub", "path": "/sub" },
+            { "id": "third", "path": "/third" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "",
+          "notesRu": "",
+          "sources": [
+            { "title": "User manual, 8.2.1.3 RTSP", "publisher": "Milesight", "url": "https://www.milesight.com/support/download/document-center/ipc-series/ai/en/user-manual/rtsp.html", "official": true, "date": "2024" }
+          ]
+        },
+        {
+          "id": "milesight-fisheye",
+          "family": "fisheye cameras in multi-channel mode",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "channel1", "path": "/main" },
+            { "id": "channel2", "path": "/sub" },
+            { "id": "channel3", "path": "/third" },
+            { "id": "channel4", "path": "/fourth" },
+            { "id": "channel5", "path": "/fifth" }
+          ],
+          "port": 554,
+          "confidence": "high",
+          "notesEn": "In multi-channel mode each path is one view.",
+          "notesRu": "В многоканальном режиме каждый путь соответствует одному виду.",
+          "sources": [
+            { "title": "Fisheye user manual, RTSP", "publisher": "Milesight", "url": "https://www.milesight.com/support/download/document-center/ipc-series/fisheye/en/user-manual/rtsp.html", "official": true, "date": "2024" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tiandy",
+      "name": "Tiandy",
+      "match": ["Tiandy"],
+      "profiles": [
+        {
+          "id": "tiandy-community",
+          "family": "reported by users for single models",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "candidate1", "path": "/11" },
+            { "id": "candidate2", "path": "/h264_stream" },
+            { "id": "candidate3", "path": "/live3.sdp" },
+            { "id": "candidate4", "path": "/0" }
+          ],
+          "port": 554,
+          "confidence": "low",
+          "notesEn": "No official document with RTSP paths was found. These are crowd-sourced reports; prefer ONVIF.",
+          "notesRu": "Официальный документ с путями RTSP не найден. Это сведения пользователей; предпочтительнее использовать ONVIF.",
+          "sources": [
+            { "title": "Tiandy camera URLs", "publisher": "iSpyConnect (community)", "url": "https://www.ispyconnect.com/camera/tiandy", "official": false, "date": "2026-06-09" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "provision-isr",
+      "name": "Provision-ISR",
+      "match": ["Provision-ISR", "Provision ISR"],
+      "profiles": [
+        {
+          "id": "provision-community",
+          "family": "reported by users for single models",
+          "deviceTypes": ["camera"],
+          "streams": [
+            { "id": "candidate1", "path": "/profile1" },
+            { "id": "candidate2", "path": "/profile3" },
+            { "id": "candidate3", "path": "/tcp/av0_0" },
+            { "id": "candidate4", "path": "/11" }
+          ],
+          "port": 554,
+          "confidence": "low",
+          "notesEn": "No official document with RTSP paths was found. These are crowd-sourced reports; prefer ONVIF.",
+          "notesRu": "Официальный документ с путями RTSP не найден. Это сведения пользователей; предпочтительнее использовать ONVIF.",
+          "sources": [
+            { "title": "Provision camera URLs", "publisher": "iSpyConnect (community)", "url": "https://www.ispyconnect.com/camera/provision", "official": false, "date": "2026-06-09" }
+          ]
+        }
+      ]
+    }
+  ]
+}
