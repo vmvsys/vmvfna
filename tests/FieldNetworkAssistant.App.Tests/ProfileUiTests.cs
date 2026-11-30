@@ -231,6 +231,29 @@ public class ProfileUiTests
         Assert.False(h.Vm.HasUnsavedChanges);
     }
 
+    [AvaloniaFact]
+    public async Task Measurements_of_a_running_monitor_are_asked_about_at_closing_unless_the_question_is_switched_off()
+    {
+        var h = await new Harness().ShowAsync();
+        h.Ui.Typed = "Plant";
+        Assert.True(await h.Vm.SaveProfileAsync());
+        h.Vm.AddToMonitor(A("192.168.1.1"), "gw");
+        h.Vm.Monitor.StartCommand.Execute(null);
+        await Harness.Until(() => h.Services.Monitor.Stats.Any(s => s.Sent > 0));
+
+        h.Ui.Choices.Enqueue(DialogAnswer.Cancel);
+        h.Window.Close();
+        await Harness.Until(() => h.Ui.Questions.Count == 1);
+        Assert.True(h.Window.IsVisible);
+        Assert.Contains(h.Services.Results.Load(), r => r.Tool == ResultTools.Monitor);
+
+        h.Window.SkipProfileQuestion = true;
+        h.Window.Close();
+        await Harness.Until(() => !h.Window.IsVisible);
+        Assert.Single(h.Ui.Questions);
+        await h.DisposeAsync();
+    }
+
     private static async Task ScanAsync(Harness h)
     {
         h.Vm.OpenScanner(S("192.168.1.0/24"));

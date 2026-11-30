@@ -74,6 +74,12 @@ public sealed partial class MainWindow : Window, IUserInterface
 
     public AppServices? Services => _services;
 
+    /// <summary>
+    /// Closes without asking about the profile: for the built-in interface check, where there is nobody to answer.
+    /// What was not saved is given up.
+    /// </summary>
+    public bool SkipProfileQuestion { get; set; }
+
     /// <summary>Completes when shutdown has finished, with a description of anything that failed.</summary>
     public string? ShutdownProblems { get; private set; }
 
@@ -352,7 +358,7 @@ public sealed partial class MainWindow : Window, IUserInterface
             {
                 // What running tools found belongs to the profile; they end before it is settled.
                 await ViewModel!.FinishToolsAsync();
-                if (!await ViewModel.ResolveChangesAsync(L.T("Close the program")))
+                if (!SkipProfileQuestion && !await ViewModel.ResolveChangesAsync(L.T("Close the program")))
                 {
                     return;
                 }

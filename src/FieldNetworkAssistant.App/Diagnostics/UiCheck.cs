@@ -88,6 +88,9 @@ public sealed partial class UiCheck(string directory)
             var (profile, profileError) = window.Services!.Sites.SaveAs($"UI check saved {DateTime.Now:HHmmssfff}", vm.Monitor.Entries(), vm.Network.SelectedAdapter?.Name);
             _report.Check("The guest profile can be saved as a profile", profile is not null, profileError ?? profile!.Name);
 
+            // Monitoring goes on and adds measurements after the saving, which closing would ask about.
+            window.SkipProfileQuestion = true;
+
             // Closing with monitoring active verifies that background work is stopped.
             var closed = new TaskCompletionSource();
             window.Closed += (_, _) => closed.TrySetResult();
@@ -113,6 +116,7 @@ public sealed partial class UiCheck(string directory)
         {
             _report.Check("UI check ran to completion", false, ex.ToString());
             ExitCode = _report.Finish();
+            window.SkipProfileQuestion = true;
             window.Close();
         }
     }
