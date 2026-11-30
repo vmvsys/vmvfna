@@ -1,0 +1,91 @@
+# Started by hand: builds the installer and the portable package, and checks installation and upgrade. Nothing is
+# published; the files are kept as artifacts of the run.
+name: package
+on:
+  workflow_dispatch:
+    inputs:
+      arm64:
+        description: "Also build the ARM64 packages"
+        type: boolean
+        default: true
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  # The released version whose data an upgrade must keep.
+  PREVIOUS_RELEASE: "2911262306"
+
+jobs:
+  package:
+    name: Windows x64 (packages, installer, upgrade)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Packages
+        # The version is the commit time in the committer's own time zone, so it is reproducible.
+        run: |
+          $build = git log -1 --format=%cd --date=format:%d%m%y%H%M
+          ./scripts/package.ps1 -Output "$pwd/out" -BuildNumber $build
+          if ("${{ inputs.arm64 }}" -eq "true") { ./scripts/package.ps1 -Output "$pwd/out-arm64" -BuildNumber $build -Runtime win-arm64 }
+      - name: Start-up and interface check of the executable
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--ui-check", "$pwd\reports\ui"
+          $code = $LASTEXITCODE
+          Get-Content reports/ui/ui-check.txt
+          exit $code
+      - name: Installer - install, run, uninstall
+        if: ${{ !cancelled() }}
+        run: ./scripts/test-installer.ps1 -Folder "$pwd/out" -Reports "$pwd/reports/installer"
+      - name: Upgrade from the previous release
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:PREVIOUS_RELEASE --pattern "VMVFNA-Setup-$env:PREVIOUS_RELEASE.exe" --dir "$pwd\previous"
+          if ($LASTEXITCODE -ne 0) { throw "the previous release could not be downloaded" }
+          ./scripts/test-upgrade.ps1 -Previous "$pwd\previous\VMVFNA-Setup-$env:PREVIOUS_RELEASE.exe" -Folder "$pwd\out" -Reports "$pwd\reports\upgrade"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: VMVFNA-x64
+          path: |
+            out/VMVFNA-Setup-*.exe
+            out/VMVFNA-Portable-*.zip
+            out/SHA256.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: ${{ inputs.arm64 }}
+        with:
+          name: VMVFNA-arm64
+          path: |
+            out-arm64/VMVFNA-Setup-*.exe
+            out-arm64/VMVFNA-Portable-*.zip
+            out-arm64/SHA256-arm64.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: reports-package
+          path: |
+            reports/**/*.txt
+            reports/**/*.png
+          retention-days: 7

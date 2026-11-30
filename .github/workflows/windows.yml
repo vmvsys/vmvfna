@@ -1,0 +1,76 @@
+# Runs only when code that behaves differently on Windows changes: the Windows integration tests and a check of the
+# published program on a real Windows.
+name: windows-checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/FieldNetworkAssistant.Windows/**"
+      - "src/FieldNetworkAssistant.App/Diagnostics/**"
+      - "src/FieldNetworkAssistant.App/app.manifest"
+      - "tests/FieldNetworkAssistant.Windows.Tests/**"
+      - ".github/workflows/windows.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  x64:
+    name: Windows Server 2025 x64 (integration, start-up)
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Build the Windows tests
+        run: dotnet build tests/FieldNetworkAssistant.Windows.Tests -c Release
+      - name: Prepare an isolated adapter without DHCP
+        continue-on-error: true
+        run: |
+          New-VMSwitch -Name FnaIsolated -SwitchType Internal | Out-Null
+          "FNA_IT_ISOLATED_ADAPTER=vEthernet (FnaIsolated)" >> $env:GITHUB_ENV
+      - name: Windows integration tests (real network stack)
+        env:
+          FNA_IT: "1"
+        run: dotnet test tests/FieldNetworkAssistant.Windows.Tests -c Release --no-build
+      - name: Publish the portable executable
+        if: ${{ !cancelled() }}
+        run: ./scripts/publish.ps1 -Output "$pwd/out" -BuildNumber (git log -1 --format=%cd --date=format:%d%m%y%H%M)
+      - name: Self-test of the executable
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--verify", "$pwd\reports\helper", "--force-helper"
+          $code = $LASTEXITCODE
+          Get-Content reports/helper/verify.txt
+          exit $code
+      - name: Start-up and interface check of the executable
+        if: ${{ !cancelled() }}
+        run: |
+          ./scripts/run-app.ps1 -Exe "$pwd/out/VMVFNA.exe" -Arguments "--ui-check", "$pwd\reports\ui"
+          $code = $LASTEXITCODE
+          Get-Content reports/ui/ui-check.txt
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: reports-windows
+          path: |
+            reports/**/*.txt
+            reports/**/*.png
+          retention-days: 3
