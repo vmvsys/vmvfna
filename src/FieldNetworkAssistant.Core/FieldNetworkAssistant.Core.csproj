@@ -5,6 +5,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../data/oui.tsv.gz" LogicalName="oui.tsv.gz" />
     <EmbeddedResource Include="../../data/fingerprint-rules.json" LogicalName="fingerprint-rules.json" />
+    <EmbeddedResource Include="../../data/snmp-mibs.json" LogicalName="snmp-mibs.json" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FieldNetworkAssistant.Core.Tests" />
