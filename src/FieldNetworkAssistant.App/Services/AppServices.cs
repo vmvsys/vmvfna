@@ -3,6 +3,7 @@ using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Configuration;
 using FieldNetworkAssistant.Core.Diagnostics;
 using FieldNetworkAssistant.Core.Fingerprinting;
+using FieldNetworkAssistant.Core.Infrastructure;
 using FieldNetworkAssistant.Core.Onvif;
 using FieldNetworkAssistant.Core.Rtsp;
 using FieldNetworkAssistant.Core.Security;
@@ -113,6 +114,21 @@ public sealed class AppServices : IAsyncDisposable
         Onvif = new OnvifClient(log);
         Rtsp = new RtspTester(log);
         Snmp = new SnmpClient(log);
+        Infrastructure = new InfrastructureStore(() => Sites.InfrastructurePath(Sites.Active.Id), log);
+        var infrastructureSite = Sites.Active.Id;
+        Sites.Changed += (_, _) =>
+        {
+            if (Sites.Active.Id != infrastructureSite)
+            {
+                infrastructureSite = Sites.Active.Id;
+                Infrastructure.Reload();
+            }
+        };
+        SnmpProfiles = new SnmpProfiles(Sites, platform.Credentials);
+        Switches = new SwitchCollector(Snmp, log: log);
+        Mib = SnmpMib.Load(Path.Combine(dataDirectory, "snmp-mibs.json"));
+        RtspPaths = RtspLibrary.Load(Path.Combine(dataDirectory, "rtsp-paths.json"));
+        RtspSearch = new RtspPathSearch(Rtsp);
         Ssdp = new SsdpDiscovery(log);
         UpnpDescriptions = new UpnpDescriptionClient(log);
         Configuration = new AutoConfigurationService(platform.Environment, platform.Broker, platform.Arp, Settings, log, configurationOptions, platform.Wireless);
@@ -210,6 +226,21 @@ public sealed class AppServices : IAsyncDisposable
     public SnmpClient Snmp { get; }
 
     public SsdpDiscovery Ssdp { get; }
+
+    /// <summary>The switches of the active site and the tables read from them.</summary>
+    public InfrastructureStore Infrastructure { get; }
+
+    public SnmpProfiles SnmpProfiles { get; }
+
+    public SwitchCollector Switches { get; }
+
+    /// <summary>Object names, with the user's additions from "snmp-mibs.json" in the data folder.</summary>
+    public SnmpMib Mib { get; }
+
+    /// <summary>Documented RTSP paths, with the user's additions from "rtsp-paths.json" in the data folder.</summary>
+    public RtspLibrary RtspPaths { get; }
+
+    public RtspPathSearch RtspSearch { get; }
 
     public UpnpDescriptionClient UpnpDescriptions { get; }
 

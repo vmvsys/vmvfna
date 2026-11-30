@@ -765,7 +765,8 @@ public sealed partial class ScannerViewModel : PageViewModel
             request,
             interfaceName,
             _results.Values,
-            host => host.IsPresent && !host.IsLocal ? _services.Fingerprint.Evaluate(Observed(host), _services.Gateways()) : null);
+            host => host.IsPresent && !host.IsLocal ? _services.Fingerprint.Evaluate(Observed(host), _services.Gateways()) : null)
+            .Enrich(_services.Inventory.Find, _services.Infrastructure.Snapshots);
         if (_services.Sites.Scans(_services.Sites.Active.Id).Save(snapshot) is { } error)
         {
             Fail(error);

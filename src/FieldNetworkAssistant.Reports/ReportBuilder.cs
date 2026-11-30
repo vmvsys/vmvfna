@@ -475,7 +475,7 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
         : L.F("{0} min", (int)span.TotalMinutes);
 
     /// <summary>The last line of defence: secret values are removed from every text of the report.</summary>
-    private static ReportDocument Redacted(ReportDocument document)
+    internal static ReportDocument Redacted(ReportDocument document)
     {
         static string Clean(string text) => RtspUrl.Redact(text);
         return document with

@@ -1,3 +1,5 @@
+using FieldNetworkAssistant.Core.Topology;
+using FieldNetworkAssistant.Core.Infrastructure;
 using System.Text.Json;
 using FieldNetworkAssistant.Core.Configuration;
 using FieldNetworkAssistant.Core.Inventory;
@@ -253,6 +255,44 @@ public sealed class SiteTests : IDisposable
         var result = ScanComparer.Compare(older, newer);
         Assert.DoesNotContain(result.Changes, c => c.Kind == ChangeKind.AddressChanged);
         Assert.Equal(4, result.Changes.Count);
+    }
+
+    [Fact]
+    public void Collected_facts_are_compared_and_missing_ones_are_said_to_be_missing()
+    {
+        var before = Host("10.0.0.5", "00:00:00:00:00:05") with
+        {
+            SwitchName = "sw", SwitchPort = "Gi1/0/1", Vlans = [10], PoeState = PoePortState.Delivering, PoeClass = 3, PoeWatts = 6.1, Firmware = "1.0", Model = "C1",
+        };
+        var older = Snapshot("10.0.0.0/24", before, Host("10.0.0.6", "00:00:00:00:00:06"), Host("10.0.0.200")) with
+        {
+            Taken = DateTimeOffset.Now.AddHours(-1), SwitchDataTaken = DateTimeOffset.Now.AddHours(-1), Links = [new SnapshotLink("sw", "Gi1/0/24", "core", "Te1", LinkClass.Confirmed)],
+        };
+        var newer = Snapshot("10.0.0.0/25",
+            before with { SwitchPort = "Gi1/0/7", Vlans = [20], PoeWatts = 6.9, Firmware = "1.1", Model = null },
+            Host("10.0.0.6", "00:00:00:00:00:06") with { SwitchName = "sw", SwitchPort = "Gi1/0/2" })
+            with { SwitchDataTaken = DateTimeOffset.Now, Links = [new SnapshotLink("core", "Te2", "sw", "Gi1/0/23", LinkClass.Neighbor)] };
+
+        var result = ScanComparer.Compare(older, newer);
+
+        Assert.Equal([ChangeKind.SwitchPortChanged, ChangeKind.VlanChanged, ChangeKind.FirmwareChanged], result.Changes.Select(c => c.Kind));
+        Assert.Equal(("sw · Gi1/0/1", "sw · Gi1/0/7"), (result.Changes[0].Before, result.Changes[0].After));
+        var moved = result.Devices.Single(d => d.Address.ToString() == "10.0.0.5");
+        Assert.Equal(DeviceStatus.Modified, moved.Status);
+        Assert.Equal([ComparedField.Model], moved.NotCollected);
+
+        // A port that only the newer scan knows is not a change.
+        var quiet = result.Devices.Single(d => d.Address.ToString() == "10.0.0.6");
+        Assert.Equal(DeviceStatus.Unchanged, quiet.Status);
+        Assert.Contains(ComparedField.SwitchPort, quiet.NotCollected);
+        Assert.Equal(DeviceStatus.NotCollected, result.Devices.Single(d => d.Address.ToString() == "10.0.0.200").Status);
+        Assert.Contains(ComparedField.SerialNumber, result.NotCompared);
+        Assert.DoesNotContain(ComparedField.Links, result.NotCompared);
+        Assert.Equal([false, true], result.Links.Select(l => l.Added));
+
+        // A clear step in consumption counts.
+        var drawing = ScanComparer.Compare(older, newer with { Hosts = [before with { PoeWatts = 12.4 }] });
+        Assert.Contains(drawing.Changes, c => c.Kind == ChangeKind.PoeChanged);
     }
 
     [Fact]

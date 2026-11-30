@@ -174,6 +174,31 @@ public sealed class ReportTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_scan_comparison_is_exported_in_every_format(bool russian)
+    {
+        L.Use(russian);
+        var host = new SnapshotHost { Address = Ipv4Address.Parse("10.0.0.5"), HostName = "=cmd", SwitchName = "sw", SwitchPort = "Gi1/0/1" };
+        var older = new ScanSnapshot { Taken = DateTimeOffset.Now.AddDays(-1), Subnet = Ipv4Subnet.Parse("10.0.0.0/24"), InterfaceName = "Ethernet", Hosts = [host] };
+        var newer = older with { Id = Guid.NewGuid(), Taken = DateTimeOffset.Now, Hosts = [host with { SwitchPort = "Gi1/0/2" }, host with { Address = Ipv4Address.Parse("10.0.0.9"), HostName = null }] };
+        var comparison = ScanComparer.Compare(older, newer);
+
+        var document = ComparisonExport.Document(comparison, "Объект А", id => id);
+
+        Assert.Equal(["summary", "devices"], document.Sections.Select(s => s.Id));
+        Assert.StartsWith("%PDF-", Encoding.ASCII.GetString(PdfExport.Write(document), 0, 5));
+        var main = CsvExport.Write(document, ';').Single(f => f.Suffix.Length == 0).Content;
+        Assert.Contains("'=cmd", main);
+        Assert.Contains("sw · Gi1/0/2", main);
+        using var json = JsonDocument.Parse(ComparisonExport.Json(comparison, "Объект А"));
+        Assert.Equal("vmvfna-comparison", json.RootElement.GetProperty("format").GetString());
+        Assert.Equal(1, json.RootElement.GetProperty("summary").GetProperty("Added").GetInt32());
+        Assert.Equal(1, json.RootElement.GetProperty("summary").GetProperty("Modified").GetInt32());
+        Assert.Equal("Объект А", json.RootElement.GetProperty("site").GetString());
+    }
+
+    [Theory]
     [InlineData("=1+1", "'=1+1")]
     [InlineData("@SUM(A1)", "'@SUM(A1)")]
     [InlineData("-cmd|x", "'-cmd|x")]

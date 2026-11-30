@@ -121,6 +121,16 @@ public static class PoeDiagnostics
         _ => null,
     };
 
+    public static string StateName(PoePortState state) => state switch
+    {
+        PoePortState.Disabled => L.T("Disabled"),
+        PoePortState.Searching => L.T("Searching"),
+        PoePortState.Delivering => L.T("Delivering power"),
+        PoePortState.Fault => L.T("Fault"),
+        PoePortState.Test => L.T("Test mode"),
+        _ => L.T("Unknown"),
+    };
+
     public static PoeReport Analyze(SwitchSnapshot snapshot)
     {
         if (snapshot.PoePorts.Count == 0 && snapshot.PoeSupplies.Count == 0)
