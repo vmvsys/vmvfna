@@ -66,10 +66,23 @@ public sealed record SnmpVarBind(string Oid, byte Tag, byte[] Content)
 
 public sealed record SnmpPdu(byte Type, int RequestId, int ErrorStatus, int ErrorIndex, IReadOnlyList<SnmpVarBind> Bindings)
 {
-    private const int MaxBindings = 256;
+    // A bulk answer holds many rows; the datagram size limits it long before this.
+    private const int MaxBindings = 4096;
 
-    public static SnmpPdu Get(int requestId, IEnumerable<string> oids) =>
-        new(BerTag.GetRequest, requestId, 0, 0, oids.Select(o => new SnmpVarBind(o, BerTag.Null, [])).ToList());
+    public static SnmpPdu Get(int requestId, IEnumerable<string> oids) => Request(BerTag.GetRequest, requestId, 0, 0, oids);
+
+    /// <summary>Asks for the object that follows each of the given ones.</summary>
+    public static SnmpPdu GetNext(int requestId, IEnumerable<string> oids) => Request(BerTag.GetNextRequest, requestId, 0, 0, oids);
+
+    /// <summary>
+    /// Asks for up to <paramref name="maxRepetitions"/> following objects of each repeated one (SNMPv2c and v3). The
+    /// two numbers travel where other requests carry the error status and index.
+    /// </summary>
+    public static SnmpPdu GetBulk(int requestId, int nonRepeaters, int maxRepetitions, IEnumerable<string> oids) =>
+        Request(BerTag.GetBulkRequest, requestId, nonRepeaters, maxRepetitions, oids);
+
+    private static SnmpPdu Request(byte type, int requestId, int first, int second, IEnumerable<string> oids) =>
+        new(type, requestId, first, second, oids.Select(o => new SnmpVarBind(o, BerTag.Null, [])).ToList());
 
     public byte[] Encode() => Ber.Wrap(
         Type,
@@ -107,6 +120,7 @@ public sealed record SnmpPdu(byte Type, int RequestId, int ErrorStatus, int Erro
 /// <summary>An SNMPv1/v2c message: a community string in readable form and the data.</summary>
 public sealed record SnmpCommunityMessage(int Version, byte[] Community, SnmpPdu Pdu)
 {
+    public const int Version1 = 0;
     public const int Version2c = 1;
 
     public byte[] Encode() => Ber.Sequence(Ber.Integer(Version), Ber.Octets(Community), Pdu.Encode());
@@ -115,7 +129,7 @@ public sealed record SnmpCommunityMessage(int Version, byte[] Community, SnmpPdu
     {
         var message = new BerReader(data).Enter();
         var version = (int)message.Integer();
-        if (version is not (0 or Version2c))
+        if (version is not (Version1 or Version2c))
         {
             throw new SnmpFormatException("Not an SNMP version 1 or 2c message.");
         }

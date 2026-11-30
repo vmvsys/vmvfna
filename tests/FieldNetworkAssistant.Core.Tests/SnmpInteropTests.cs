@@ -35,6 +35,17 @@ public class SnmpInteropTests
             data.Add(auth, SnmpPrivProtocol.None);
             data.Add(auth, SnmpPrivProtocol.Des);
             data.Add(auth, SnmpPrivProtocol.Aes128);
+            // AES-192 and AES-256 are not standardised. Where the hash is shorter than the key, the library extends
+            // it the way of draft-reeder (as Cisco does); with SHA-256 and longer no extension is needed.
+            var shortHash = auth is SnmpAuthProtocol.Md5 or SnmpAuthProtocol.Sha1;
+            data.Add(auth, shortHash ? SnmpPrivProtocol.Aes192Cisco : SnmpPrivProtocol.Aes192);
+
+            // For MD5 with AES-256 the library's key differs after 24 bytes from the draft's formula, which it follows
+            // in the other combinations; that pair is therefore not compared (see docs/en/snmp.md).
+            if (auth != SnmpAuthProtocol.Md5)
+            {
+                data.Add(auth, shortHash ? SnmpPrivProtocol.Aes256Cisco : SnmpPrivProtocol.Aes256);
+            }
         }
 
         data.Add(SnmpAuthProtocol.None, SnmpPrivProtocol.None);
@@ -92,6 +103,8 @@ public class SnmpInteropTests
             {
                 SnmpPrivProtocol.Des => new DESPrivacyProvider(new OctetString(PrivPassword), authentication),
                 SnmpPrivProtocol.Aes128 => new AESPrivacyProvider(new OctetString(PrivPassword), authentication),
+                SnmpPrivProtocol.Aes192 or SnmpPrivProtocol.Aes192Cisco => new AES192PrivacyProvider(new OctetString(PrivPassword), authentication),
+                SnmpPrivProtocol.Aes256 or SnmpPrivProtocol.Aes256Cisco => new AES256PrivacyProvider(new OctetString(PrivPassword), authentication),
                 _ => new DefaultPrivacyProvider(authentication),
 #pragma warning restore CS0618
             };

@@ -396,12 +396,83 @@ public sealed class FakeSnmpAgent : IAsyncDisposable
         }
     }
 
-    private SnmpPdu Reply(SnmpPdu request) => new(
-        BerTag.Response,
-        request.RequestId,
-        Behaviour == SnmpAgentBehaviour.ErrorStatus ? 5 : 0,
-        0,
-        request.Bindings.Select(b => Values.TryGetValue(b.Oid, out var value) ? new SnmpVarBind(b.Oid, value.Tag, value.Content) : new SnmpVarBind(b.Oid, BerTag.NoSuchObject, [])).ToList());
+    /// <summary>Further trees, answered for "community@name" and for the SNMPv3 context of that name.</summary>
+    public Dictionary<string, Dictionary<string, (byte Tag, byte[] Content)>> Contexts { get; } = [];
+
+    /// <summary>Request types received, in order.</summary>
+    public ConcurrentQueue<byte> PduTypes { get; } = new();
+
+    private SnmpPdu Reply(SnmpPdu request, Dictionary<string, (byte Tag, byte[] Content)> values, bool version1 = false)
+    {
+        PduTypes.Enqueue(request.Type);
+        SnmpPdu Failed(int status, int index) => new(BerTag.Response, request.RequestId, status, index, request.Bindings);
+        if (Behaviour == SnmpAgentBehaviour.ErrorStatus)
+        {
+            return Failed(5, 0);
+        }
+
+        if (Behaviour == SnmpAgentBehaviour.BigBulkRefused && request.Type == BerTag.GetBulkRequest && request.ErrorIndex > 5)
+        {
+            return Failed(1, 0);
+        }
+
+        var ordered = values.Keys.Order(Comparer<string>.Create(Oid.Compare)).ToList();
+        SnmpVarBind Next(string oid)
+        {
+            if (Behaviour == SnmpAgentBehaviour.NotIncreasing)
+            {
+                return new(oid, BerTag.Integer, [1]);
+            }
+
+            var key = ordered.FirstOrDefault(k => Oid.Compare(k, oid) > 0);
+            return key is null ? new(oid, BerTag.EndOfMibView, []) : new(key, values[key].Tag, values[key].Content);
+        }
+
+        var result = new List<SnmpVarBind>();
+        for (var i = 0; i < request.Bindings.Count; i++)
+        {
+            var oid = request.Bindings[i].Oid;
+            if (request.Type == BerTag.GetBulkRequest)
+            {
+                var current = oid;
+                for (var n = 0; n < Math.Max(1, request.ErrorIndex); n++)
+                {
+                    var next = Next(current);
+                    result.Add(next);
+                    if (next.Tag == BerTag.EndOfMibView || Behaviour == SnmpAgentBehaviour.NotIncreasing)
+                    {
+                        break;
+                    }
+
+                    current = next.Oid;
+                }
+            }
+            else if (request.Type == BerTag.GetNextRequest)
+            {
+                var next = Next(oid);
+                if (version1 && next.Tag == BerTag.EndOfMibView)
+                {
+                    return Failed(2, i + 1);
+                }
+
+                result.Add(next);
+            }
+            else if (values.TryGetValue(oid, out var value))
+            {
+                result.Add(new(oid, value.Tag, value.Content));
+            }
+            else if (version1)
+            {
+                return Failed(2, i + 1);
+            }
+            else
+            {
+                result.Add(new(oid, BerTag.NoSuchObject, []));
+            }
+        }
+
+        return new(BerTag.Response, request.RequestId, 0, 0, result);
+    }
 
     private byte[]? Answer(byte[] raw)
     {
@@ -420,9 +491,14 @@ public sealed class FakeSnmpAgent : IAsyncDisposable
         if (outer.Integer() != 3)
         {
             var message = SnmpCommunityMessage.Parse(raw);
-            return Encoding.UTF8.GetString(message.Community) == Community
-                ? (message with { Pdu = Reply(message.Pdu) }).Encode()
-                : null;
+            var parts = Encoding.UTF8.GetString(message.Community).Split('@', 2);
+            if (parts[0] != Community)
+            {
+                return null;
+            }
+
+            var tree = parts.Length == 1 ? Values : Contexts.GetValueOrDefault(parts[1]) ?? [];
+            return (message with { Pdu = Reply(message.Pdu, tree, message.Version == SnmpCommunityMessage.Version1) }).Encode();
         }
 
         var request = SnmpV3Message.Parse(raw);
@@ -437,7 +513,7 @@ public sealed class FakeSnmpAgent : IAsyncDisposable
         }
 
         var authKey = Auth == SnmpAuthProtocol.None ? null : SnmpSecurity.LocalizeKey(Auth, AuthPassword, EngineId);
-        var privKey = Priv == SnmpPrivProtocol.None ? null : SnmpSecurity.LocalizeKey(Auth, PrivPassword, EngineId);
+        var privKey = Priv == SnmpPrivProtocol.None ? null : SnmpSecurity.PrivacyKey(Auth, Priv, PrivPassword, EngineId);
         if (authKey is not null && !request.Verify(raw, Auth, authKey))
         {
             return Report(request, 5);
@@ -453,7 +529,11 @@ public sealed class FakeSnmpAgent : IAsyncDisposable
         var scoped = request.IsEncrypted
             ? SnmpSecurity.Decrypt(Priv, privKey!, request.Boots, request.Time, request.PrivParameters, request.Data)
             : request.Data;
-        var data = SnmpV3Message.ScopedData(EngineId, [], Reply(SnmpV3Message.ReadScopedData(scoped)));
+        var reader = new BerReader(scoped).Enter();
+        reader.Octets();
+        var context = Encoding.UTF8.GetString(reader.Octets());
+        var contextTree = context.Length == 0 ? Values : Contexts.GetValueOrDefault(context) ?? [];
+        var data = SnmpV3Message.ScopedData(EngineId, Encoding.UTF8.GetBytes(context), Reply(SnmpV3Message.ReadScopedData(scoped), contextTree));
         var unsigned = Behaviour == SnmpAgentBehaviour.UnsignedResponse;
         byte[] salt = [];
         byte flags = 0;
@@ -509,6 +589,12 @@ public enum SnmpAgentBehaviour
 
     /// <summary>Data is returned without a signature.</summary>
     UnsignedResponse,
+
+    /// <summary>GETBULK with more than five repetitions is answered with "tooBig".</summary>
+    BigBulkRefused,
+
+    /// <summary>GETNEXT and GETBULK return the same object again, as some faulty agents do.</summary>
+    NotIncreasing,
 }
 
 /// <summary>A camera that streams: RTP packets over the RTSP connection or over UDP, as SETUP asked.</summary>

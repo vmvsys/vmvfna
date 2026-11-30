@@ -1251,5 +1251,6 @@ internal static class Russian
         { "Your channel now: {0} ({1}).", "Сейчас ваш канал {0} ({1})." },
         { "Your own network is not counted.", "Ваша сеть не учитывается." },
         { "Recommended channels, estimated from the neighbouring networks heard in the last scan (the connected network is not counted):", "Рекомендуемые каналы (оценка по соседним сетям, принятым при последнем сканировании; подключённая сеть не учитывается):" },
+        { "The context name is too long.", "Имя контекста слишком длинное." },
     };
 }

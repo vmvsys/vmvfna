@@ -69,7 +69,7 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
         var version = Version?.Value ?? SnmpVersion.V2c;
         var auth = Auth?.Value ?? SnmpAuthProtocol.Sha1;
         var priv = Priv?.Value ?? SnmpPrivProtocol.Aes128;
-        Versions = [new(SnmpVersion.V2c, "v2c"), new(SnmpVersion.V3, "v3")];
+        Versions = [new(SnmpVersion.V1, "v1"), new(SnmpVersion.V2c, "v2c"), new(SnmpVersion.V3, "v3")];
         AuthChoices =
         [
             new(SnmpAuthProtocol.None, L.T("None")),
@@ -79,7 +79,16 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
             new(SnmpAuthProtocol.Sha384, "SHA-384"),
             new(SnmpAuthProtocol.Sha512, "SHA-512"),
         ];
-        PrivChoices = [new(SnmpPrivProtocol.None, L.T("None")), new(SnmpPrivProtocol.Des, "DES"), new(SnmpPrivProtocol.Aes128, "AES-128")];
+        PrivChoices =
+        [
+            new(SnmpPrivProtocol.None, L.T("None")),
+            new(SnmpPrivProtocol.Des, "DES"),
+            new(SnmpPrivProtocol.Aes128, "AES-128"),
+            new(SnmpPrivProtocol.Aes192, "AES-192"),
+            new(SnmpPrivProtocol.Aes256, "AES-256"),
+            new(SnmpPrivProtocol.Aes192Cisco, "AES-192 (Cisco)"),
+            new(SnmpPrivProtocol.Aes256Cisco, "AES-256 (Cisco)"),
+        ];
         Version = Versions.First(c => c.Value == version);
         Auth = AuthChoices.First(c => c.Value == auth);
         Priv = PrivChoices.First(c => c.Value == priv);
@@ -90,7 +99,7 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
     {
         if (IsCommunity)
         {
-            return new SnmpCredential { Version = SnmpVersion.V2c, Community = Community };
+            return new SnmpCredential { Version = Version?.Value ?? SnmpVersion.V2c, Community = Community };
         }
 
         var auth = Auth?.Value ?? SnmpAuthProtocol.None;
@@ -168,8 +177,8 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
                 return null;
             }
 
-            var value = sent.Version == SnmpVersion.V2c
-                ? new DeviceCredential(CommunityOwner, string.Join(Separator, "2c", sent.Community))
+            var value = sent.Version != SnmpVersion.V3
+                ? new DeviceCredential(CommunityOwner, string.Join(Separator, sent.Version == SnmpVersion.V1 ? "1" : "2c", sent.Community))
                 : new DeviceCredential(sent.UserName, string.Join(Separator, "3", sent.Auth, sent.Priv, sent.AuthPassword, sent.PrivPassword));
             return store.Save(key, value) ? null : L.T("The password could not be stored by Windows.");
         }
@@ -182,9 +191,9 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
     private bool Load(DeviceCredential saved)
     {
         var parts = saved.Password.Split(Separator);
-        if (parts is ["2c", var community])
+        if (parts is ["1" or "2c", var community])
         {
-            Version = Versions.First(c => c.Value == SnmpVersion.V2c);
+            Version = Versions.First(c => c.Value == (parts[0] == "1" ? SnmpVersion.V1 : SnmpVersion.V2c));
             (Community, UserName, AuthPassword, PrivPassword, Remember) = (community, string.Empty, string.Empty, string.Empty, true);
             return true;
         }
@@ -333,7 +342,7 @@ public sealed partial class SnmpViewModel : PageViewModel
             {
                 var facts = new SnmpFacts
                 {
-                    Version = credential.Version == SnmpVersion.V3 ? "3" : "2c",
+                    Version = credential.Version switch { SnmpVersion.V3 => "3", SnmpVersion.V1 => "1", _ => "2c" },
                     Port = port,
                     Description = system.Description,
                     ObjectId = system.ObjectId,
@@ -358,7 +367,7 @@ public sealed partial class SnmpViewModel : PageViewModel
             {
                 var failure = result.Failure;
                 var detail = result.Detail;
-                var community = credential.Version == SnmpVersion.V2c;
+                var community = credential.Version != SnmpVersion.V3;
                 SetSummary(() => Explain(failure, community, detail));
             }
 

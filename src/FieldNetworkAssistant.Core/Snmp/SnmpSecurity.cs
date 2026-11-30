@@ -19,12 +19,21 @@ public enum SnmpPrivProtocol
     None,
     Des,
     Aes128,
+
+    /// <summary>AES with longer keys is not standardised; the usual extension of the key (draft-blumenthal).</summary>
+    Aes192,
+    Aes256,
+
+    /// <summary>The other extension of the key (draft-reeder), used by Cisco and some others.</summary>
+    Aes192Cisco,
+    Aes256Cisco,
 }
 
 /// <summary>
 /// The user-based security model of SNMPv3: key derivation (RFC 3414), HMAC authentication including SHA-256,
-/// SHA-384 and SHA-512 (RFC 7860), DES (RFC 3414) and AES-128 (RFC 3826) encryption. MD5, SHA-1 and DES are weak, but they are
-/// what many installed devices speak; the choice is the device's, not the program's.
+/// SHA-384 and SHA-512 (RFC 7860), DES (RFC 3414) and AES-128 (RFC 3826) encryption, and the two common
+/// non-standard forms of AES-192 and AES-256. MD5, SHA-1 and DES are weak, but they are what many installed devices
+/// speak; the choice is the device's, not the program's.
 /// </summary>
 public static class SnmpSecurity
 {
@@ -51,7 +60,44 @@ public static class SnmpSecurity
             throw new ArgumentException("An SNMPv3 password has at least 8 characters.", nameof(password));
         }
 
-        // The password repeated to one megabyte, hashed, then bound to the engine of the device.
+        var localized = Localize(protocol, secret, engineId);
+        Array.Clear(secret);
+        return localized;
+    }
+
+    /// <summary>Bytes of key material an encryption protocol uses.</summary>
+    public static int KeyLength(SnmpPrivProtocol protocol) => protocol switch
+    {
+        SnmpPrivProtocol.Aes192 or SnmpPrivProtocol.Aes192Cisco => 24,
+        SnmpPrivProtocol.Aes256 or SnmpPrivProtocol.Aes256Cisco => 32,
+        _ => 16,
+    };
+
+    /// <summary>
+    /// The encryption key: the localized privacy password, lengthened when the cipher needs more than the hash gives.
+    /// </summary>
+    public static byte[] PrivacyKey(SnmpAuthProtocol auth, SnmpPrivProtocol priv, string password, byte[] engineId)
+    {
+        var key = LocalizeKey(auth, password, engineId);
+        while (key.Length < KeyLength(priv))
+        {
+            var more = priv is SnmpPrivProtocol.Aes192Cisco or SnmpPrivProtocol.Aes256Cisco
+                ? Localize(auth, key, engineId)
+                : CryptographicOperations.HashData(Algorithm(auth), key);
+            var longer = new byte[key.Length + more.Length];
+            key.CopyTo(longer, 0);
+            more.CopyTo(longer, key.Length);
+            Array.Clear(key);
+            Array.Clear(more);
+            key = longer;
+        }
+
+        return key;
+    }
+
+    private static byte[] Localize(SnmpAuthProtocol protocol, byte[] secret, byte[] engineId)
+    {
+        // The secret repeated to one megabyte, hashed, then bound to the engine of the device.
         using var hash = IncrementalHash.CreateHash(Algorithm(protocol));
         // A block holding a whole number of repetitions keeps the sequence unbroken between appends.
         var block = new byte[secret.Length * (1 + (8192 / secret.Length))];
@@ -70,7 +116,6 @@ public static class SnmpSecurity
         hash.AppendData(engineId);
         hash.AppendData(key);
         var localized = hash.GetHashAndReset();
-        Array.Clear(secret);
         Array.Clear(block);
         Array.Clear(key);
         return localized;
@@ -106,7 +151,7 @@ public static class SnmpSecurity
         }
 
         BinaryPrimitives.WriteInt64BigEndian(salt, counter);
-        return (AesCfb(key, AesIv(boots, time, salt), data, encrypt: true), salt);
+        return (AesCfb(key.AsSpan(0, KeyLength(protocol)).ToArray(), AesIv(boots, time, salt), data, encrypt: true), salt);
     }
 
     public static byte[] Decrypt(SnmpPrivProtocol protocol, byte[] key, int boots, int time, byte[] salt, byte[] data)
@@ -127,7 +172,7 @@ public static class SnmpSecurity
             return des.DecryptCbc(data, DesIv(key, salt), PaddingMode.None);
         }
 
-        return AesCfb(key, AesIv(boots, time, salt), data, encrypt: false);
+        return AesCfb(key.AsSpan(0, KeyLength(protocol)).ToArray(), AesIv(boots, time, salt), data, encrypt: false);
     }
 
     private static byte[] AesIv(int boots, int time, byte[] salt)
@@ -143,7 +188,7 @@ public static class SnmpSecurity
     private static byte[] AesCfb(byte[] key, byte[] iv, byte[] data, bool encrypt)
     {
         using var aes = Aes.Create();
-        aes.Key = key[..16];
+        aes.Key = key;
         var padded = new byte[(data.Length + 15) / 16 * 16];
         data.CopyTo(padded, 0);
         var result = encrypt

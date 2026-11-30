@@ -27,7 +27,9 @@ public static class BerTag
     public const byte EndOfMibView = 0x82;
 
     public const byte GetRequest = 0xA0;
+    public const byte GetNextRequest = 0xA1;
     public const byte Response = 0xA2;
+    public const byte GetBulkRequest = 0xA5;
     public const byte Report = 0xA8;
 }
 
