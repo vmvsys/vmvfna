@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Capture;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Persistence;
@@ -76,6 +77,13 @@ public interface IAddressBroker
     /// <summary>Removes a saved Wi-Fi profile with administrator rights, after the user has confirmed it.</summary>
     Task<BrokerResult> DeleteWifiProfileAsync(string adapterId, string profile, CancellationToken cancellationToken = default) =>
         Task.FromResult(new BrokerResult(BrokerStatus.Rejected, Localization.L.T("Removing saved Wi-Fi profiles is not available.")));
+
+    /// <summary>
+    /// Starts, watches or ends a capture with the packet monitor of Windows. Starting is only ever requested by the
+    /// user.
+    /// </summary>
+    Task<(BrokerResult Result, MonitorCaptureState? State)> PacketMonitorAsync(PacketMonitorAction action, MonitorCaptureRequest? request, CancellationToken cancellationToken = default) =>
+        Task.FromResult<(BrokerResult, MonitorCaptureState?)>((new BrokerResult(BrokerStatus.Rejected, Localization.L.T("Packet capture is not available.")), null));
 
     Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default);
 }

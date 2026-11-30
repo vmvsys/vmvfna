@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Capture;
 using System.Diagnostics;
 using FieldNetworkAssistant.Core.Configuration;
 using FieldNetworkAssistant.Core.Diagnostics;
@@ -10,6 +11,9 @@ namespace FieldNetworkAssistant.Core.Broker;
 
 public sealed record AddressBrokerOptions
 {
+    /// <summary>The packet monitor of Windows; absent where there is none.</summary>
+    public PacketMonitorController? PacketMonitor { get; init; }
+
     public TimeSpan PollInterval { get; init; } = TimeSpan.FromMilliseconds(200);
 
     public AdapterPolicy Policy { get; init; } = AdapterPolicy.Default;

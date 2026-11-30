@@ -70,7 +70,8 @@ public static class HelperHost
         }
 
         using var environment = new WindowsNetworkEnvironment(log);
-        var broker = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, log), log, new AddressBrokerOptions { Dhcp = new WindowsDhcpRenewer(), Configurator = new WindowsIpConfigurator(log), WifiProfiles = new Wireless.WindowsWirelessScanner(log) });
+        await using var monitor = WindowsPacketMonitor.Create(arguments.UserSid, log);
+        var broker = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, log), log, new AddressBrokerOptions { Dhcp = new WindowsDhcpRenewer(), Configurator = new WindowsIpConfigurator(log), WifiProfiles = new Wireless.WindowsWirelessScanner(log), PacketMonitor = monitor });
         var server = new BrokerServer(broker, log, settings =>
         {
             broker.Policy = new AdapterPolicy(settings.AllowVirtualAdapters);

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FieldNetworkAssistant.Core.Capture;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
@@ -11,8 +12,9 @@ namespace FieldNetworkAssistant.Core.Broker;
 /// <summary>
 /// Line-delimited JSON protocol between the unprivileged user interface and the elevated helper. The vocabulary is
 /// deliberately tiny: the helper manages this application's addresses and, on the user's request, renews a lease,
-/// switches an interface between DHCP and manual settings given as addresses, or reads the password of or removes one
-/// saved Wi-Fi profile named in the request. It runs nothing it is handed.
+/// switches an interface between DHCP and manual settings given as addresses, reads the password of or removes one
+/// saved Wi-Fi profile named in the request, or records packets of one interface with the packet monitor of Windows,
+/// described by values only. It runs nothing it is handed.
 /// </summary>
 public static class BrokerProtocol
 {
@@ -31,6 +33,7 @@ public static class BrokerProtocol
     public const string SetIpv4 = "setIpv4";
     public const string ReadWifiKey = "readWifiKey";
     public const string DeleteWifiProfile = "deleteWifiProfile";
+    public const string PacketMonitor = "packetMonitor";
 
     internal static readonly JsonSerializerOptions Json = new()
     {
@@ -61,6 +64,10 @@ public static class BrokerProtocol
         /// <summary>The name of a saved Wi-Fi profile.</summary>
         public string? Profile { get; init; }
 
+        public PacketMonitorAction MonitorAction { get; init; }
+
+        public MonitorCaptureRequest? Capture { get; init; }
+
         public long TargetId { get; init; }
 
         /// <summary>Whether the helper removes owned addresses when the user interface process ends.</summary>
@@ -87,6 +94,8 @@ public static class BrokerProtocol
 
         /// <summary>A Wi-Fi password the user asked to see. Travels only over the protected pipe; never logged.</summary>
         public string? Secret { get; init; }
+
+        public MonitorCaptureState? Capture { get; init; }
 
         public override string ToString() => $"Response {{ {Id}, {Status} }}";
     }
@@ -256,6 +265,7 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
         BrokerResult result;
         List<OwnedAddress>? owned = null;
         string? secret = null;
+        MonitorCaptureState? capture = null;
         try
         {
             switch (request.Op)
@@ -300,6 +310,9 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
                     }
 
                     break;
+                case BrokerProtocol.PacketMonitor:
+                    (result, capture) = await broker.PacketMonitorAsync(request.MonitorAction, request.Capture, cancellationToken).ConfigureAwait(false);
+                    break;
                 case BrokerProtocol.Add or BrokerProtocol.Remove:
                     if (string.IsNullOrWhiteSpace(request.AdapterId) || !Ipv4Address.TryParse(request.Address, out var address))
                     {
@@ -331,7 +344,7 @@ public sealed class BrokerServer(IAddressBroker broker, IAppLog? log = null, Act
             result = new(BrokerStatus.Failed, ex.Message);
         }
 
-        return new BrokerProtocol.Response { Id = request.Id, Status = result.Status, Message = result.Message, Owned = owned, Secret = secret };
+        return new BrokerProtocol.Response { Id = request.Id, Status = result.Status, Message = result.Message, Owned = owned, Secret = secret, Capture = capture };
     }
 
     /// <summary>The requested settings, or null when a field cannot be read. Nothing is passed on as text.</summary>
@@ -469,6 +482,13 @@ public sealed class RemoteAddressBroker : IAddressBroker, IAsyncDisposable
 
     public async Task<BrokerResult> DeleteWifiProfileAsync(string adapterId, string profile, CancellationToken cancellationToken = default) =>
         ToResult(await SendAsync(new() { Op = BrokerProtocol.DeleteWifiProfile, AdapterId = adapterId, Profile = profile }, cancellationToken).ConfigureAwait(false));
+
+    // Converting a large capture takes a while.
+    public async Task<(BrokerResult Result, MonitorCaptureState? State)> PacketMonitorAsync(PacketMonitorAction action, MonitorCaptureRequest? request, CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(new() { Op = BrokerProtocol.PacketMonitor, MonitorAction = action, Capture = request }, cancellationToken, TimeSpan.FromMinutes(5)).ConfigureAwait(false);
+        return (ToResult(response), response.Capture);
+    }
 
     public async Task<IReadOnlyList<OwnedAddress>> GetOwnedAsync(CancellationToken cancellationToken = default)
     {

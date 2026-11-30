@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using FieldNetworkAssistant.Core;
 using FieldNetworkAssistant.Core.Broker;
+using FieldNetworkAssistant.Core.Capture;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
@@ -21,6 +22,7 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
     private readonly IAppLog _log;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly AddressBroker? _local;
+    private readonly PacketMonitorController? _monitor;
     private RemoteAddressBroker? _remote;
     private BrokerSettings _settings = new();
 
@@ -29,7 +31,8 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
         _log = log ?? NullLog.Instance;
         if (runDirectly ?? Elevation.IsElevated)
         {
-            _local = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, _log), _log, new AddressBrokerOptions { Dhcp = new WindowsDhcpRenewer(), Configurator = new WindowsIpConfigurator(_log), WifiProfiles = new Wireless.WindowsWirelessScanner(_log) });
+            _monitor = WindowsPacketMonitor.Create(Elevation.CurrentUserSid, _log);
+            _local = new AddressBroker(environment, new WindowsUnicastAddressApi(), new FileOwnedAddressStore(SecureStorage.RegistryPath, _log), _log, new AddressBrokerOptions { Dhcp = new WindowsDhcpRenewer(), Configurator = new WindowsIpConfigurator(_log), WifiProfiles = new Wireless.WindowsWirelessScanner(_log), PacketMonitor = _monitor });
         }
     }
 
@@ -139,6 +142,24 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
             : ready;
     }
 
+    /// <summary>Starting is a user action and may show the elevation prompt; the rest needs a helper that runs.</summary>
+    public async Task<(BrokerResult Result, MonitorCaptureState? State)> PacketMonitorAsync(PacketMonitorAction action, MonitorCaptureRequest? request, CancellationToken cancellationToken = default)
+    {
+        if (action == PacketMonitorAction.Start)
+        {
+            var ready = await PrepareAsync(cancellationToken).ConfigureAwait(false);
+            if (!ready.IsSuccess)
+            {
+                return (ready, null);
+            }
+        }
+
+        IAddressBroker? target = (IAddressBroker?)_local ?? (_remote is { IsConnected: true } remote ? remote : null);
+        return target is not null
+            ? await target.PacketMonitorAsync(action, request, cancellationToken).ConfigureAwait(false)
+            : (new(BrokerStatus.AccessDenied, HelperGone), null);
+    }
+
     public async Task<BrokerResult> RemoveAsync(string adapterId, Ipv4Address address, CancellationToken cancellationToken = default)
     {
         if (_local is not null)
@@ -179,6 +200,11 @@ public sealed class ElevatingAddressBroker : IAddressBroker, IBrokerLifetime, IA
     {
         if (_local is not null)
         {
+            if (_monitor is not null)
+            {
+                await _monitor.DisposeAsync().ConfigureAwait(false);
+            }
+
             return removeAddresses && (await GetOwnedAsync().ConfigureAwait(false)).Count > 0
                 ? await RemoveAllAsync().ConfigureAwait(false)
                 : BrokerResult.Ok;
