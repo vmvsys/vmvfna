@@ -79,21 +79,80 @@ public static class PortMapper
 
     private const int Invalid = 2;
 
-    public static PortMapping Find(MacAddress mac, IReadOnlyList<SwitchSnapshot> snapshots, Ipv4Address? address = null)
+    public static PortMapping Find(MacAddress mac, IReadOnlyList<SwitchSnapshot> snapshots, Ipv4Address? address = null) =>
+        Index(snapshots).Find(mac, address);
+
+    /// <summary>Prepares the tables once for looking up many addresses.</summary>
+    public static Lookup Index(IReadOnlyList<SwitchSnapshot> snapshots) => new(snapshots);
+
+    public sealed class Lookup
+    {
+        private readonly IReadOnlyList<SwitchSnapshot> _snapshots;
+        private readonly List<SwitchTables> _tables;
+
+        internal Lookup(IReadOnlyList<SwitchSnapshot> snapshots)
+        {
+            _snapshots = snapshots;
+            _tables = [.. snapshots.Select(s => new SwitchTables(s))];
+        }
+
+        public PortMapping Find(MacAddress mac, Ipv4Address? address = null) => PortMapper.Find(mac, address, _snapshots, _tables);
+    }
+
+    /// <summary>The tables of one switch, arranged for looking up addresses.</summary>
+    internal sealed class SwitchTables
+    {
+        private readonly Dictionary<(int Port, int? Vlan), int> _ports = [];
+
+        public SwitchTables(SwitchSnapshot snapshot)
+        {
+            Snapshot = snapshot;
+            Neighbors = [.. snapshot.Neighbors()];
+            foreach (var map in snapshot.BridgePorts)
+            {
+                _ports.TryAdd((map.Port, map.Vlan), map.IfIndex);
+            }
+
+            var learned = snapshot.ForwardingTable.Where(e => e.Status is not (Invalid or FdbEntry.Self)).ToList();
+            ByAddress = learned.ToLookup(e => e.Mac);
+            foreach (var entry in learned)
+            {
+                var ifIndex = IfIndex(entry.BridgePort, entry.Vlan);
+                var (map, key) = ifIndex is { } known ? (OnInterface, known) : (OnUnmappedPort, entry.BridgePort);
+                (map.TryGetValue(key, out var set) ? set : map[key] = []).Add(entry.Mac);
+            }
+        }
+
+        public SwitchSnapshot Snapshot { get; }
+
+        public List<Neighbor> Neighbors { get; }
+
+        public ILookup<MacAddress, FdbEntry> ByAddress { get; }
+
+        public Dictionary<int, HashSet<MacAddress>> OnInterface { get; } = [];
+
+        public Dictionary<int, HashSet<MacAddress>> OnUnmappedPort { get; } = [];
+
+        public int? IfIndex(int port, int? vlan) =>
+            _ports.TryGetValue((port, vlan), out var found) || _ports.TryGetValue((port, null), out found) ? found : null;
+    }
+
+    private static PortMapping Find(MacAddress mac, Ipv4Address? address, IReadOnlyList<SwitchSnapshot> snapshots, List<SwitchTables> tables)
     {
         var candidates = new List<PortCandidate>();
         var notes = new List<string>();
         var ip = address?.ToString();
 
-        foreach (var snapshot in snapshots)
+        foreach (var table in tables)
         {
+            var snapshot = table.Snapshot;
             if (snapshot.BridgeAddress == mac || snapshot.Interfaces.Any(i => i.Mac == mac))
             {
                 notes.Add(L.F("The address belongs to {0} itself.", snapshot.DisplayName));
                 continue;
             }
 
-            candidates.AddRange(Candidates(mac, ip, snapshot, snapshots, notes));
+            candidates.AddRange(Candidates(mac, ip, table, snapshots, notes));
         }
 
         candidates = [.. candidates.OrderByDescending(c => c.Confidence)
@@ -120,15 +179,16 @@ public static class PortMapper
         return new PortMapping { Mac = mac, Candidates = candidates, Notes = [.. notes.Distinct()] };
     }
 
-    private static IEnumerable<PortCandidate> Candidates(MacAddress mac, string? ip, SwitchSnapshot snapshot,
+    private static IEnumerable<PortCandidate> Candidates(MacAddress mac, string? ip, SwitchTables table,
         IReadOnlyList<SwitchSnapshot> all, List<string> notes)
     {
-        var neighbors = snapshot.Neighbors().ToList();
+        var snapshot = table.Snapshot;
+        var neighbors = table.Neighbors;
         var own = neighbors.Where(n => n.ChassisMac == mac || n.PortMac == mac || (ip is not null && n.Addresses.Contains(ip))).ToList();
-        var entries = snapshot.ForwardingTable.Where(e => e.Mac == mac && e.Status != Invalid && e.Status != FdbEntry.Self).ToList();
+        var entries = table.ByAddress[mac].ToList();
         var listed = new HashSet<int>();
 
-        foreach (var group in entries.GroupBy(e => (IfIndex: snapshot.IfIndexOfBridgePort(e.BridgePort, e.Vlan), Port: e.BridgePort)))
+        foreach (var group in entries.GroupBy(e => (IfIndex: table.IfIndex(e.BridgePort, e.Vlan), Port: e.BridgePort)))
         {
             var (ifIndex, port) = group.Key;
             if (port == 0)
@@ -143,8 +203,8 @@ public static class PortMapper
             }
 
             // The same interface may appear under several bridge port numbers, one per VLAN.
-            var sameInterface = ifIndex is null ? group.ToList() : entries.Where(e => snapshot.IfIndexOfBridgePort(e.BridgePort, e.Vlan) == ifIndex).ToList();
-            yield return Candidate(mac, snapshot, all, neighbors, own, ifIndex, port, sameInterface);
+            var sameInterface = ifIndex is null ? group.ToList() : entries.Where(e => table.IfIndex(e.BridgePort, e.Vlan) == ifIndex).ToList();
+            yield return Candidate(mac, table, all, own, ifIndex, port, sameInterface);
         }
 
         // A neighbour protocol can name a device whose address has already left the forwarding table.
@@ -152,14 +212,16 @@ public static class PortMapper
         {
             if (neighbor.LocalIfIndex is { } local && listed.Add(local))
             {
-                yield return Candidate(mac, snapshot, all, neighbors, own, local, null, []);
+                yield return Candidate(mac, table, all, own, local, null, []);
             }
         }
     }
 
-    private static PortCandidate Candidate(MacAddress mac, SwitchSnapshot snapshot, IReadOnlyList<SwitchSnapshot> all,
-        List<Neighbor> neighbors, List<Neighbor> own, int? ifIndex, int? bridgePort, List<FdbEntry> entries)
+    private static PortCandidate Candidate(MacAddress mac, SwitchTables tables, IReadOnlyList<SwitchSnapshot> all,
+        List<Neighbor> own, int? ifIndex, int? bridgePort, List<FdbEntry> entries)
     {
+        var snapshot = tables.Snapshot;
+        var neighbors = tables.Neighbors;
         var evidence = new List<string>();
         var port = snapshot.Interface(ifIndex);
         var name = port?.Label ?? (ifIndex is { } index ? $"ifIndex {index}" : L.F("bridge port {0}", bridgePort));
@@ -203,10 +265,9 @@ public static class PortMapper
             evidence.Add(L.F("The port is an aggregation of {0}.", string.Join(", ", members)));
         }
 
-        var count = entries.Count == 0 && bridgePort is null ? 0 : snapshot.ForwardingTable
-            .Where(e => e.Status != Invalid && e.Status != FdbEntry.Self)
-            .Where(e => ifIndex is null ? e.BridgePort == bridgePort : snapshot.IfIndexOfBridgePort(e.BridgePort, e.Vlan) is { } other && related.Contains(other))
-            .Select(e => e.Mac).Distinct().Count();
+        var count = entries.Count == 0 && bridgePort is null ? 0
+            : ifIndex is null ? tables.OnUnmappedPort.GetValueOrDefault(bridgePort!.Value)?.Count ?? 0
+            : related.SelectMany(i => tables.OnInterface.GetValueOrDefault(i) ?? []).Distinct().Count();
         if (count > 0)
         {
             evidence.Add(L.F("Addresses learned on this port: {0}.", count));
