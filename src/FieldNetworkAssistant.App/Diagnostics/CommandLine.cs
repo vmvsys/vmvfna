@@ -60,14 +60,16 @@ public static class CommandLine
     }
 
     /// <summary>
-    /// <c>--check-data &lt;file&gt;</c>: reads the settings, sites, devices and saved scans of this user and writes
-    /// what was found. Changes nothing; used to confirm that data survived an upgrade.
+    /// <c>--check-data &lt;file&gt;</c>: reads the settings, profiles, devices and saved scans of this user and writes
+    /// what was found. Works on a copy, so nothing is changed; used to confirm that data survived an upgrade.
     /// </summary>
     private static int CheckData(string reportPath)
     {
         var log = Core.Logging.NullLog.Instance;
-        var data = AppPaths.DataDirectory;
-        var lines = new List<string> { $"{BuildInfo.Display} data check", $"Folder: {data}" };
+        var original = AppPaths.DataDirectory;
+        var lines = new List<string> { $"{BuildInfo.Display} data check", $"Folder: {original}" };
+        var data = Directory.CreateTempSubdirectory("vmvfna-check-").FullName;
+        Core.Sites.ProfileFolders.Copy(original, data);
         var settings = new SettingsService(Path.Combine(data, "settings.json"), log);
         var sites = new SiteManager(data, settings, log);
         var problems = new List<string?> { settings.LoadWarning }.Concat(sites.Warnings).Where(w => w is not null).ToList();
@@ -80,13 +82,22 @@ public static class CommandLine
                 problems.Add(warning);
             }
 
-            lines.Add($"Site {site.Id}: devices={inventory.Records.Count} favorites={inventory.Records.Count(r => r.IsFavorite)} scans={sites.Scans(site.Id).LoadAll().Count} active={site.Id == sites.Active.Id}");
+            lines.Add($"Profile '{site.Name}': devices={inventory.Records.Count} favorites={inventory.Records.Count(r => r.IsFavorite)} scans={sites.Scans(site.Id).LoadAll().Count}");
         }
 
         lines.AddRange(problems.Select(p => "Problem: " + p));
         lines.Add(problems.Count == 0 ? "RESULT: data read" : "RESULT: problems");
         Directory.CreateDirectory(Path.GetDirectoryName(reportPath)!);
         File.WriteAllLines(reportPath, lines);
+        try
+        {
+            Directory.Delete(data, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A copy left in the temporary folder does not change the result.
+        }
+
         return problems.Count == 0 ? 0 : 1;
     }
 

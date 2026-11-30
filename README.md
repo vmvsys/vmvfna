@@ -17,7 +17,8 @@ Publisher: **VMV Systems** - <https://vmvsys.net> - <max@vmvsys.net>
 | Cameras | RTSP check step by step, video arrival, documented paths of common manufacturers with their sources |
 | Infrastructure | SNMP v1, v2c and v3 (GET, GETNEXT, GETBULK, walk); switch tables; switch port of a device with confidence and evidence; LLDP and CDP; PoE diagnostics; network topology |
 | Packet capture | with the packet monitor built into Windows or with an installed Npcap; protocol view, filters, pcap and pcapng files |
-| Documentation of a site | device list, site profiles, monitoring, saved scans and their comparison, reports in PDF, HTML, CSV and JSON |
+| Site profiles | one profile per site, starting from an empty guest: settings, network setup and every tool's results, what changed since the last visit, notes with attachments, a file manager for configuration backups, backup and restore of everything |
+| Documentation of a site | device list, monitoring, saved scans and their comparison, reports in PDF, HTML, CSV and JSON |
 
 The user interface is in English and Russian and follows the Windows display language; it can be switched at any time.
 
@@ -41,13 +42,14 @@ The files are not code-signed, so SmartScreen may warn ("More info" -> "Run anyw
 ## Documentation
 
 - [User guide](docs/en/user-guide.md)
+- [Site profiles: guest, notes, files, changes, backup](docs/en/profiles.md)
 - [Switches, port mapping, LLDP/CDP, topology, PoE](docs/en/infrastructure.md)
 - [SNMP](docs/en/snmp.md)
 - [Packet capture](docs/en/packet-capture.md)
 - [RTSP paths by manufacturer](docs/RTSP_VENDOR_PATHS.md)
 - [Known limitations](docs/en/known-limitations.md)
 - [Architecture](docs/en/architecture.md) | [Dependencies and licences](docs/en/dependencies.md) | [Builds and CI](docs/en/ci.md)
-- [Test report](docs/PHASE3_TEST_REPORT.md) | [Hardware test checklist](docs/PHASE3_HARDWARE_TEST_CHECKLIST.md)
+- [Test report](docs/TEST_REPORT.md) | [Hardware test checklist](docs/HARDWARE_TEST_CHECKLIST.md)
 
 ## Build from source
 

@@ -87,7 +87,7 @@ public sealed class InfrastructureStore
             }
             else if (_switches.Count >= MaxSwitches)
             {
-                return L.T("There are too many switches in this site.");
+                return L.T("There are too many switches in this profile.");
             }
             else
             {

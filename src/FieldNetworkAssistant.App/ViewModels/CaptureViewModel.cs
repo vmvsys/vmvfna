@@ -201,7 +201,8 @@ public sealed partial class CaptureViewModel : PageViewModel
             return null;
         }
 
-        var folder = Path.Combine(_services.DataDirectory, "captures");
+        // A capture belongs to the site it was made on: it goes to the files of the open profile.
+        var folder = Path.Combine(_services.Sites.ContentDirectory(_services.Sites.Active.Id), Core.Sites.ProfileFolders.Files, "Captures");
         var name = string.Create(CultureInfo.InvariantCulture, $"capture-{DateTime.Now:yyyyMMdd-HHmmss}{backend.FileExtension}");
         var request = new CaptureRequest
         {
@@ -276,6 +277,8 @@ public sealed partial class CaptureViewModel : PageViewModel
                     {
                         await LoadAsync(request.OutputPath);
                     }
+
+                    _services.KeepResult(Core.Sites.ResultMaps.Capture(request.AdapterName, request.OutputPath, _packets.Count, new FileInfo(request.OutputPath).Length));
                 }
             }
         }

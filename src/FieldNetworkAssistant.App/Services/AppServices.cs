@@ -73,9 +73,32 @@ public sealed class NoDiagnostics : IDhcpInfoProvider, IRouteTableProvider, ITtl
         Task.FromResult(new HopReply(HopStatus.Error, null, 0, "Not available"));
 }
 
+/// <summary>The answer to a question with two choices and a way back.</summary>
+public enum DialogAnswer
+{
+    Yes,
+    No,
+    Cancel,
+}
+
 /// <summary>Things the view models need from the window system.</summary>
 public interface IUserInterface
 {
+    /// <summary>Two different actions, or cancelling both.</summary>
+    Task<DialogAnswer> AskAsync(string title, string message, string yesText, string noText);
+
+    /// <summary>Asks for one line of text; null when the user cancelled.</summary>
+    Task<string?> PromptAsync(string title, string message, string confirmText, string initial);
+
+    /// <summary>Asks for files to read; empty when the user cancelled.</summary>
+    Task<IReadOnlyList<string>> PickFilesAsync(string title);
+
+    /// <summary>Asks for a folder; null when the user cancelled.</summary>
+    Task<string?> PickFolderAsync(string title);
+
+    /// <summary>Closes the program without questions.</summary>
+    void CloseApplication();
+
     Task<bool> ConfirmAsync(string title, string message, string confirmText);
 
     Task SetClipboardAsync(string text);
@@ -125,15 +148,7 @@ public sealed class AppServices : IAsyncDisposable
         Rtsp = new RtspTester(log);
         Snmp = new SnmpClient(log);
         Infrastructure = new InfrastructureStore(() => Sites.InfrastructurePath(Sites.Active.Id), log);
-        var infrastructureSite = Sites.Active.Id;
-        Sites.Changed += (_, _) =>
-        {
-            if (Sites.Active.Id != infrastructureSite)
-            {
-                infrastructureSite = Sites.Active.Id;
-                Infrastructure.Reload();
-            }
-        };
+        Sites.Switched += (_, _) => Infrastructure.Reload();
         SnmpProfiles = new SnmpProfiles(Sites, platform.Credentials);
         Switches = new SwitchCollector(Snmp, log: log);
         Mib = SnmpMib.Load(Path.Combine(dataDirectory, "snmp-mibs.json"));
@@ -269,6 +284,29 @@ public sealed class AppServices : IAsyncDisposable
     /// <summary>Set by the monitor page so that the list can be stored with the site.</summary>
     public Func<IReadOnlyList<MonitorEntry>>? MonitorList { get; set; }
 
+    /// <summary>What the tools found, kept with the open profile.</summary>
+    public ResultHistory Results => new(Path.Combine(Sites.SettingsDirectory(Sites.Active.Id), "results"), Log);
+
+    /// <summary>A tool added a result.</summary>
+    public event EventHandler? ResultsChanged;
+
+    /// <summary>Keeps what one run of a tool found. Never stops the tool: a failure is only written to the log.</summary>
+    public void KeepResult(ToolResult result)
+    {
+        if (Results.Add(result) is { } error)
+        {
+            Log.Write(Core.Logging.LogLevel.Warning, error);
+            return;
+        }
+
+        ResultsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public bool EndSessionOnShutdown { get; set; }
+
+    /// <summary>The files on disk were replaced by a backup: nothing held in memory may be written over them.</summary>
+    public bool DataReplaced { get; set; }
+
     /// <summary>Stores the live settings and the monitored devices with the active site.</summary>
     public string? SaveActiveSite() => Sites.CaptureActive(MonitorList?.Invoke());
     public string? VendorName(MacAddress mac) => Vendors.Lookup(mac).Display;
@@ -296,14 +334,24 @@ public sealed class AppServices : IAsyncDisposable
             problems.Add(result.Message);
         }
 
-        if (Inventory.Save() is { } error)
+        if (!DataReplaced)
         {
-            problems.Add(error);
-        }
+            if (Inventory.Save() is { } error)
+            {
+                problems.Add(error);
+            }
 
-        if (SaveActiveSite() is { } siteError)
-        {
-            problems.Add(siteError);
+            if (SaveActiveSite() is { } siteError)
+            {
+                problems.Add(siteError);
+            }
+
+            // Set once the user has saved or given up the changes. Otherwise, as when Windows shuts down, the
+            // working copy stays and is offered again at the next start.
+            if (EndSessionOnShutdown && problems.Count == 0)
+            {
+                Sites.EndSession();
+            }
         }
 
         return problems.Count == 0 ? null : string.Join(Environment.NewLine, problems);

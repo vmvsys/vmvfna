@@ -353,11 +353,16 @@ public sealed partial class SelfTest
     private void Sites(AppServices services)
     {
         var devices = services.Inventory.Records.Count;
-        var (site, error) = services.Sites.Create("Self-test site", string.Empty, copyCurrentSettings: false);
-        var switched = site is not null && services.Sites.Activate(site.Id, []) is null && services.Inventory.Records.Count == 0;
-        var back = services.Sites.Activate(SiteProfile.DefaultId, []) is null && services.Inventory.Records.Count == devices;
-        var removed = site is not null && services.Sites.Delete(site.Id) is null;
-        _report.Check("A site can be created, activated, left and deleted", switched && back && removed, error ?? $"{devices} device(s) kept");
+        var (saved, savedError) = services.Sites.SaveAs("Self-test saved", []);
+        var (empty, error) = services.Sites.Create("Self-test empty", string.Empty, copyCurrentSettings: false);
+        var left = empty is not null && services.Sites.Open(empty.Id) is null && services.Inventory.Records.Count == 0;
+        var back = saved is not null && services.Sites.Open(saved.Id) is null && services.Inventory.Records.Count == devices;
+        var guest = services.Sites.OpenGuest() is null && services.Sites.IsGuest && services.Inventory.Records.Count == 0;
+        var reopened = saved is not null && services.Sites.Open(saved.Id) is null && services.Inventory.Records.Count == devices;
+        var removed = empty is not null && services.Sites.Delete(empty.Id) is null;
+        _report.Check(
+            "A profile can be saved, left, opened again and deleted, and the guest profile starts empty",
+            left && back && guest && reopened && removed, savedError ?? error ?? $"{devices} device(s) kept");
     }
 
     private void SnmpProfileStorage(AppServices services)

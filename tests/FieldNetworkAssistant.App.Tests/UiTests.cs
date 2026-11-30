@@ -529,9 +529,14 @@ public class ScannerPageTests
             details.Category = DeviceCategory.Camera;
             details.Notes = "Pole 3";
             details.ToggleFavoriteCommand.Execute(null);
+            first.Ui.Typed = "Office";
+            Assert.True(await first.Vm.SaveProfileAsync());
         }
 
+        // The program starts as a guest; the data is there once the profile is opened.
         await using var second = await new Harness(directory).ShowAsync();
+        Assert.Empty(second.Services.Inventory.Records);
+        await second.Vm.OpenProfileAsync(second.Services.Sites.Sites.Single().Id);
         var page = second.Vm.Devices;
         second.Vm.CurrentPage = page;
         Assert.Equal(5, page.Rows.Count);

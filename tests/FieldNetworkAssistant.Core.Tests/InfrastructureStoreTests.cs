@@ -79,12 +79,15 @@ public sealed class InfrastructureStoreTests : IDisposable
         Assert.Null(profiles.Save(Profile(), Secret));
         var store = new InfrastructureStore(() => sites.InfrastructurePath(sites.Active.Id));
         Assert.Null(store.Save(new ManagedSwitch { Address = "10.0.0.2", ProfileId = profiles.All[0].Id, Snapshot = Snapshot("10.0.0.2") }));
+        var original = sites.SaveAs("Original", []).Site!;
+        Assert.Null(profiles.CopySecrets(SiteProfile.GuestId, original.Id));
+        Assert.NotNull(profiles.Credential(profiles.All[0]));
         var export = _dir.File("export.json");
-        Assert.Null(sites.Export(sites.Active.Id, export));
+        Assert.Null(sites.Export(original.Id, export));
 
         var (imported, error) = sites.Import(export);
         Assert.Null(error);
-        Assert.Null(sites.Activate(imported!.Id, []));
+        Assert.Null(sites.Open(imported!.Id));
         store.Reload();
 
         var profile = Assert.Single(profiles.All);
@@ -93,7 +96,7 @@ public sealed class InfrastructureStoreTests : IDisposable
         Assert.Equal(profile.Id, entry.ProfileId);
         Assert.Equal(10, entry.Snapshot!.ForwardingTable.Single().Vlan);
 
-        var (copy, copyError) = sites.Duplicate(SiteProfile.DefaultId);
+        var (copy, copyError) = sites.Duplicate(original.Id);
         Assert.Null(copyError);
         Assert.Single(sites.SwitchesOf(copy!.Id));
     }
@@ -104,13 +107,14 @@ public sealed class InfrastructureStoreTests : IDisposable
         var sites = Sites();
         var store = new InfrastructureStore(() => sites.InfrastructurePath(sites.Active.Id));
         store.Save(new ManagedSwitch { Address = "10.0.0.2", Snapshot = Snapshot("10.0.0.2") });
+        var first = sites.SaveAs("Office", []).Site!;
         var (other, _) = sites.Create("Warehouse", string.Empty, false);
 
-        sites.Activate(other!.Id, []);
+        sites.Open(other!.Id);
         store.Reload();
         Assert.Empty(store.Switches);
 
-        sites.Activate(SiteProfile.DefaultId, []);
+        sites.Open(first.Id);
         store.Reload();
         Assert.Equal("sw", Assert.Single(store.Snapshots).DisplayName);
     }

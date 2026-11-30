@@ -1,7 +1,7 @@
 # Phase 3 audit
 
 [Русский](../ru/phase3-audit.md) | This describes the state **before** phase 3; for the outcome see the
-[test report](../PHASE3_TEST_REPORT.md).
+[test report](../TEST_REPORT.md).
 
 Date: 30 November 2026. Baseline: commit `d158746` (release 2911262306 was built from `6c66131`).
 Method: reading the source, tests, workflows and documentation. Line counts: about 32,000 lines of product code and

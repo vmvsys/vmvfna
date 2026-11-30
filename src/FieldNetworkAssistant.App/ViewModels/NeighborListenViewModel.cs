@@ -140,6 +140,7 @@ public sealed partial class NeighborListenViewModel : PanelViewModel
                 Fail(final.Problem);
             }
 
+            _services.KeepResult(Core.Sites.ResultMaps.Neighbours(adapter.Name, frames));
             var any = frames.Count > 0;
             SetStatus(() => any
                 ? L.T("Finished.")

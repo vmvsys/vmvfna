@@ -65,7 +65,7 @@ public class LanguageSelectionTests
         await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.Status.StartsWith("Активен")));
 
         Assert.Equal(
-            ["Обзор", "Сетевые интерфейсы", "Инспектор DHCP", "Сканер сети", "Трассировка", "Таблица маршрутов", "Поиск ONVIF", "Поиск UPnP", "Проверка RTSP", "SNMP", "Инфраструктура", "Захват пакетов", "Устройства", "Топология", "Мониторинг", "Профили объектов", "Отчёты", "Настройки", "О программе"],
+            ["Профили объектов", "Обзор", "Сетевые интерфейсы", "Инспектор DHCP", "Сканер сети", "Трассировка", "Таблица маршрутов", "Поиск ONVIF", "Поиск UPnP", "Проверка RTSP", "SNMP", "Инфраструктура", "Захват пакетов", "Устройства", "Топология", "Мониторинг", "Отчёты", "Настройки", "О программе"],
             h.Vm.Pages.Select(p => p.Title));
         Assert.StartsWith("Готово за", h.Vm.Scanner.ProgressText);
         Assert.StartsWith("Ответ на ping:", h.Vm.Scanner.RespondedText);
@@ -181,6 +181,18 @@ public class LayoutTests
         h.Vm.Sites.NewName = russian ? "Объект 2 - склад" : "Site 2 - warehouse";
         h.Vm.Sites.CreateCommand.Execute(null);
         h.Vm.Sites.SelectedSite = h.Vm.Sites.Sites.Single(s => s.IsActive);
+
+        // A note with a file, and a folder with a commented file, so that those tabs have something to show.
+        var attachment = h.Directory.File("backup.cfg");
+        File.WriteAllText(attachment, "config");
+        h.Ui.Typed = "CFG";
+        await h.Vm.Sites.Files.NewFolderCommand.ExecuteAsync(null);
+        h.Vm.Sites.Files.NewComment = russian ? "Резервная копия коммутатора" : "Backup of the switch";
+        await h.Vm.Sites.Files.AddAsync([attachment]);
+        h.Vm.Sites.Files.Selected = h.Vm.Sites.Files.Rows.First(r => !r.IsFolder);
+        h.Vm.Sites.Chat.Attach([attachment]);
+        h.Vm.Sites.Chat.Draft = russian ? "Заменил коммутатор в шкафу 2 и сохранил его настройки." : "Replaced the switch in cabinet 2 and saved its configuration.";
+        await h.Vm.Sites.Chat.SendCommand.ExecuteAsync(null);
         h.Vm.CurrentPage = h.Vm.Sites;
         h.Vm.Sites.CompareCommand.Execute(null);
         Assert.NotEmpty(h.Vm.Sites.Changes);
@@ -367,10 +379,14 @@ public class LayoutTests
             if (page == h.Vm.Sites)
             {
                 var tabs = h.Window.GetVisualDescendants().OfType<TabControl>().Single();
-                tabs.SelectedIndex = 1;
-                await Harness.SettleAsync(250);
-                await ExamineAsync("SitesScans");
-                await ScrollThroughAsync("SitesScans");
+                foreach (var (tab, name) in new[] { (1, "SitesResults"), (2, "SitesNotes"), (3, "SitesFiles"), (4, "SitesHistory"), (5, "SitesScans") })
+                {
+                    tabs.SelectedIndex = tab;
+                    await Harness.SettleAsync(250);
+                    await ExamineAsync(name);
+                    await ScrollThroughAsync(name);
+                }
+
                 tabs.SelectedIndex = 0;
                 await Harness.SettleAsync(150);
             }
@@ -446,7 +462,16 @@ public class LayoutTests
                      (L.T("Update vendor database"), L.T("Download the current MAC address registry from standards-oui.ieee.org (about 6 MB)? Internet access is required."), L.T("Download")),
                  })
         {
-            var dialog = h.Window.BuildDialog(title, message, confirm, L.T("Cancel"));
+            await ExamineDialogAsync(h.Window.BuildDialog(title, message, confirm, L.T("Cancel")));
+        }
+
+        // The questions about profiles have three buttons or a text field.
+        await ExamineDialogAsync(h.Window.BuildQuestion(L.T("Close the program"), L.T("The guest profile holds data that has not been saved: settings, devices, results, notes or files. Save it as a profile? Without saving it is deleted."), L.T("Save as a profile"), L.T("Do not save")));
+        await ExamineDialogAsync(h.Window.BuildQuestion(L.T("Switch profile"), L.F("Profile '{0}' has changes. Update the profile with them? Without updating it stays as it was last saved. Notes and files are already saved.", "Site"), L.T("Update the profile"), L.T("Do not update")));
+        await ExamineDialogAsync(h.Window.BuildPrompt(L.T("Save as a profile"), L.T("Name of the profile, for example the customer or the site:"), L.T("Save"), string.Empty));
+
+        async Task ExamineDialogAsync(Window dialog)
+        {
             dialog.Show();
             await Harness.SettleAsync(200);
             problems.AddRange(LayoutAudit.Find(dialog).Select(p => $"dialog: {p}"));

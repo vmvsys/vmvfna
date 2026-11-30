@@ -539,6 +539,7 @@ public sealed partial class RtspViewModel : PageViewModel
     {
         _services.RtspResults.RemoveAll(r => r.Url == result.Url);
         _services.RtspResults.Add(result);
+        _services.KeepResult(Core.Sites.ResultMaps.Rtsp(result));
         if (result.EndpointDetected && _services.Inventory.Find(result.Target, null) is not null)
         {
             Store(result);

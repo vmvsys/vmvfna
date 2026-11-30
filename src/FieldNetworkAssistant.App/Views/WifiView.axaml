@@ -13,7 +13,7 @@
     </Style>
   </UserControl.Styles>
   <ScrollViewer x:Name="PageScroll">
-    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=730}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=690}" Margin="20,16" RowDefinitions="Auto,Auto,Auto,Auto,*">
       <TextBlock Classes="title" Text="Wi-Fi" Margin="0,0,0,10" />
       <WrapPanel Grid.Row="1">
         <WrapPanel.Styles>

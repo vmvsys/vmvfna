@@ -555,6 +555,14 @@ public sealed partial class ScannerViewModel : PageViewModel
         Fail(null);
         var scanned = snapshot.FindAdapter(adapterId)!;
 
+        // A restored scan is continued by the first scan of its network, whichever interface is used today.
+        if (_restored == subnet && _scanned == subnet)
+        {
+            _watched = (subnet, scanned.Id);
+        }
+
+        _restored = null;
+
         // Scanning the same network again continues the picture, so that changes show.
         if (!_watch.HasBaseline || _watched != (subnet, scanned.Id) || _scanned != subnet)
         {
@@ -793,6 +801,7 @@ public sealed partial class ScannerViewModel : PageViewModel
         _updates.Clear();
         _results.Clear();
         _scanned = null;
+        _restored = null;
         _notesContext = null;
         Details = null;
         ForgetChanges();
@@ -1094,7 +1103,8 @@ public sealed partial class ScannerViewModel : PageViewModel
                         var (change, show) = _watch.Observe(update, keepPorts: _checkedPorts.Count > 0);
                         _results[update.Address] = show;
                         changed.Add(update.Address);
-                        if (change is not null)
+                        // This computer's own address is not a change on the site.
+                        if (change is not null && !change.Result.IsLocal)
                         {
                             Report(change);
                         }

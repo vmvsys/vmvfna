@@ -215,6 +215,11 @@ public sealed partial class OnvifViewModel : PageViewModel
             }
 
             var cancelled = stop.IsCancellationRequested;
+            if (!cancelled)
+            {
+                KeepResults(direct is null ? name : $"{name} {direct.Address}");
+            }
+
             SetStatus(() => (cancelled ? L.T("Search stopped.") + " " : L.T("Search finished.") + " ") + L.F("Devices found: {0}.", Devices.Count)
                 + (Devices.Count == 0 ? " " + L.T("Devices on another VLAN, behind client isolation or blocked by a firewall cannot answer. A single address can be probed directly.") : string.Empty));
             Progress = 100;
@@ -232,6 +237,9 @@ public sealed partial class OnvifViewModel : PageViewModel
             IsRunning = false;
         }
     }
+
+    private void KeepResults(string subject, IEnumerable<OnvifRow>? rows = null) =>
+        _services.KeepResult(Core.Sites.ResultMaps.Onvif(subject, (rows ?? Devices).Select(r => (r.Device, r.Details))));
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
     public void Stop() => _stop?.Cancel();
@@ -348,6 +356,10 @@ public sealed partial class OnvifViewModel : PageViewModel
 
             var details = await Task.Run(() => _services.Onvif.GetDetailsAsync(row.Device.Address, url, credential, new OnvifClientOptions { Source = source.Source }));
             row.Details = details;
+            if (details.Information == OnvifAccess.Ok)
+            {
+                KeepResults($"{row.Address} details", [row]);
+            }
             row.Refresh();
             if (Record(row) is not null)
             {

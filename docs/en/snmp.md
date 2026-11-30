@@ -94,7 +94,7 @@ From Dahua manuals; **not verified on hardware by this project**.
     ([V1.0.1, copy](https://ami-com.ru/upload/iblock/d13/enpw6c4s1noxbnz8tyempvbpwxixz47r.pdf)) offers MD5 or SHA
     authentication and AES or DES encryption, and shows a view that includes `.1.3.6.1`.
 - So the MAC table, VLAN, PoE and entity tables are not promised by these documents. Which of the tables above a model
-  answers has to be checked on the device; see the [hardware checklist](../PHASE3_HARDWARE_TEST_CHECKLIST.md). The MIB
+  answers has to be checked on the device; see the [hardware checklist](../HARDWARE_TEST_CHECKLIST.md). The MIB
   file of a model can be requested from Dahua support or the supplier.
 - The community MIB `DAHUA-SNMP-MIB` (enterprise 1004849) describes cameras and recorders; it is not used for
   switches.

@@ -22,6 +22,7 @@ public sealed partial class MainWindow : Window, IUserInterface
 
     private readonly AppServices? _services;
     private bool _shuttingDown;
+    private bool _asking;
     private bool _shutdownComplete;
     private readonly WindowPlacementStore? _placements;
 
@@ -82,6 +83,86 @@ public sealed partial class MainWindow : Window, IUserInterface
 
     public async Task<bool> ConfirmAsync(string title, string message, string confirmText) =>
         await ShowDialogAsync(title, message, confirmText, L.T("Cancel"));
+
+    public async Task<DialogAnswer> AskAsync(string title, string message, string yesText, string noText) =>
+        await BuildQuestion(title, message, yesText, noText).ShowDialog<DialogAnswer?>(this) ?? DialogAnswer.Cancel;
+
+    public async Task<string?> PromptAsync(string title, string message, string confirmText, string initial) =>
+        await BuildPrompt(title, message, confirmText, initial).ShowDialog<string?>(this);
+
+    public async Task<IReadOnlyList<string>> PickFilesAsync(string title)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { Title = title, AllowMultiple = true });
+        return files.Select(f => f.TryGetLocalPath()).Where(p => p is not null).Select(p => p!).ToList();
+    }
+
+    public async Task<string?> PickFolderAsync(string title)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false });
+        return folders.Count == 0 ? null : folders[0].TryGetLocalPath();
+    }
+
+    public void CloseApplication() => Close();
+
+    public Window BuildQuestion(string title, string message, string yesText, string noText)
+    {
+        var dialog = EmptyDialog(title);
+        Button Choice(string text, DialogAnswer answer, bool accent = false)
+        {
+            var button = new Button { Content = text, MinWidth = 100, HorizontalContentAlignment = HorizontalAlignment.Center, IsCancel = answer == DialogAnswer.Cancel };
+            if (accent)
+            {
+                button.Classes.Add("accent");
+            }
+
+            button.Click += (_, _) => dialog.Close(answer);
+            return button;
+        }
+
+        dialog.Content = DialogBody(
+            new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+            Choice(yesText, DialogAnswer.Yes, accent: true), Choice(noText, DialogAnswer.No), Choice(L.T("Cancel"), DialogAnswer.Cancel));
+        return dialog;
+    }
+
+    public Window BuildPrompt(string title, string message, string confirmText, string initial)
+    {
+        var dialog = EmptyDialog(title);
+        var input = new TextBox { Text = initial, MaxLength = 200 };
+        var confirm = new Button { Content = confirmText, Classes = { "accent" }, MinWidth = 100, IsDefault = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        confirm.Click += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(input.Text))
+            {
+                dialog.Close(input.Text.Trim());
+            }
+        };
+        var cancel = new Button { Content = L.T("Cancel"), MinWidth = 100, IsCancel = true, HorizontalContentAlignment = HorizontalAlignment.Center };
+        cancel.Click += (_, _) => dialog.Close(null);
+        dialog.Content = DialogBody(
+            new StackPanel { Spacing = 8, Children = { new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, input } },
+            confirm, cancel);
+        dialog.Opened += (_, _) => input.Focus();
+        return dialog;
+    }
+
+    private Window EmptyDialog(string title) => new()
+    {
+        Title = title,
+        Width = 500,
+        SizeToContent = SizeToContent.Height,
+        CanResize = false,
+        ShowInTaskbar = false,
+        WindowStartupLocation = WindowStartupLocation.CenterOwner,
+        Icon = Icon,
+    };
+
+    private static StackPanel DialogBody(Control content, params Button[] buttons)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
+        row.Children.AddRange(buttons);
+        return new StackPanel { Margin = new Avalonia.Thickness(20), Spacing = 20, Children = { content, row } };
+    }
 
     public async Task SetClipboardAsync(string text)
     {
@@ -242,7 +323,7 @@ public sealed partial class MainWindow : Window, IUserInterface
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
-        if (!_shuttingDown)
+        if (!_shuttingDown && _services?.DataReplaced != true)
         {
             SavePlacement();
         }
@@ -254,11 +335,44 @@ public sealed partial class MainWindow : Window, IUserInterface
         }
 
         e.Cancel = true;
-        if (!_shuttingDown)
+        if (!_shuttingDown && !_asking)
         {
-            _shuttingDown = true;
-            _ = ShutdownThenCloseAsync();
+            _ = AskThenCloseAsync();
         }
+    }
+
+    // The question about the profile comes first: cancelling it keeps the program open and everything running.
+    private async Task AskThenCloseAsync()
+    {
+        _asking = true;
+        try
+        {
+            // After restoring a backup there is nothing left to ask about.
+            if (!_services!.DataReplaced)
+            {
+                // What running tools found belongs to the profile; they end before it is settled.
+                await ViewModel!.FinishToolsAsync();
+                if (!await ViewModel.ResolveChangesAsync(L.T("Close the program")))
+                {
+                    return;
+                }
+
+                _services.EndSessionOnShutdown = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Closing must always be possible; the working copy then stays for the next start.
+            _services!.Log.Error("The profile could not be settled", ex);
+        }
+        finally
+        {
+            _asking = false;
+        }
+
+        _shuttingDown = true;
+        ViewModel!.StopWatching();
+        await ShutdownThenCloseAsync();
     }
 
     private async Task ShutdownThenCloseAsync()

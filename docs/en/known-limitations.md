@@ -26,7 +26,7 @@ development computers and simulated devices. **Not verified:**
 | Display scaling 125 to 200 % on a real screen | layout checked at the matching logical window sizes |
 | A Russian Windows installation | language detection tested with a simulated system value |
 
-Run the [hardware checklist](../PHASE3_HARDWARE_TEST_CHECKLIST.md) before relying on the program in the field.
+Run the [hardware checklist](../HARDWARE_TEST_CHECKLIST.md) before relying on the program in the field.
 
 ## Addresses and interfaces
 
@@ -93,10 +93,24 @@ Run the [hardware checklist](../PHASE3_HARDWARE_TEST_CHECKLIST.md) before relyin
   load.
 - Not every protocol is decoded.
 
-## Sites, reports and the application
+## Profiles
 
-- Site files and exports contain devices and notes in plain text; secrets are kept only by Windows Credential Manager
-  and can be read by programs running under your account.
+- Passwords are not part of backups or exports: Windows keeps them per user and computer.
+- Settings, devices and results reach a profile only when it is saved; notes and files at once.
+- Network setup covers additional addresses and manual IPv4 settings made in the program while the profile was open;
+  other Windows settings (routes, Wi-Fi profiles, proxy) are not saved or applied.
+- Comparing results matches items by address, port or similar keys; a device that changed its address appears as gone
+  and new. Only values read both times are compared.
+- Pages other than the scanner, device list, switches and topology show earlier results on the profile page, not in
+  their own tables.
+- A file comment is a text file beside the file; Windows Explorer does not show it as a property.
+- Very large files make saving a copy, duplicating a profile and backups slow.
+- Two computers must not work on the same data folder at once.
+
+## Reports and the application
+
+- Profile folders, exports and backups hold devices, notes and files in plain text; passwords are kept only by Windows
+  Credential Manager and can be read by programs running under your account.
 - Comparison matches devices by MAC and IP; random MAC addresses and proxy ARP reduce accuracy.
 - Reports mask recognisable passwords, not secrets in free text. The PDF font covers Latin and Cyrillic only.
 - The files are not code-signed. A portable copy should be kept where other programs cannot write.

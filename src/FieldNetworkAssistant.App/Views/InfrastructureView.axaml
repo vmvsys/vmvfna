@@ -12,7 +12,7 @@
     <Style Selector="WrapPanel.buttons > CheckBox"><Setter Property="Margin" Value="0,0,16,6" /></Style>
   </UserControl.Styles>
   <ScrollViewer x:Name="PageScroll">
-    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=730}"
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=690}"
           Margin="20,16" RowDefinitions="Auto,*">
       <TextBlock Classes="title" Text="{Binding Title}" Margin="0,0,0,6" />
       <TabControl Grid.Row="1" SelectedIndex="{Binding Tab, Mode=TwoWay}">
@@ -328,7 +328,7 @@
                 </DataGrid>
               </Border>
               <TextBlock Grid.Row="1" Classes="label" TextWrapping="Wrap" Margin="0,6,0,0"
-                         Text="{l:T 'Profiles belong to the site. Passwords and community strings are kept by Windows for your account; they are not written to program files, logs, reports or exported sites.'}" />
+                         Text="{l:T 'SNMP profiles belong to the open site profile. Passwords and community strings are kept by Windows for your account; they are not written to program files, logs, reports or exported profiles.'}" />
             </Grid>
             <ScrollViewer Grid.Row="1" Grid.Column="2">
               <Border Classes="card" Padding="12">

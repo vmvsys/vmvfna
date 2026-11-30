@@ -78,7 +78,7 @@ public sealed partial class UiCheck
         vm.OpenScanner(new Ipv4Subnet(own, 28));
         await vm.Scanner.StartCommand.ExecuteAsync(null);
         vm.CurrentPage = vm.Sites;
-        vm.Sites.NewName = "UI check";
+        vm.Sites.NewName = $"UI check {DateTime.Now:HHmmssfff}";
         vm.Sites.CreateCommand.Execute(null);
         vm.Sites.SelectedSite = vm.Sites.Sites.First(s => s.IsActive);
         await Task.Delay(300);

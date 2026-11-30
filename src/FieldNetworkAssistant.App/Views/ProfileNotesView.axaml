@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.ProfileNotesView"
+             x:DataType="vm:ProfileNotesViewModel">
+  <Grid RowDefinitions="*,Auto" Margin="0,8,0,0" Background="Transparent">
+    <Border Classes="card" Padding="8">
+      <Panel>
+        <TextBlock Classes="label" TextWrapping="Wrap" IsVisible="{Binding !Notes.Count}"
+                   Text="{l:T 'No notes yet. Write what you saw and did on this site and attach files such as configuration backups.'}" />
+        <ScrollViewer x:Name="History">
+          <ItemsControl ItemsSource="{Binding Notes}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:NoteRow">
+                <Border Classes="card" Padding="10,8" Margin="0,0,0,8">
+                  <StackPanel Spacing="4">
+                    <TextBlock Classes="label" Text="{Binding When}" />
+                    <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" IsVisible="{Binding HasText}" />
+                    <ItemsControl ItemsSource="{Binding Files}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:NoteFile">
+                          <WrapPanel>
+                            <WrapPanel.Styles>
+                              <Style Selector="WrapPanel > :is(Control)"><Setter Property="Margin" Value="0,0,8,4" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+                            </WrapPanel.Styles>
+                            <SelectableTextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Classes="label" Text="{Binding Size}" />
+                            <Button Content="{l:T 'Open'}"
+                                    Command="{Binding $parent[UserControl].((vm:ProfileNotesViewModel)DataContext).OpenFileCommand}" CommandParameter="{Binding}" />
+                            <Button Content="{l:T 'Copy full path'}"
+                                    Command="{Binding $parent[UserControl].((vm:ProfileNotesViewModel)DataContext).CopyFilePathCommand}" CommandParameter="{Binding}" />
+                          </WrapPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <WrapPanel>
+                      <WrapPanel.Styles>
+                        <Style Selector="WrapPanel > Button"><Setter Property="Margin" Value="0,0,8,0" /><Setter Property="FontSize" Value="12" /></Style>
+                      </WrapPanel.Styles>
+                      <Button Content="{l:T 'Edit'}"
+                              Command="{Binding $parent[UserControl].((vm:ProfileNotesViewModel)DataContext).EditCommand}" CommandParameter="{Binding}" />
+                      <Button Content="{l:T 'Copy text'}" IsVisible="{Binding HasText}"
+                              Command="{Binding $parent[UserControl].((vm:ProfileNotesViewModel)DataContext).CopyTextCommand}" CommandParameter="{Binding}" />
+                      <Button Content="{l:T 'Delete'}"
+                              Command="{Binding $parent[UserControl].((vm:ProfileNotesViewModel)DataContext).DeleteCommand}" CommandParameter="{Binding}" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Panel>
+    </Border>
+    <StackPanel Grid.Row="1" Spacing="6" Margin="0,8,0,0">
+      <TextBox Text="{Binding Draft}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" MaxHeight="140"
+               PlaceholderText="{l:T 'Write a note...'}" />
+      <TextBlock Text="{Binding AttachmentsText}" TextWrapping="Wrap" IsVisible="{Binding HasAttachments}" />
+      <WrapPanel>
+        <WrapPanel.Styles>
+          <Style Selector="WrapPanel > Button"><Setter Property="Margin" Value="0,0,8,4" /></Style>
+        </WrapPanel.Styles>
+        <Button Classes="accent" Content="{Binding SendText}" Command="{Binding SendCommand}" />
+        <Button Content="{l:T 'Attach files...'}" Command="{Binding AttachCommand}" IsVisible="{Binding !IsEditing}" />
+        <Button Content="{l:T 'Remove attachments'}" Command="{Binding ClearAttachmentsCommand}" IsVisible="{Binding HasAttachments}" />
+        <Button Content="{l:T 'Cancel'}" Command="{Binding CancelEditCommand}" IsVisible="{Binding IsEditing}" />
+      </WrapPanel>
+    </StackPanel>
+  </Grid>
+</UserControl>

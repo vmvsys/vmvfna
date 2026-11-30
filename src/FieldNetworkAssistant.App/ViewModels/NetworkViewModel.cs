@@ -252,6 +252,17 @@ public sealed partial class NetworkViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
     {
+        if (await StartCoreAsync())
+        {
+            RememberNetwork(state => state with { AutoConfigure = true });
+        }
+    }
+
+    /// <summary>The start the user chose to happen with the program; it is not something done on this site.</summary>
+    public Task StartOnLaunchAsync() => StartCoreAsync();
+
+    private async Task<bool> StartCoreAsync()
+    {
         ConfigurationError = null;
         var result = await _services.Configuration.StartAsync(SelectedAdapter!.Id);
         IsRunning = result.IsSuccess;
@@ -259,10 +270,19 @@ public sealed partial class NetworkViewModel : PageViewModel
         {
             ConfigurationError = result.Message;
         }
+
+        return result.IsSuccess;
     }
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private async Task StopAsync()
+    {
+        await StopCoreAsync();
+        RememberNetwork(state => state with { AutoConfigure = false });
+    }
+
+    /// <summary>Stops without noting it in the profile: the program is switching or closing, not the user.</summary>
+    public async Task StopCoreAsync()
     {
         var result = await _services.Configuration.StopAsync(removeAddresses: true);
         IsRunning = false;
@@ -282,6 +302,7 @@ public sealed partial class NetworkViewModel : PageViewModel
             ? await _services.Configuration.StopAsync(removeAddresses: true)
             : await _services.Platform.Broker.RemoveAllAsync();
         IsRunning = false;
+        RememberNetwork(state => state with { AutoConfigure = false });
         if (result.IsSuccess)
         {
             Info(L.T("All addresses added by this application have been removed."));

@@ -26,7 +26,8 @@ without administrator rights or real devices.
 | Switches, port mapping, LLDP/CDP, PoE | `Core/Infrastructure` |
 | Topology | `Core/Topology`, `App/Views/TopologyCanvas` |
 | Packet capture | `Core/Capture`, `Windows/WindowsPacketMonitor` |
-| Inventory, device types, sites, comparison | `Core/Inventory`, `Core/Fingerprinting`, `Core/Sites` |
+| Inventory, device types | `Core/Inventory`, `Core/Fingerprinting` |
+| Profiles, notes, files, results, backup, scan comparison | `Core/Sites` |
 | Reports | `Reports` |
 | Localization | `Core/Localization`, `App/Localization`, `Windows/WindowsLanguage` |
 
@@ -103,13 +104,25 @@ stripped of control characters.
 
 | Content | Location |
 |---|---|
-| settings, devices, switches, sites, scans, captures, log | `%LOCALAPPDATA%\VMVFNA` (override with `VMVFNA_DATA_DIR`) |
+| program settings, profiles, working copy, log | `%LOCALAPPDATA%\VMVFNA` (override with `VMVFNA_DATA_DIR`) |
 | register of added addresses, helper log | `%ProgramData%\VMVFNA` |
 
 JSON files are written atomically with a `.bak` copy; a damaged file is renamed, not overwritten. Schema changes only
-add properties with defaults. The default site uses the original `settings.json` and `devices.json`; other sites live
-in `sites/<id>/`. Program files contain no secrets. Scan comparison compares only what both snapshots collected. Report
-data passes secret masking; CSV cells are protected against formula execution.
+add properties with defaults. Program files contain no secrets. Scan comparison compares only what both snapshots
+collected. Report data passes secret masking; CSV cells are protected against formula execution.
+
+### Profiles
+
+`SiteManager` keeps each profile as a folder under `Profiles/<name>/` (`Settings`, `Logs`, `Chat`, `Files`; layout in
+[profiles](profiles.md#on-disk)). The program works on a copy in `Session/` of the open profile or of the empty guest.
+`Save` replaces the profile's `Settings` atomically; a signature of the working copy tells whether there are unsaved
+changes; an unfinished session is resumed. Per-profile settings are copied into the live program settings on opening.
+The network setup (`SiteNetworkState`) is recorded from user actions and applied only after a confirmation.
+
+`ToolResults`/`ResultMaps` turn the output of every tool into keyed items with named values; `ResultComparer` compares
+two runs, ignoring values marked as changing by nature. `ProfileChat` and `FileLibrary` store notes and files as plain
+files (comments as `<name>.txt`). `ProgramBackup` zips profiles and settings and restores them through a staging folder,
+refusing entries outside the expected tree.
 
 ## Localization
 

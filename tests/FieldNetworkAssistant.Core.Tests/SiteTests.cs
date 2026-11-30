@@ -30,51 +30,205 @@ public sealed class SiteTests : IDisposable
     private static DeviceRecord Device(string ip, string description) => new() { IpAddress = A(ip), Description = description, IsFavorite = true };
 
     [Fact]
-    public void Data_of_the_previous_version_becomes_the_default_site_unchanged()
+    public void The_program_starts_with_an_empty_guest_profile()
     {
-        // Files as version 2811261854 wrote them.
+        var (settings, sites, inventory) = Start();
+
+        Assert.True(sites.IsGuest);
+        Assert.Empty(sites.Sites);
+        Assert.Empty(inventory.Records);
+        Assert.Null(settings.Current.SelectedAdapterId);
+        Assert.False(sites.HasChanges([]));
+        Assert.NotNull(sites.Save());
+        Assert.Empty(sites.Warnings);
+
+        inventory.Update(Device("192.168.1.9", "office"));
+        Assert.True(sites.HasChanges([]));
+    }
+
+    [Fact]
+    public void The_chosen_interface_stays_only_when_configuration_starts_with_the_program()
+    {
+        var first = Start();
+        first.Settings.Update(s =>
+        {
+            s.SelectedAdapterId = "{1}";
+            s.Startup.StartConfigurationOnLaunch = true;
+        });
+        first.Sites.EndSession();
+
+        var second = Start();
+        Assert.Equal("{1}", second.Settings.Current.SelectedAdapterId);
+        Assert.False(second.Sites.HasChanges([]));
+        second.Settings.Update(s => s.Startup.StartConfigurationOnLaunch = false);
+        second.Sites.EndSession();
+
+        Assert.Null(Start().Settings.Current.SelectedAdapterId);
+    }
+
+    [Fact]
+    public void A_guest_profile_is_saved_under_a_name_with_its_data_notes_and_files()
+    {
+        var (settings, sites, inventory) = Start();
+        settings.Update(s => s.Profiles.Add(new SubnetProfile { Subnet = S("10.77.0.0/24"), Enabled = true }));
+        inventory.Update(Device("10.77.0.5", "camera"));
+        var note = Path.Combine(sites.ContentDirectory(SiteProfile.GuestId), ProfileFolders.Files, "plan.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(note)!);
+        File.WriteAllText(note, "cabinet 2");
+
+        Assert.NotNull(sites.SaveAs("   ").Error);
+        var (saved, error) = sites.SaveAs("Plant: north/1", []);
+
+        Assert.Null(error);
+        Assert.False(sites.IsGuest);
+        Assert.False(sites.HasChanges([]));
+        var folder = sites.ContentDirectory(saved!.Id);
+        Assert.Equal("Plant_ north_1", Path.GetFileName(folder));
+        Assert.Equal("cabinet 2", File.ReadAllText(Path.Combine(folder, ProfileFolders.Files, "plan.txt")));
+        Assert.True(File.Exists(Path.Combine(folder, ProfileFolders.Settings, "devices.json")));
+        Assert.True(File.Exists(Path.Combine(folder, ProfileFolders.Settings, ProfileFolders.ProfileFile)));
+        Assert.NotEmpty(ProfileLog.Read(folder));
+        Assert.False(Directory.Exists(Path.Combine(_dir.Path, "Guest")));
+        Assert.NotNull(sites.SaveAs("plant: north/1").Error);
+    }
+
+    [Fact]
+    public void Nothing_reaches_a_profile_until_it_is_saved()
+    {
+        var (settings, sites, inventory) = Start();
+        inventory.Update(Device("192.168.1.9", "first visit"));
+        var saved = sites.SaveAs("Office", []).Site!;
+        var monitors = new List<MonitorEntry> { new() { Address = A("192.168.1.9"), Name = "gw", Method = MonitorMethod.Tcp, Port = 80 } };
+
+        inventory.Update(Device("192.168.1.10", "second"));
+        settings.Update(s => s.Profiles.Add(new SubnetProfile { Subnet = S("10.77.0.0/24"), Enabled = true }));
+        Assert.True(sites.HasChanges([]));
+
+        // Given up: the profile is as it was saved.
+        Assert.Null(sites.Open(saved.Id));
+        Assert.Single(inventory.Records);
+        Assert.DoesNotContain(settings.Current.Profiles, p => p.Subnet == S("10.77.0.0/24"));
+        Assert.False(sites.HasChanges(sites.Active.Settings.Monitors));
+
+        // Saved: it is there at the next start, which again is a guest.
+        inventory.Update(Device("192.168.1.10", "second"));
+        settings.Update(s => s.Profiles.Add(new SubnetProfile { Subnet = S("10.77.0.0/24"), Enabled = true }));
+        Assert.Null(sites.Save(monitors, "Ethernet"));
+        sites.EndSession();
+
+        var restarted = Start();
+        Assert.True(restarted.Sites.IsGuest);
+        Assert.Empty(restarted.Inventory.Records);
+        Assert.DoesNotContain(restarted.Settings.Current.Profiles, p => p.Subnet == S("10.77.0.0/24"));
+        Assert.Null(restarted.Sites.Open(saved.Id));
+        Assert.Equal(2, restarted.Inventory.Records.Count);
+        Assert.Contains(restarted.Settings.Current.Profiles, p => p.Subnet == S("10.77.0.0/24"));
+        Assert.Equal(monitors, restarted.Sites.Active.Settings.Monitors);
+        Assert.Equal("Ethernet", restarted.Sites.Active.Settings.PreferredAdapterName);
+        Assert.False(restarted.Sites.HasChanges(monitors));
+    }
+
+    [Fact]
+    public void The_network_setup_of_a_site_is_part_of_its_profile()
+    {
+        var (_, sites, _) = Start();
+        var network = new SiteNetworkState
+        {
+            AutoConfigure = true,
+            AdapterId = "{1}",
+            AdapterName = "Ethernet",
+            Static = new Core.Broker.Ipv4Configuration { Address = A("10.1.1.5"), PrefixLength = 24, Gateway = A("10.1.1.1"), DnsServers = [A("10.1.1.1")] },
+        };
+        Assert.Null(sites.SaveNetworkState(network));
+        Assert.True(sites.HasChanges([]));
+        var saved = sites.SaveAs("Office", []).Site!;
+        sites.OpenGuest();
+        Assert.True(sites.Active.Settings.Network.IsEmpty);
+
+        Assert.Null(sites.Open(saved.Id));
+
+        var back = sites.Active.Settings.Network;
+        Assert.True(back.AutoConfigure);
+        Assert.Equal(A("10.1.1.5"), back.Static!.Address);
+        Assert.Equal(A("10.1.1.1"), Assert.Single(back.Static.DnsServers));
+    }
+
+    [Fact]
+    public void Unsaved_work_of_a_run_that_did_not_end_properly_comes_back()
+    {
+        var first = Start();
+        first.Inventory.Update(Device("192.168.1.9", "unsaved"));
+        first.Inventory.Save();
+
+        var second = Start();
+
+        Assert.True(second.Sites.IsResumed);
+        Assert.True(second.Sites.IsGuest);
+        Assert.Equal("unsaved", Assert.Single(second.Inventory.Records).Description);
+        Assert.True(second.Sites.HasChanges([]));
+        second.Sites.EndSession();
+
+        var third = Start();
+        Assert.False(third.Sites.IsResumed);
+        Assert.Empty(third.Inventory.Records);
+    }
+
+    [Fact]
+    public void Files_of_an_unsaved_guest_are_never_removed_by_starting_the_program()
+    {
+        var first = Start();
+        var folder = Path.Combine(first.Sites.ContentDirectory(SiteProfile.GuestId), ProfileFolders.Files);
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "backup.cfg"), "config");
+        File.WriteAllText(_dir.File("Session/session.json"), "{{{");
+
+        var second = Start();
+
+        Assert.True(second.Sites.IsGuest);
+        Assert.Single(Directory.GetFiles(_dir.Path, "backup.cfg", SearchOption.AllDirectories));
+        Assert.NotEmpty(second.Sites.Warnings);
+    }
+
+    [Fact]
+    public void Sites_of_an_earlier_version_become_profiles_and_their_files_stay()
+    {
+        // Files as version 3011262236 wrote them: the live settings belong to the open site.
         var old = new SettingsService(_dir.File("settings.json"));
         old.Update(s => s.DhcpWaitSeconds = 33);
         old.Update(s => s.Profiles.RemoveAt(0));
         File.WriteAllText(_dir.File("devices.json"), """{ "SchemaVersion": 1, "Devices": [ { "Id": "6f9619ff-8b86-d011-b42d-00c04fc964ff", "IpAddress": "192.168.1.9", "Description": "Core switch", "Category": "Switch", "IsFavorite": true, "OpenPorts": [22] } ] }""");
-        var before = File.ReadAllText(_dir.File("settings.json"));
+        const string Other = "0123456789abcdef0123456789abcdef";
+        Directory.CreateDirectory(_dir.File($"sites/{Other}/scans"));
+        File.WriteAllText(_dir.File($"sites/{Other}/site.json"), $$$"""{ "Site": { "Id": "{{{Other}}}", "Name": "Warehouse", "Notes": "north gate" } }""");
+        File.WriteAllText(_dir.File($"sites/{Other}/devices.json"), """{ "Devices": [ { "Id": "7f9619ff-8b86-d011-b42d-00c04fc964ff", "IpAddress": "10.0.0.9", "Description": "camera", "OpenPorts": [] } ] }""");
+        var before = File.ReadAllText(_dir.File("devices.json"));
 
         var (settings, sites, inventory) = Start();
 
-        Assert.True(sites.Active.IsDefault);
-        Assert.Equal("Core switch", Assert.Single(inventory.Records).Description);
-        Assert.Equal(13, sites.Active.Settings.Profiles.Count);
+        Assert.True(sites.IsGuest);
+        Assert.Empty(inventory.Records);
         Assert.Equal(33, settings.Current.DhcpWaitSeconds);
-        Assert.Equal(before, File.ReadAllText(_dir.File("settings.json")));
+        Assert.Equal(["Default site", "Warehouse"], sites.Sites.Select(s => s.Name));
+        var main = sites.Sites[0];
+        Assert.Equal(SiteProfile.DefaultId, main.Id);
+        Assert.Equal(13, main.Settings.Profiles.Count);
+        Assert.Equal("Core switch", Assert.Single(sites.DevicesOf(main.Id)).Description);
+        Assert.Equal("camera", Assert.Single(sites.DevicesOf(Other)).Description);
+        Assert.Equal("north gate", sites.Find(Other)!.Notes);
+        Assert.Equal(before, File.ReadAllText(_dir.File("devices.json")));
         Assert.Empty(sites.Warnings);
+
+        // Once only: deleting a migrated profile does not bring it back.
+        Assert.Null(sites.Delete(Other));
+        sites.EndSession();
+        Assert.Single(Start().Sites.Sites);
     }
 
     [Fact]
-    public void Switching_sites_swaps_settings_devices_and_monitors_and_survives_a_restart()
+    public void A_fresh_installation_has_no_profiles()
     {
-        var (settings, sites, inventory) = Start();
-        inventory.Update(Device("192.168.1.9", "office"));
-        var (warehouse, error) = sites.Create("Warehouse", "north", copyCurrentSettings: false);
-        Assert.Null(error);
-        var monitors = new List<MonitorEntry> { new() { Address = A("192.168.1.9"), Name = "gw", Method = MonitorMethod.Tcp, Port = 80 } };
-
-        Assert.Null(sites.Activate(warehouse!.Id, monitors, "Ethernet"));
-        Assert.Empty(inventory.Records);
-        settings.Update(s => s.Profiles.Add(new SubnetProfile { Subnet = S("10.77.0.0/24"), Enabled = true }));
-        inventory.Update(Device("10.77.0.5", "camera"));
-
-        var restarted = Start();
-        Assert.Equal(warehouse.Id, restarted.Sites.Active.Id);
-        Assert.Equal("camera", Assert.Single(restarted.Inventory.Records).Description);
-        Assert.Contains(restarted.Settings.Current.Profiles, p => p.Subnet == S("10.77.0.0/24"));
-
-        Assert.Null(restarted.Sites.Activate(SiteProfile.DefaultId, []));
-        Assert.Equal("office", Assert.Single(restarted.Inventory.Records).Description);
-        Assert.DoesNotContain(restarted.Settings.Current.Profiles, p => p.Subnet == S("10.77.0.0/24"));
-        var saved = restarted.Sites.Active.Settings;
-        Assert.Equal(monitors, saved.Monitors);
-        Assert.Equal("Ethernet", saved.PreferredAdapterName);
-        Assert.Contains(restarted.Sites.Find(warehouse.Id)!.Settings.Profiles, p => p.Subnet == S("10.77.0.0/24"));
+        Start().Sites.EndSession();
+        Assert.Empty(Start().Sites.Sites);
     }
 
     [Fact]
@@ -83,30 +237,74 @@ public sealed class SiteTests : IDisposable
         var (_, sites, inventory) = Start();
         Assert.NotNull(sites.Create("  ", "", false).Error);
         var site = sites.Create("Lab", "test", true).Site!;
+        Assert.NotNull(sites.Create("lab", "", false).Error);
         Assert.Null(sites.Edit(site.Id, "Lab 2", "d", "notes"));
         Assert.Equal(("Lab 2", "d", "notes"), (sites.Find(site.Id)!.Name, sites.Find(site.Id)!.Description, sites.Find(site.Id)!.Notes));
+        Assert.Equal("Lab 2", Path.GetFileName(sites.ContentDirectory(site.Id)));
+        Assert.NotNull(sites.Edit(SiteProfile.GuestId, "x", "", ""));
 
         inventory.Update(Device("192.168.1.9", "office"));
-        var copy = sites.Duplicate(SiteProfile.DefaultId).Site!;
+        var office = sites.SaveAs("Office", []).Site!;
+        var copy = sites.Duplicate(office.Id).Site!;
         Assert.Single(sites.DevicesOf(copy.Id));
-        Assert.NotEqual(SiteProfile.DefaultId, copy.Id);
+        Assert.NotEqual(office.Id, copy.Id);
 
-        Assert.NotNull(sites.Delete(SiteProfile.DefaultId));
-        sites.Activate(site.Id, []);
-        Assert.NotNull(sites.Delete(site.Id));
+        Assert.NotNull(sites.Delete(office.Id));
+        Assert.Null(sites.Delete(site.Id));
         Assert.Null(sites.Delete(copy.Id));
         Assert.Null(sites.Find(copy.Id));
-        Assert.False(Directory.Exists(Path.Combine(_dir.Path, "sites", copy.Id)));
-        Assert.Single(sites.DevicesOf(SiteProfile.DefaultId));
+        Assert.Single(sites.DevicesOf(office.Id));
     }
+
+    [Fact]
+    public void A_renamed_open_profile_gets_its_folder_when_saved()
+    {
+        var (_, sites, _) = Start();
+        var office = sites.SaveAs("Office", []).Site!;
+        File.WriteAllText(Path.Combine(sites.ContentDirectory(office.Id), "kept.txt"), "x");
+
+        Assert.Null(sites.Edit(office.Id, "Head office", "", ""));
+        Assert.True(sites.HasChanges([]));
+        Assert.Null(sites.Save([]));
+
+        var folder = sites.ContentDirectory(office.Id);
+        Assert.Equal("Head office", Path.GetFileName(folder));
+        Assert.True(File.Exists(Path.Combine(folder, "kept.txt")));
+        sites.EndSession();
+        Assert.Equal("Head office", Assert.Single(Start().Sites.Sites).Name);
+    }
+
+    [Fact]
+    public void A_profile_folder_copied_by_hand_is_a_profile_of_its_own()
+    {
+        var (_, sites, _) = Start();
+        var office = sites.SaveAs("Office", []).Site!;
+        ProfileFolders.Copy(sites.ContentDirectory(office.Id), Path.Combine(sites.ProfilesDirectory, "Office copy"));
+        sites.EndSession();
+
+        var profiles = Start().Sites.Sites;
+
+        Assert.Equal(["Office", "Office copy"], profiles.Select(p => p.Name));
+        Assert.Equal(2, profiles.Select(p => p.Id).Distinct().Count());
+    }
+
+    [Theory]
+    [InlineData("Site: A/B", "Site_ A_B")]
+    [InlineData("  trailing. . ", "trailing")]
+    [InlineData("..", "Profile")]
+    [InlineData("CON", "_CON")]
+    [InlineData("nul.txt", "_nul.txt")]
+    [InlineData("Склад №2", "Склад №2")]
+    [InlineData("", "Profile")]
+    public void Folder_names_are_ones_windows_accepts(string name, string expected) =>
+        Assert.Equal(expected, ProfileFolders.SafeName(name));
 
     [Fact]
     public void Export_and_import_make_a_new_site_with_devices_and_scans()
     {
         var (_, sites, inventory) = Start();
-        var site = sites.Create("Plant", "industrial", true).Site!;
-        sites.Activate(site.Id, []);
         inventory.Update(Device("10.0.0.9", "plc") with { Rtsp = new RtspFacts { Url = "rtsp://10.0.0.9/x?password=hunter2" } });
+        var site = sites.SaveAs("Plant", []).Site!;
         sites.Scans(site.Id).Save(Snapshot("10.0.0.0/24", Host("10.0.0.9")));
         var file = _dir.File("plant.json");
 
@@ -136,7 +334,7 @@ public sealed class SiteTests : IDisposable
         var (imported, error) = sites.Import(_dir.File("bad.json"));
         Assert.Null(imported);
         Assert.NotEmpty(error!);
-        Assert.Single(sites.Sites);
+        Assert.Empty(sites.Sites);
     }
 
     [Fact]
@@ -144,39 +342,38 @@ public sealed class SiteTests : IDisposable
     {
         var (_, sites, _) = Start();
         File.WriteAllText(_dir.File("odd.json"), """
-            { "Format": "vmvfna-site", "Site": { "Id": "..\\..\\Windows", "Name": "Odd",
-              "Settings": { "Scanner": { "Concurrency": 100000 }, "Monitors": [ { "Address": "0.0.0.0" }, { "Address": "10.0.0.1", "Method": "Tcp", "Port": 70000 } ] } },
+            { "Format": "vmvfna-site", "Site": { "Id": "..\\..\\Windows", "Name": "..\\Odd",
+              "Settings": { "Scanner": { "Concurrency": 100000 }, "Monitors": [ { "Address": "0.0.0.0" }, { "Address": "10.0.0.1", "Method": "Tcp", "Port": 70000 } ],
+                "Network": { "Static": { "Address": "224.0.0.1", "PrefixLength": 24 } } } },
               "Devices": [ null, { "IpAddress": "10.0.0.1", "Description": null } ] }
             """);
         var imported = sites.Import(_dir.File("odd.json")).Site!;
         Assert.True(SiteProfile.IsValidId(imported.Id));
+        Assert.Equal(sites.ProfilesDirectory, Path.GetDirectoryName(sites.ContentDirectory(imported.Id)));
         Assert.Equal(128, imported.Settings.Scanner.Concurrency);
         Assert.Empty(imported.Settings.Monitors);
+        Assert.Null(imported.Settings.Network.Static);
         Assert.Equal(string.Empty, Assert.Single(sites.DevicesOf(imported.Id)).Description);
     }
 
     [Fact]
-    public void A_damaged_site_file_is_reported_and_other_sites_load()
+    public void A_damaged_profile_file_is_reported_and_other_profiles_load()
     {
         var (_, sites, _) = Start();
         var good = sites.Create("Good", "", false).Site!;
         var bad = sites.Create("Bad", "", false).Site!;
-        sites.Activate(bad.Id, []);
-        var path = Path.Combine(_dir.Path, "sites", bad.Id, "site.json");
+        var path = Path.Combine(sites.ContentDirectory(bad.Id), ProfileFolders.Settings, ProfileFolders.ProfileFile);
+        sites.EndSession();
         File.WriteAllText(path, "{{{");
         File.Delete(path + ".bak");
 
-        // The live settings are those of the damaged site and must not end up in the default one.
-        new SettingsService(_dir.File("settings.json")).Update(s => s.Profiles.Add(new SubnetProfile { Subnet = S("10.99.0.0/24") }));
-
         var restarted = Start();
 
-        Assert.DoesNotContain(restarted.Settings.Current.Profiles, p => p.Subnet == S("10.99.0.0/24"));
         Assert.NotEmpty(restarted.Sites.Warnings);
-        Assert.True(restarted.Sites.Active.IsDefault);
+        Assert.True(restarted.Sites.IsGuest);
         Assert.NotNull(restarted.Sites.Find(good.Id));
         Assert.Null(restarted.Sites.Find(bad.Id));
-        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!, "site.json.corrupt-*"));
+        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!, "profile.json.corrupt-*"));
     }
 
     private static SnapshotHost Host(string ip, string? mac = null, string? name = null, HostState state = HostState.Responded, string? type = null, params int[] ports) => new()

@@ -490,6 +490,10 @@ public sealed partial class WifiViewModel : PageViewModel
             _stop = null;
             IsScanning = false;
             IsLooping = false;
+            if (_services.WifiSurvey.Last is { } heard && _heardThrough == adapter.Id)
+            {
+                _services.KeepResult(Core.Sites.ResultMaps.Wifi(adapter.Name, heard.AccessPoints));
+            }
             if (Last is null)
             {
                 SetStatus(Prompt);

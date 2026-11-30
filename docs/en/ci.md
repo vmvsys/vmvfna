@@ -10,7 +10,7 @@
 | Windows-targeted build | `win-x64` / `win-arm64` executables are produced; nothing is run | any system |
 | Windows runtime check | integration tests and checks of the published program on a real Windows | `windows-checks`, `extended` |
 | Installer check | install, start, uninstall, upgrade from the previous release | `package`, `extended` |
-| Hardware check | physical adapters, switches, cameras | by people, [checklist](../PHASE3_HARDWARE_TEST_CHECKLIST.md); **CI never does this** |
+| Hardware check | physical adapters, switches, cameras | by people, [checklist](../HARDWARE_TEST_CHECKLIST.md); **CI never does this** |
 
 ## Workflows
 
@@ -63,7 +63,7 @@ ARM64 minutes in 22 runs, **$8.69** in two days.
 |---|---|---|
 | `ci` (Linux) | about 3.5 min (30 November) | $0.02 |
 | `windows-checks` | 13 min (30 November) | $0.13 |
-| `package`, x64 and ARM64 packages | 18.5 min (30 November, [report](../PHASE3_TEST_REPORT.md)) | $0.19 |
+| `package`, x64 and ARM64 packages | 18.5 min (30 November, [report](../TEST_REPORT.md)) | $0.19 |
 | `extended`, x64 only | about 37 min (29 November, similar steps) | $0.37 |
 | `extended`, with ARM64 | about 85 min (29 November) | $0.85 |
 

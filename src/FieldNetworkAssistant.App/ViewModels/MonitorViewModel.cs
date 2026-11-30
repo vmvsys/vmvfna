@@ -207,9 +207,20 @@ public sealed partial class MonitorViewModel : PageViewModel
     [RelayCommand(CanExecute = nameof(IsRunning))]
     private async Task StopAsync()
     {
+        var measured = _services.Monitor.Stats.ToList();
         await _services.Monitor.StopAsync();
         IsRunning = false;
         StatusText = L.T("Monitoring is off.");
+        _services.KeepResult(Core.Sites.ResultMaps.Monitor(measured));
+    }
+
+    /// <summary>Keeps what a running monitor has measured so far, before the profile is saved or left.</summary>
+    public void KeepResults()
+    {
+        if (IsRunning)
+        {
+            _services.KeepResult(Core.Sites.ResultMaps.Monitor(_services.Monitor.Stats.ToList()));
+        }
     }
 
     [RelayCommand]

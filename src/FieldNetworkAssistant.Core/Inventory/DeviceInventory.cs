@@ -150,6 +150,21 @@ public sealed class DeviceInventory
         return LoadWarning;
     }
 
+    /// <summary>Reads a list again without saving the one in memory: the data behind it has been replaced.</summary>
+    public string? LoadFrom(string path)
+    {
+        lock (_gate)
+        {
+            (_store, var records) = Open(path);
+            _records.Clear();
+            _records.AddRange(records);
+            _seenInScan.Clear();
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return LoadWarning;
+    }
+
     private (JsonStore<DeviceDocument> Store, List<DeviceRecord> Records) Open(string path)
     {
         var store = new JsonStore<DeviceDocument>(path, () => new DeviceDocument(), _log);

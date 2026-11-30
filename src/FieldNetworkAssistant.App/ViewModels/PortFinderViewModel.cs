@@ -134,6 +134,7 @@ public sealed partial class PortFinderViewModel : PanelViewModel
             : L.F("{0}: the port cannot be named with certainty. Possible places are listed below.", name);
         Notes = string.Join(Environment.NewLine, mapping.Notes);
         Cards = mapping.Candidates.Select(c => Card(c, c == mapping.Best)).ToList();
+        _services.KeepResult(Core.Sites.ResultMaps.PortSearch(mac.ToString(), mapping.Candidates));
     }
 
     private PortCard Card(PortCandidate candidate, bool isBest)

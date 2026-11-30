@@ -4,7 +4,7 @@
 
 Everything on this page is built from tables read over SNMP (see [SNMP](snmp.md)). Nothing on a switch is changed.
 **None of these functions has been verified on a physical switch by this project**; they are tested against a
-simulated SNMP agent. See the [hardware checklist](../PHASE3_HARDWARE_TEST_CHECKLIST.md).
+simulated SNMP agent. See the [hardware checklist](../HARDWARE_TEST_CHECKLIST.md).
 
 ## Reading a switch
 

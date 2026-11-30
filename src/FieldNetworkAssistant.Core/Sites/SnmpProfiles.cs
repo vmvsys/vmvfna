@@ -135,6 +135,29 @@ public sealed class SnmpProfiles(SiteManager sites, ICredentialStore store)
         return sites.SaveSnmpProfiles([.. All.Where(p => p.Id != id)]);
     }
 
+    /// <summary>
+    /// Gives a profile saved under a new identifier the secrets it had before (the guest profile, or the original of a
+    /// copy made with "save as").
+    /// </summary>
+    public string? CopySecrets(string fromSiteId, string toSiteId)
+    {
+        foreach (var profile in sites.Find(toSiteId)?.Settings.SnmpProfiles ?? [])
+        {
+            var from = $"snmp-profile:{fromSiteId}:{profile.Id}";
+            var to = $"snmp-profile:{toSiteId}:{profile.Id}";
+            if (_session.TryGetValue(from, out var held))
+            {
+                _session[to] = held;
+            }
+            else if (store.Read(from) is { } saved && !store.Save(to, saved))
+            {
+                return L.T("The password could not be stored by Windows.");
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Removes the secrets of a site that is about to be deleted.</summary>
     public string? ForgetSite(string siteId)
     {

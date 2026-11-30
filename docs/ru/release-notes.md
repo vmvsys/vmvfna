@@ -36,4 +36,4 @@ Field Network Assistant (VMVFNA) для Windows 11, x64 и ARM64. Издател
 - Npcap в Windows не проверялся.
 - В названии издателя внутри файлов этой сборки пропущена последняя буква; в следующей сборке это исправлено.
 
-Подробности: `docs/ru/known-limitations.md` и `docs/ru/PHASE3_TEST_REPORT.md` в репозитории.
+Подробности: `docs/ru/known-limitations.md` и `docs/ru/TEST_REPORT.md` в репозитории.

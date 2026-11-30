@@ -8,6 +8,7 @@ using FieldNetworkAssistant.Core.Diagnostics;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
+using FieldNetworkAssistant.Core.Sites;
 using FieldNetworkAssistant.Reports;
 
 namespace FieldNetworkAssistant.App.ViewModels;
@@ -325,6 +326,7 @@ public sealed partial class TracerouteViewModel : PageViewModel
 
             await Task.WhenAll(names);
             _services.LastTrace = session.ToResult();
+            _services.KeepResult(ResultMaps.Traceroute(_services.LastTrace));
             var finished = session;
             SetSummary(() => ReportBuilder.Describe(finished.Outcome));
         }
@@ -332,6 +334,12 @@ public sealed partial class TracerouteViewModel : PageViewModel
         {
             var done = session?.Rounds ?? 0;
             SetSummary(() => L.F("Trace stopped after {0} round(s). Results are shown.", done));
+
+            // A loop ends this way; what it measured is the result.
+            if (done > 0)
+            {
+                _services.KeepResult(ResultMaps.Traceroute(session!.ToResult()));
+            }
         }
         catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception or System.Net.Sockets.SocketException)
         {

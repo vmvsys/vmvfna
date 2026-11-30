@@ -13,7 +13,7 @@
   <ScrollViewer x:Name="PageScroll">
     <Grid Margin="20,16" RowDefinitions="Auto,*,210">
       <Grid.Height>
-        <MultiBinding Converter="{x:Static v:FillBelow.Instance}" ConverterParameter="400">
+        <MultiBinding Converter="{x:Static v:FillBelow.Instance}" ConverterParameter="365">
           <Binding Path="#PageScroll.Viewport.Height" />
           <Binding Path="#Upper.Bounds.Height" />
         </MultiBinding>

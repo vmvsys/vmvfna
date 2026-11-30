@@ -6,25 +6,44 @@
              x:Class="FieldNetworkAssistant.App.Views.SitesView"
              x:DataType="vm:SitesViewModel">
   <ScrollViewer x:Name="PageScroll">
-    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=520}" Margin="20,16" RowDefinitions="Auto,Auto,*" ColumnDefinitions="230,12,*">
+    <Grid Height="{Binding #PageScroll.Viewport.Height, Converter={x:Static v:AtLeast.Instance}, ConverterParameter=720}" Margin="20,16" RowDefinitions="Auto,Auto,*" ColumnDefinitions="230,12,*">
       <TextBlock Classes="title" Text="{l:T 'Site profiles'}" Margin="0,0,0,10" Grid.ColumnSpan="3" />
       <StackPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,0,0,8">
         <Border Classes="banner" Classes.error="{Binding IsError}"
                 IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}">
           <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
         </Border>
+        <Border Classes="card" Padding="12,8" Margin="0,0,0,4">
+          <StackPanel Spacing="6">
+            <StackPanel>
+              <TextBlock Classes="label" Text="{l:T 'Open profile'}" />
+              <TextBlock Text="{Binding CurrentName}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding CurrentState}" TextWrapping="Wrap" />
+            </StackPanel>
+            <WrapPanel>
+              <WrapPanel.Styles>
+                <Style Selector="Button"><Setter Property="Margin" Value="0,0,8,4" /></Style>
+              </WrapPanel.Styles>
+              <Button Classes="accent" Content="{l:T 'Save profile'}" Command="{Binding SaveCurrentCommand}" />
+              <Button Content="{l:T 'Save as...'}" Command="{Binding SaveAsCommand}" />
+              <Button Content="{l:T 'New guest profile'}" Command="{Binding NewGuestCommand}" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
       </StackPanel>
       <Border Grid.Row="2" Classes="card" Padding="8">
         <DockPanel>
           <StackPanel DockPanel.Dock="Bottom" Spacing="6" Margin="0,8,0,0">
-            <TextBox Text="{Binding NewName}" PlaceholderText="{l:T 'Name of the new site'}" />
+            <TextBox Text="{Binding NewName}" PlaceholderText="{l:T 'Name of the new profile'}" />
             <CheckBox Content="{l:T 'Copy current settings'}" IsChecked="{Binding CopySettings}" />
             <WrapPanel>
               <WrapPanel.Styles>
                 <Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style>
               </WrapPanel.Styles>
-              <Button Content="{l:T 'Create site'}" Command="{Binding CreateCommand}" />
+              <Button Content="{l:T 'Create profile'}" Command="{Binding CreateCommand}" />
               <Button Content="{l:T 'Import...'}" Command="{Binding ImportCommand}" />
+              <Button Content="{l:T 'Back up everything...'}" Command="{Binding BackUpCommand}" IsEnabled="{Binding !IsBackingUp}" />
+              <Button Content="{l:T 'Restore from backup...'}" Command="{Binding RestoreCommand}" IsEnabled="{Binding !IsBackingUp}" />
             </WrapPanel>
           </StackPanel>
           <ListBox Classes="stretch" ItemsSource="{Binding Sites}" SelectedItem="{Binding SelectedSite}">
@@ -39,7 +58,7 @@
           </ListBox>
         </DockPanel>
       </Border>
-      <TabControl Grid.Row="2" Grid.Column="2">
+      <TabControl Grid.Row="2" Grid.Column="2" SelectedIndex="{Binding Tab}">
         <TabControl.Styles>
           <Style Selector="TabItem"><Setter Property="FontSize" Value="15" /></Style>
         </TabControl.Styles>
@@ -50,23 +69,43 @@
                 <WrapPanel.Styles>
                   <Style Selector="Button"><Setter Property="Margin" Value="0,0,8,8" /></Style>
                 </WrapPanel.Styles>
-                <Button Classes="accent" Content="{l:T 'Activate'}" Command="{Binding ActivateCommand}" />
-                <Button Content="{l:T 'Save'}" Command="{Binding SaveCommand}" />
+                <Button Classes="accent" Content="{l:T 'Open'}" Command="{Binding OpenCommand}" />
+                <Button Content="{l:T 'Save description'}" Command="{Binding SaveDetailsCommand}" />
                 <Button Content="{l:T 'Duplicate'}" Command="{Binding DuplicateCommand}" />
                 <Button Content="{l:T 'Export...'}" Command="{Binding ExportCommand}" />
                 <Button Content="{l:T 'Delete'}" Command="{Binding DeleteCommand}" />
               </WrapPanel>
               <TextBlock Classes="label" Text="{l:T 'Name'}" />
-              <TextBox Text="{Binding Name}" PlaceholderText="{l:T 'Default site'}" />
+              <TextBox Text="{Binding Name}" IsEnabled="{Binding IsSaved}" />
               <TextBlock Classes="label" Text="{l:T 'Description'}" />
-              <TextBox Text="{Binding Description}" />
+              <TextBox Text="{Binding Description}" IsEnabled="{Binding IsSaved}" />
               <TextBlock Classes="label" Text="{l:T 'Notes'}" />
-              <TextBox Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />
+              <TextBox Text="{Binding Notes}" IsEnabled="{Binding IsSaved}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="80" />
               <ItemsControl ItemsSource="{Binding Facts}" />
               <TextBlock Classes="label" TextWrapping="Wrap"
-                         Text="{l:T 'A site keeps its own subnets, port profiles, scanner and monitoring settings, device list, monitored devices and saved scans. Activating a site never changes the network configuration by itself. Do not store passwords in notes.'}" />
+                         Text="{l:T 'A profile keeps the subnets, port profiles, scanner and monitoring settings, device list, switches, monitored devices, saved scans and network setup of a site. Opening it shows what is applied to the network and asks before doing it. Do not store passwords in notes.'}" />
             </StackPanel>
           </ScrollViewer>
+        </TabItem>
+        <TabItem Header="{l:T 'Results and changes'}">
+          <v:ProfileResultsView DataContext="{Binding Results}" />
+        </TabItem>
+        <TabItem Header="{l:T 'Notes and chat'}">
+          <v:ProfileNotesView DataContext="{Binding Chat}" />
+        </TabItem>
+        <TabItem Header="{l:T 'Files'}">
+          <v:ProfileFilesView DataContext="{Binding Files}" />
+        </TabItem>
+        <TabItem Header="{l:T 'History'}">
+          <Border Classes="card" Padding="8" Margin="0,8,0,0">
+            <ListBox ItemsSource="{Binding History}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Border>
         </TabItem>
         <TabItem Header="{l:T 'Scans and comparison'}">
           <ScrollViewer>
@@ -140,7 +179,7 @@
                 </DataGrid>
               </Border>
               <TextBlock Classes="label" TextWrapping="Wrap"
-                         Text="{l:T 'Every completed scan is saved with the active site and kept until you delete it. A device missing from a later scan may simply not have answered.'}" />
+                         Text="{l:T 'Every completed scan is saved with the open profile and kept until you delete it. A device missing from a later scan may simply not have answered.'}" />
             </StackPanel>
           </ScrollViewer>
         </TabItem>

@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.App.Services;
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
@@ -410,7 +411,7 @@ public class SiteAndReportUiTests
     }
 
     [AvaloniaFact]
-    public async Task Switching_sites_stops_activities_only_with_consent_and_swaps_the_data()
+    public async Task Switching_profiles_asks_first_swaps_everything_and_applies_the_network_only_with_consent()
     {
         using var directory = new TempDirectory();
         await using (var h = await new Harness(directory).ShowAsync())
@@ -424,43 +425,108 @@ public class SiteAndReportUiTests
 
             var page = h.Vm.Sites;
             h.Vm.CurrentPage = page;
-            page.NewName = "Warehouse";
-            page.CopySettings = false;
-            page.CreateCommand.Execute(null);
-            Assert.Equal("Warehouse", page.SelectedSite!.Name);
-            Assert.Equal(added, h.Network.Created.Count);
+            h.Ui.Typed = "Office";
+            await page.SaveCurrentCommand.ExecuteAsync(null);
+            var office = h.Services.Sites.Active;
+            Assert.Equal("Office", office.Name);
+            Assert.True(office.Settings.Network.AutoConfigure);
+            Assert.False(h.Vm.HasUnsavedChanges);
+            Assert.Equal("Profile: Office", h.Vm.ProfileSummary);
 
+            // Declining to stop what runs keeps everything as it is.
             h.Ui.Answer = false;
-            await page.ActivateCommand.ExecuteAsync(null);
+            await page.NewGuestCommand.ExecuteAsync(null);
             Assert.True(h.Vm.Network.IsRunning);
-            Assert.True(h.Services.Sites.Active.IsDefault);
+            Assert.Equal(office.Id, h.Services.Sites.Active.Id);
 
             h.Ui.Answer = true;
-            await page.ActivateCommand.ExecuteAsync(null);
+            await page.NewGuestCommand.ExecuteAsync(null);
             await Harness.SettleAsync(400);
+            Assert.True(h.Services.Sites.IsGuest);
             Assert.False(h.Vm.Network.IsRunning);
-            Assert.Equal(added, h.Network.Created.Count);
             Assert.Equal(added, h.Network.Deleted.Count);
-            Assert.Equal("Warehouse", SiteManager.DisplayName(h.Services.Sites.Active));
             Assert.Empty(h.Services.Inventory.Records);
             Assert.Empty(h.Vm.Devices.Rows);
             Assert.Empty(h.Vm.Monitor.Rows);
             Assert.DoesNotContain(h.Vm.Scanner.Tiles, t => t.IsResponded);
-            Assert.False(page.DeleteCommand.CanExecute(null));
-            await h.ScreenshotAsync("sites");
+            Assert.False(h.Vm.HasUnsavedChanges);
+            Assert.Empty(h.Ui.Questions);
 
-            page.SelectedSite = page.Sites.Single(s => s.Id == SiteProfile.DefaultId);
-            await page.ActivateCommand.ExecuteAsync(null);
-            await Harness.SettleAsync();
+            // Opening the profile offers its network setup; declining changes nothing.
+            h.Ui.Answer = false;
+            await h.Vm.OpenProfileAsync(office.Id);
             Assert.Equal(known, h.Services.Inventory.Records.Count);
             Assert.Equal("gw", Assert.Single(h.Vm.Monitor.Rows).Name);
             Assert.False(h.Vm.Monitor.IsRunning);
+            Assert.False(h.Vm.Network.IsRunning);
+            Assert.Equal(added, h.Network.Created.Count);
+            Assert.Contains("Apply the network settings of the profile", h.Ui.Confirmations);
+            Assert.False(h.Vm.HasUnsavedChanges);
+            await h.ScreenshotAsync("sites");
+
+            // A change is asked about when leaving; cancelling stays.
+            h.Vm.Monitor.AddTarget(A("192.168.1.23"), "pc");
+            Assert.True(h.Vm.HasUnsavedChanges);
+            h.Ui.Choices.Enqueue(DialogAnswer.Cancel);
+            await page.NewGuestCommand.ExecuteAsync(null);
+            Assert.Equal(office.Id, h.Services.Sites.Active.Id);
+
+            // Not updating keeps the profile as it was saved.
+            h.Ui.Choices.Enqueue(DialogAnswer.No);
+            await page.NewGuestCommand.ExecuteAsync(null);
+            h.Ui.Answer = true;
+            await h.Vm.OpenProfileAsync(office.Id);
+            await Harness.Until(() => h.Vm.Network.Profiles.Any(p => p.IsActive));
+            Assert.True(h.Vm.Network.IsRunning);
+            Assert.Single(h.Vm.Monitor.Rows);
+            Assert.False(h.Vm.HasUnsavedChanges);
+
+            // Updating writes the change.
+            h.Vm.Monitor.AddTarget(A("192.168.1.23"), "pc");
+            h.Ui.Choices.Enqueue(DialogAnswer.Yes);
+            await page.NewGuestCommand.ExecuteAsync(null);
+            Assert.Equal(2, h.Services.Sites.Find(office.Id)!.Settings.Monitors.Count);
         }
 
-        // The monitored devices come back with the site after a restart, and nothing starts by itself.
+        // The next start is a guest again, with the profile in the list.
         await using var again = await new Harness(directory).ShowAsync();
-        await again.Vm.Network.RefreshAsync();
-        Assert.False(again.Vm.Monitor.IsRunning);
+        Assert.True(again.Services.Sites.IsGuest);
+        Assert.Same(again.Vm.Sites, again.Vm.CurrentPage);
+        Assert.Equal(["Guest profile", "Office"], again.Vm.Sites.Sites.Select(s => s.Name));
+        Assert.Empty(again.Vm.Monitor.Rows);
+        Assert.False(again.Vm.Network.IsRunning);
+    }
+
+    [AvaloniaFact]
+    public async Task Closing_asks_about_unsaved_work_and_can_be_cancelled()
+    {
+        using var directory = new TempDirectory();
+        var h = await new Harness(directory).ShowAsync();
+        await ScanAsync(h);
+
+        h.Ui.Choices.Enqueue(DialogAnswer.Cancel);
+        h.Window.Close();
+        await Harness.SettleAsync(300);
+        Assert.True(h.Window.IsVisible);
+        Assert.Equal(["Close the program"], h.Ui.Questions);
+
+        // Saving asks for a name; cancelling the name keeps the program open too.
+        h.Ui.Choices.Enqueue(DialogAnswer.Yes);
+        h.Window.Close();
+        await Harness.SettleAsync(300);
+        Assert.True(h.Window.IsVisible);
+
+        h.Ui.Typed = "Site A";
+        h.Ui.Choices.Enqueue(DialogAnswer.Yes);
+        h.Window.Close();
+        await Harness.Until(() => !h.Window.IsVisible);
+        await h.DisposeAsync();
+
+        await using var again = await new Harness(directory).ShowAsync();
+        var saved = Assert.Single(again.Services.Sites.Sites);
+        Assert.Equal("Site A", saved.Name);
+        Assert.NotEmpty(again.Services.Sites.DevicesOf(saved.Id));
+        Assert.Empty(again.Ui.Questions);
     }
 
     [AvaloniaFact]
@@ -540,7 +606,7 @@ public class SiteAndReportUiTests
         await Harness.Until(() => page.LastScan.Any(f => f.Label == "Subnet"));
 
         Assert.Contains(page.Connection, f => f.Label == "Lease expires");
-        Assert.Contains(page.Site, f => f.Value == "Default site");
+        Assert.Contains(page.Site, f => f.Value == "Guest profile");
         Assert.Contains(page.Inventory, f => f.Label == "Devices" && f.Value != "0");
         await h.ScreenshotAsync("dashboard");
     }

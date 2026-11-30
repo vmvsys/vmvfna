@@ -414,6 +414,14 @@ public sealed partial class SnmpViewModel : PageViewModel
                     SetSummary(() => some ? SnmpText.Explain(failure, community, detail) + " " + text() : SnmpText.Explain(failure, community, detail));
                 }
 
+                if (failure == SnmpFailure.None)
+                {
+                    _services.KeepResult(Core.Sites.ResultMaps.SnmpValues(
+                        target.ToString(),
+                        string.Join(" ", oids.Take(3)),
+                        Browser.Rows.Select(r => (r.Name, r.Oid, r.Type, r.Value))));
+                }
+
                 Remember(key, saved is null, credential, failure == SnmpFailure.None);
                 return;
             }
@@ -438,6 +446,7 @@ public sealed partial class SnmpViewModel : PageViewModel
                 };
                 _result = (target, facts);
                 ShowFacts();
+                _services.KeepResult(Core.Sites.ResultMaps.SnmpSystem(target.ToString(), system));
                 var empty = system.IsEmpty;
                 SetSummary(() => empty ? L.T("The device answered but gave no system information.") : L.T("The device answered."));
                 if (_services.Inventory.Find(target, null) is not null)

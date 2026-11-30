@@ -1,3 +1,4 @@
+using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Configuration;
 using FieldNetworkAssistant.Core.Monitoring;
 using FieldNetworkAssistant.Core.Net;
@@ -22,6 +23,25 @@ public sealed record MonitorEntry
     public string InterfaceName { get; init; } = string.Empty;
 }
 
+/// <summary>
+/// How the network of the computer was set up on the site, from what the user did there. Applied again only after the
+/// user has agreed.
+/// </summary>
+public sealed record SiteNetworkState
+{
+    /// <summary>The additional addresses of the selected subnets were being maintained.</summary>
+    public bool AutoConfigure { get; init; }
+
+    public string? AdapterId { get; init; }
+
+    public string AdapterName { get; init; } = string.Empty;
+
+    /// <summary>Manual IPv4 settings given to the interface on this site; null when it uses DHCP.</summary>
+    public Ipv4Configuration? Static { get; init; }
+
+    public bool IsEmpty => !AutoConfigure && Static is null;
+}
+
 /// <summary>The settings that belong to a site rather than to the program.</summary>
 public sealed record SiteSettings
 {
@@ -42,6 +62,8 @@ public sealed record SiteSettings
 
     /// <summary>Named SNMP settings without their secrets.</summary>
     public List<SnmpProfile> SnmpProfiles { get; init; } = [];
+
+    public SiteNetworkState Network { get; init; } = new();
 }
 
 /// <summary>What a report of this site contains by default.</summary>
@@ -63,13 +85,17 @@ public sealed record SiteExportSettings
 
 public sealed record SiteProfile
 {
+    /// <summary>The profile the program starts with: nothing in it, and nothing kept unless the user saves it.</summary>
+    public const string GuestId = "guest";
+
+    /// <summary>The identifier of the first site of earlier versions, kept so that its stored passwords are found.</summary>
     public const string DefaultId = "default";
     public const int MaxNameLength = 100;
     public const int MaxTextLength = 4000;
 
     public string Id { get; init; } = Guid.NewGuid().ToString("N");
 
-    /// <summary>Empty for the default site until the user names it.</summary>
+    /// <summary>Empty for the guest profile.</summary>
     public string Name { get; init; } = string.Empty;
 
     public string Description { get; init; } = string.Empty;
@@ -84,11 +110,12 @@ public sealed record SiteProfile
 
     public SiteExportSettings Export { get; init; } = new();
 
-    public bool IsDefault => Id == DefaultId;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsGuest => Id == GuestId;
 
     /// <summary>Identifiers name folders, so only plain ones are accepted.</summary>
     public static bool IsValidId(string? id) =>
-        id == DefaultId || (id is { Length: 32 } && id.All(char.IsAsciiHexDigitLower));
+        id is GuestId or DefaultId || (id is { Length: 32 } && id.All(char.IsAsciiHexDigitLower));
 
     /// <summary>Repairs values from a hand-edited or imported file.</summary>
     public SiteProfile Normalize()
@@ -115,6 +142,7 @@ public sealed record SiteProfile
                 Scanner = checkedSettings.Scanner,
                 Monitoring = checkedSettings.Monitoring,
                 PreferredAdapterName = Limit(settings.PreferredAdapterName, MaxNameLength),
+                Network = Checked(settings.Network),
                 SnmpProfiles = (settings.SnmpProfiles ?? []).Where(p => p is not null).Select(p => p.Normalize()).DistinctBy(p => p.Id).Take(100).ToList(),
                 Monitors = (settings.Monitors ?? [])
                     .Where(m => m is not null && m.Address.IsAssignableUnicast && Enum.IsDefined(m.Method)
@@ -125,6 +153,18 @@ public sealed record SiteProfile
             },
             Export = Export ?? new SiteExportSettings(),
         };
+    }
+
+    // Settings from a file that could not be applied are dropped here, long before anything is changed.
+    private static SiteNetworkState Checked(SiteNetworkState? state)
+    {
+        if (state is null)
+        {
+            return new();
+        }
+
+        var manual = state.Static is { Dhcp: false, DnsServers: not null } wanted && wanted.Validate() is null ? wanted : null;
+        return state with { Static = manual, AdapterName = Limit(state.AdapterName, MaxNameLength) };
     }
 
     private static string Limit(string? text, int length) =>

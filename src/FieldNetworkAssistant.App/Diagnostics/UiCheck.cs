@@ -84,6 +84,10 @@ public sealed partial class UiCheck(string directory)
             await CheckLanguagesAsync(window, vm);
             await LeaveWindowAsync(window);
 
+            // The guest profile is kept only when saved; saving here also spares the question at closing.
+            var (profile, profileError) = window.Services!.Sites.SaveAs($"UI check saved {DateTime.Now:HHmmssfff}", vm.Monitor.Entries(), vm.Network.SelectedAdapter?.Name);
+            _report.Check("The guest profile can be saved as a profile", profile is not null, profileError ?? profile!.Name);
+
             // Closing with monitoring active verifies that background work is stopped.
             var closed = new TaskCompletionSource();
             window.Closed += (_, _) => closed.TrySetResult();
@@ -91,7 +95,9 @@ public sealed partial class UiCheck(string directory)
             window.Closed += (_, _) =>
             {
                 _report.Check("The window closes and monitoring stops", !window.Services!.Monitor.IsRunning, $"{timer.ElapsedMilliseconds} ms {window.ShutdownProblems}");
-                var saved = Path.Combine(window.Services.DataDirectory, "devices.json");
+                var saved = profile is null
+                    ? string.Empty
+                    : Path.Combine(window.Services.Sites.ContentDirectory(profile.Id), Core.Sites.ProfileFolders.Settings, "devices.json");
                 _report.Check("Devices and favorites are saved", File.Exists(saved) && File.ReadAllText(saved).Contains("\"IsFavorite\": true"), saved);
                 var placement = Placement(window);
                 _report.Check(

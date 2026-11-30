@@ -30,6 +30,34 @@ internal sealed class RecordingUi : IUserInterface
 
     public string? Clipboard { get; private set; }
 
+    /// <summary>The questions with two actions, by title.</summary>
+    public List<string> Questions { get; } = [];
+
+    /// <summary>Answers for the next questions, one each; afterwards <see cref="Choice"/> applies.</summary>
+    public Queue<DialogAnswer> Choices { get; } = new();
+
+    public DialogAnswer Choice { get; set; } = DialogAnswer.No;
+
+    /// <summary>What the user types into a prompt; null cancels it.</summary>
+    public string? Typed { get; set; }
+
+    public List<string> Files { get; } = [];
+
+    public string? FolderPath { get; set; }
+
+    public Task<DialogAnswer> AskAsync(string title, string message, string yesText, string noText)
+    {
+        Questions.Add(title);
+        Messages.Add(message);
+        return Task.FromResult(Choices.TryDequeue(out var next) ? next : Choice);
+    }
+
+    public Task<string?> PromptAsync(string title, string message, string confirmText, string initial) => Task.FromResult(Typed);
+
+    public Task<IReadOnlyList<string>> PickFilesAsync(string title) => Task.FromResult<IReadOnlyList<string>>([.. Files]);
+
+    public Task<string?> PickFolderAsync(string title) => Task.FromResult(FolderPath);
+
     public Task<bool> ConfirmAsync(string title, string message, string confirmText)
     {
         Confirmations.Add(title);
@@ -46,6 +74,10 @@ internal sealed class RecordingUi : IUserInterface
         Clipboard = text;
         return Task.CompletedTask;
     }
+
+    public bool Closed { get; private set; }
+
+    public void CloseApplication() => Closed = true;
 
     public Task<IReadOnlyList<string>> PickCsvFilesAsync() => Task.FromResult<IReadOnlyList<string>>([]);
 

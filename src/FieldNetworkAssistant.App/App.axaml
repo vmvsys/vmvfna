@@ -20,6 +20,7 @@
           <SolidColorBrush x:Key="ErrorBackgroundBrush" Color="#FDE7E9" />
           <SolidColorBrush x:Key="InfoBackgroundBrush" Color="#E7F2FD" />
           <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#FFF4CE" />
+          <SolidColorBrush x:Key="GoodBackgroundBrush" Color="#E3F4E3" />
           <SolidColorBrush x:Key="GoodTextBrush" Color="#0F7B0F" />
           <SolidColorBrush x:Key="BadTextBrush" Color="#C42B1C" />
         </ResourceDictionary>
@@ -34,6 +35,7 @@
           <SolidColorBrush x:Key="ErrorBackgroundBrush" Color="#442726" />
           <SolidColorBrush x:Key="InfoBackgroundBrush" Color="#1E3448" />
           <SolidColorBrush x:Key="WarningBackgroundBrush" Color="#433519" />
+          <SolidColorBrush x:Key="GoodBackgroundBrush" Color="#1F3A26" />
           <SolidColorBrush x:Key="GoodTextBrush" Color="#6CCB5F" />
           <SolidColorBrush x:Key="BadTextBrush" Color="#FF99A4" />
         </ResourceDictionary>
@@ -241,6 +243,21 @@
     </Style>
     <Style Selector="TextBlock.replaced">
       <Setter Property="Foreground" Value="#9D5D00" />
+    </Style>
+    <!-- A result compared with an earlier one: the colour repeats what the status word says. -->
+    <Style Selector="Border.result">
+      <Setter Property="Padding" Value="8,5" />
+      <Setter Property="Margin" Value="0,0,0,3" />
+      <Setter Property="CornerRadius" Value="4" />
+    </Style>
+    <Style Selector="Border.result.added">
+      <Setter Property="Background" Value="{DynamicResource GoodBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.result.removed">
+      <Setter Property="Background" Value="{DynamicResource ErrorBackgroundBrush}" />
+    </Style>
+    <Style Selector="Border.result.changed">
+      <Setter Property="Background" Value="{DynamicResource WarningBackgroundBrush}" />
     </Style>
     <Style Selector="Button.close">
       <Setter Property="Width" Value="30" />

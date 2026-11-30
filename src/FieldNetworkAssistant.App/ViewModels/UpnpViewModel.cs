@@ -194,6 +194,11 @@ public sealed partial class UpnpViewModel : PageViewModel
             }
 
             var cancelled = stop.IsCancellationRequested;
+            if (!cancelled)
+            {
+                KeepResults(direct is null ? name : $"{name} {direct.Address}");
+            }
+
             SetStatus(() => (cancelled ? L.T("Search stopped.") + " " : L.T("Search finished.") + " ") + L.F("Entries found: {0}.", Devices.Count)
                 + (Devices.Count == 0 ? " " + L.T("Devices on another VLAN, behind client isolation or blocked by a firewall cannot answer. A single address can be probed directly.") : string.Empty));
             Progress = 100;
@@ -211,6 +216,9 @@ public sealed partial class UpnpViewModel : PageViewModel
             IsRunning = false;
         }
     }
+
+    private void KeepResults(string subject, IEnumerable<UpnpRow>? rows = null) =>
+        _services.KeepResult(Core.Sites.ResultMaps.Upnp(subject, (rows ?? Devices).Select(r => (r.Device, r.Description))));
 
     [RelayCommand(CanExecute = nameof(IsRunning))]
     public void Stop() => _stop?.Cancel();
@@ -323,6 +331,7 @@ public sealed partial class UpnpViewModel : PageViewModel
 
             row.Description = description;
             row.Refresh();
+            KeepResults($"{row.Address} details", [row]);
             if (_services.Inventory.Find(row.Device.Address, row.Mac) is not null)
             {
                 Store(row.Device.Address);

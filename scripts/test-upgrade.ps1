@@ -61,15 +61,21 @@ Check "The new version reads every device and favorite" ($read -match "devices=$
 
 # And it runs normally on that data.
 $ui = Join-Path $Reports "new"
-New-Item -ItemType Directory -Force (Join-Path $ui "data") | Out-Null
-Copy-Item (Join-Path $data "*.json") (Join-Path $ui "data")
+New-Item -ItemType Directory -Force $ui | Out-Null
+Copy-Item $data (Join-Path $ui "data") -Recurse
 Remove-Item Env:VMVFNA_DATA_DIR
 & "$PSScriptRoot\run-app.ps1" -Exe $exe -Arguments "--ui-check", "`"$ui`""
 $uiExit = $LASTEXITCODE
 Get-Content (Join-Path $ui "ui-check.txt") | Write-Host
 Check "The new version passes its interface check on the upgraded data" ($uiExit -eq 0)
-$kept = @((Get-Content (Join-Path $ui "data\devices.json") -Raw | ConvertFrom-Json).Devices).Count
-Check "No device was lost" ($kept -ge $count) "$count before, $kept after"
+# The earlier data is now a profile folder; the files of the previous version stay where they were.
+$kept = 0
+foreach ($file in Get-ChildItem (Join-Path $ui "data\Profiles") -Recurse -Filter devices.json) {
+    $found = @((Get-Content $file.FullName -Raw | ConvertFrom-Json).Devices).Count
+    if ($found -gt $kept) { $kept = $found }
+}
+$untouched = @((Get-Content (Join-Path $ui "data\devices.json") -Raw | ConvertFrom-Json).Devices).Count
+Check "No device was lost" ($kept -ge $count -and $untouched -eq $count) "$count before; $kept in a profile, $untouched in the old file"
 
 Start-Process (Join-Path $app "unins000.exe") -ArgumentList $silent -Wait
 for ($i = 0; $i -lt 120 -and (Test-Path $exe); $i++) { Start-Sleep -Milliseconds 500 }

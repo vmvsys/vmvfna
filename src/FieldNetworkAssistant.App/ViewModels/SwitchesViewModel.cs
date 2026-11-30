@@ -294,6 +294,10 @@ public sealed partial class SwitchesViewModel : PanelViewModel
                 if (problem is null)
                 {
                     done++;
+                    if (updated.Snapshot is { } read)
+                    {
+                        _services.KeepResult(Core.Sites.ResultMaps.Switch(read));
+                    }
                 }
                 else
                 {
@@ -417,7 +421,7 @@ public sealed partial class SwitchesViewModel : PanelViewModel
     [RelayCommand(CanExecute = nameof(CanRead))]
     private async Task RemoveAsync()
     {
-        if (_current is not { } address || !await _ui.ConfirmAsync(L.T("Remove switch"), L.F("Remove {0} and the tables read from it from this site?", address), L.T("Remove")))
+        if (_current is not { } address || !await _ui.ConfirmAsync(L.T("Remove switch"), L.F("Remove {0} and the tables read from it from this profile?", address), L.T("Remove")))
         {
             return;
         }

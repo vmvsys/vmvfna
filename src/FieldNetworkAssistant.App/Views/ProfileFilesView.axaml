@@ -1,0 +1,51 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="using:FieldNetworkAssistant.App.Localization"
+             xmlns:vm="using:FieldNetworkAssistant.App.ViewModels"
+             x:Class="FieldNetworkAssistant.App.Views.ProfileFilesView"
+             x:DataType="vm:ProfileFilesViewModel">
+  <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="0,8,0,0" Background="Transparent">
+    <WrapPanel>
+      <WrapPanel.Styles>
+        <Style Selector="WrapPanel > Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>
+      </WrapPanel.Styles>
+      <Button Content="{l:T 'Up'}" Command="{Binding UpCommand}" IsEnabled="{Binding CanGoUp}" />
+      <Button Content="{l:T 'New folder...'}" Command="{Binding NewFolderCommand}" />
+      <Button Classes="accent" Content="{l:T 'Add files...'}" Command="{Binding AddFilesCommand}" />
+      <Button Content="{l:T 'Add folder...'}" Command="{Binding AddFolderCommand}" />
+      <Button Content="{l:T 'Open in Explorer'}" Command="{Binding ShowFolderCommand}" />
+      <Button Content="{l:T 'Copy full path'}" Command="{Binding CopyPathCommand}" />
+    </WrapPanel>
+    <SelectableTextBlock Grid.Row="1" Text="{Binding Location}" TextWrapping="Wrap" Margin="0,0,0,6" />
+    <Border Grid.Row="2" Classes="card" Padding="0">
+      <DataGrid x:Name="Grid" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" IsReadOnly="True" AutoGenerateColumns="False"
+                CanUserResizeColumns="True" CanUserSortColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
+        <DataGrid.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="{l:T 'Open'}" Command="{Binding OpenCommand}" />
+            <MenuItem Header="{l:T 'Copy full path'}" Command="{Binding CopyPathCommand}" />
+            <MenuItem Header="{l:T 'Open in Explorer'}" Command="{Binding ShowFolderCommand}" />
+            <MenuItem Header="{l:T 'Rename...'}" Command="{Binding RenameCommand}" />
+            <MenuItem Header="{l:T 'Delete'}" Command="{Binding DeleteCommand}" />
+          </ContextMenu>
+        </DataGrid.ContextMenu>
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" SortMemberPath="Name" Width="220" x:DataType="vm:FileRow" />
+          <DataGridTextColumn Header="{l:T 'Kind'}" Binding="{Binding Kind}" SortMemberPath="Kind" Width="90" x:DataType="vm:FileRow" />
+          <DataGridTextColumn Header="{l:T 'Comment'}" Binding="{Binding Comment}" SortMemberPath="Comment" Width="260" x:DataType="vm:FileRow" />
+          <DataGridTextColumn Header="{l:T 'Size'}" Binding="{Binding Size}" SortMemberPath="SizeSort" Width="100" x:DataType="vm:FileRow" />
+          <DataGridTextColumn Header="{l:T 'Changed'}" Binding="{Binding Modified}" SortMemberPath="Modified" Width="155" x:DataType="vm:FileRow" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </Border>
+    <StackPanel Grid.Row="3" Spacing="4" Margin="0,8,0,0">
+      <TextBlock Classes="label" Text="{l:T 'Comment of the selected file or folder'}" />
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBox Text="{Binding Comment}" IsEnabled="{Binding HasSelection}" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="80" />
+        <Button Grid.Column="1" Content="{l:T 'Save comment'}" Command="{Binding SaveCommentCommand}" IsEnabled="{Binding HasSelection}" Margin="8,0,0,0" VerticalAlignment="Top" />
+      </Grid>
+      <TextBox Text="{Binding NewComment}" PlaceholderText="{l:T 'Comment for the files added next (optional)'}" />
+      <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" />
+    </StackPanel>
+  </Grid>
+</UserControl>

@@ -1,6 +1,6 @@
-# Hardware test checklist (phase 3)
+# Hardware test checklist
 
-[Русский](ru/PHASE3_HARDWARE_TEST_CHECKLIST.md)
+[Русский](ru/HARDWARE_TEST_CHECKLIST.md)
 
 These checks were **not performed** during development: there are no physical network cards, Wi-Fi, cameras or switches available to it. Test only equipment and networks you are allowed to.
 
@@ -89,3 +89,16 @@ Anything different from the expected result is a defect: attach a screenshot and
 | 7.2 | Record manufacturer, model, firmware and working path | material to correct the path list | |
 | 7.3 | Check video arrival over TCP and UDP | packets counted; session closed on the camera | |
 | 7.4 | Scan, read switches, save; move a cable, change a VLAN, switch a PoE device off; scan again; compare and export | changes shown; values not collected are marked, not reported as removed | |
+
+## 8. Site profiles
+
+| # | Action | Expected | Result |
+|---|---|---|---|
+| 8.1 | Upgrade over a version with sites | sites appear as profiles with their devices and scans; the program starts as a guest | |
+| 8.2 | Guest: scan, close | asked to save; saved profile holds the data; without saving it is gone | |
+| 8.3 | Save a profile with additional subnets running and a manual address; open another, then this one again | the network setup is listed and applied after one confirmation and UAC; leaving offers DHCP | |
+| 8.4 | Open the profile a day later and scan, read switches | saved scan shown first; changes marked; results compared | |
+| 8.5 | Add notes with several files; add folders and files by button and by dragging from Explorer | files appear in Explorer; comments in `.txt` files; Cyrillic names work | |
+| 8.6 | Copy full path of a stored configuration; restore it on a switch | the path is accepted by the browser file dialog | |
+| 8.7 | Back up everything; restore on another computer | all profiles, folders and files as before; passwords asked again | |
+| 8.8 | Shut Windows down with unsaved work | the data is back at the next start | |

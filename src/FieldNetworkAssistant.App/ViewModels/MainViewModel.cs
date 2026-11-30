@@ -11,6 +11,8 @@ namespace FieldNetworkAssistant.App.ViewModels;
 public sealed partial class MainViewModel : ObservableObject
 {
     private readonly AppServices _services;
+    private readonly IUserInterface _ui;
+    private readonly DispatcherTimer _profileTimer = new() { Interval = TimeSpan.FromSeconds(2) };
 
     [ObservableProperty]
     private PageViewModel _currentPage;
@@ -30,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject
     public MainViewModel(AppServices services, IUserInterface ui)
     {
         _services = services;
+        _ui = ui;
         var actions = new DeviceActions(services, ui, this);
         Network = new NetworkViewModel(services, ui, this);
         Network.PropertyChanged += (_, e) =>
@@ -64,17 +67,32 @@ public sealed partial class MainViewModel : ObservableObject
         About = new AboutViewModel(services, ui);
         Dashboard = new DashboardViewModel(services, this);
 
-        Pages = [Dashboard, Network, Dhcp, Scanner, Traceroute, Routes, Onvif, Upnp, Rtsp, Snmp, Infrastructure, Capture, Devices, Topology, Monitor, Sites, Reports, Settings, About];
+        Pages = [Sites, Dashboard, Network, Dhcp, Scanner, Traceroute, Routes, Onvif, Upnp, Rtsp, Snmp, Infrastructure, Capture, Devices, Topology, Monitor, Reports, Settings, About];
         Network.SnapshotChanged += (_, _) => ShowWifiPage(Wifi.Update(Network.Snapshot));
-        _currentPage = Dashboard;
+        _currentPage = Sites;
         services.MonitorList = Monitor.Entries;
         Monitor.Load(services.Sites.Active.Settings.Monitors);
 
         services.Configuration.StatusChanged += (_, status) =>
             Dispatcher.UIThread.Post(() => ConfigurationSummary = status.Message);
         services.Inventory.Changed += (_, _) => Dispatcher.UIThread.Post(UpdateDeviceSummary);
+        services.ResultsChanged += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            RefreshPageResults();
+            UpdateProfileSummary();
+        });
         ConfigurationSummary = services.Configuration.Status.Message;
         UpdateDeviceSummary();
+
+        // Anything the pages adjusted while loading is the starting point, unless the last run left work unsaved.
+        if (!services.Sites.IsResumed)
+        {
+            services.Sites.MarkClean(Monitor.Entries());
+        }
+
+        _profileTimer.Tick += (_, _) => UpdateProfileSummary();
+        _profileTimer.Start();
+        UpdateProfileSummary();
 
         var warnings = new[] { services.Settings.LoadWarning, services.Inventory.LoadWarning, services.Fingerprint.Rules.Warning }
             .Concat(services.Sites.Warnings)
@@ -125,6 +143,7 @@ public sealed partial class MainViewModel : ObservableObject
         Routes.IsShown = value == Routes;
         Topology.IsShown = value == Topology;
         value.Activate();
+        RefreshPageResults();
     }
 
     public void OpenRtsp(Ipv4Address address, Core.Inventory.RtspFacts? known)
@@ -172,7 +191,8 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (Network.IsRunning)
         {
-            await Network.StopCommand.ExecuteAsync(null);
+            Network.ConfigurationError = null;
+            await Network.StopCoreAsync();
             return Network.ConfigurationError is null;
         }
 
@@ -213,9 +233,16 @@ public sealed partial class MainViewModel : ObservableObject
         Reports.Load();
         UpdateDeviceSummary();
         Network.SelectPreferredAdapter();
+        if (_services.Sites.Scans(_services.Sites.Active.Id).LoadAll().FirstOrDefault() is { } last)
+        {
+            Scanner.Restore(last);
+        }
+
+        RefreshPageResults();
     }
 
-    public string WindowTitle { get; } = BuildInfo.Display;
+    /// <summary>The program, its version and the open profile.</summary>
+    public string WindowTitle => ProfileSummary.Length == 0 ? BuildInfo.Display : $"{BuildInfo.Display} - {ProfileSummary}";
 
     public NetworkViewModel Network { get; }
 
@@ -267,6 +294,8 @@ public sealed partial class MainViewModel : ObservableObject
         ConfigurationSummary = Network.ConfigurationStatus;
         UpdateDeviceSummary();
         UpdateInterfaceSummary();
+        UpdateProfileSummary();
+        RefreshPageResults();
     }
 
     private void UpdateInterfaceSummary() =>
@@ -276,10 +305,21 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task InitializeAsync()
     {
         await Network.RefreshAsync();
+        if (!_services.Sites.IsResumed)
+        {
+            // Choosing an interface by itself is not work of the user.
+            _services.Sites.MarkClean(Monitor.Entries());
+        }
+        else
+        {
+            Sites.Done(L.T("The program was not closed in the usual way last time. The unsaved data is here again."));
+        }
+
+        UpdateProfileSummary();
         CurrentPage.Activate();
         if (_services.Settings.Current.Startup.StartConfigurationOnLaunch && Network.IsSelectionChosenByUser && Network.StartCommand.CanExecute(null))
         {
-            await Network.StartCommand.ExecuteAsync(null);
+            await Network.StartOnLaunchAsync();
         }
     }
 

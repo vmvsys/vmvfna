@@ -11,8 +11,9 @@ automatic. Messages shown on pages before the switch are cleared.
 
 ## Quick start
 
-1. Connect the cable or Wi-Fi. The program opens on the **Dashboard**. On **Network interfaces** choose the interface
-   (its type is shown in square brackets).
+1. Connect the cable or Wi-Fi. The program opens on **Site profiles** with an empty guest profile; open the profile of
+   the site if you have one ([profiles](profiles.md)). On **Network interfaces** choose the interface (its type is shown
+   in square brackets).
 2. Tick the subnets you need. If one is missing (for example `172.16.10.0/24`), type it below the list and press
    **Add subnet**.
 3. Press **Start** and confirm the UAC prompt.
@@ -87,7 +88,7 @@ assigned again with a new duplicate check.
 
 ### Dashboard
 
-Link and DHCP lease of the chosen interface, current site, number of devices by estimated type, last scan.
+Link and DHCP lease of the chosen interface, open profile, number of devices by estimated type, last scan.
 
 ### Network interfaces
 
@@ -123,7 +124,7 @@ asks Windows to renew this interface's lease after a warning and a UAC prompt.
   of the profile are marked and can be filtered with **Matches the port profile**.
 - Colours: **green** answers ping (the time is on the tile); **yellow** does not, but is visible by ARP (`arp` fresh,
   `cache` possibly stale); **grey** nothing detected, which **does not mean** the address is free.
-- A finished scan is saved in the current site for comparison.
+- A finished scan is saved in the open profile for comparison.
 
 ### Traceroute
 
@@ -200,12 +201,9 @@ itself.
 
 ### Site profiles
 
-A site has its own subnets, port profiles, scanner and monitor settings, preferred interface, device list, monitored
-devices, notes, saved scans, SNMP profiles, switches and report options. Create, edit, duplicate, delete, activate,
-export, import (always as a new site). Activating a site does not change the network configuration. **Scans and
-comparison** shows for every device whether it was added, removed, modified, unchanged or not collected, including IP,
-MAC, name, ports, type, switch port, VLAN, PoE, model, firmware, serial number, SNMP name and links. Only values
-collected in both scans are compared. Export to PDF, CSV and JSON.
+The first page and the basis of the program: it starts with an empty guest profile; open the profile of a site and
+everything switches to it. Notes, files, results of every tool and what changed since the last visit are there.
+[Details](profiles.md).
 
 ### Reports
 
@@ -236,7 +234,7 @@ identifier replace built-in ones.
 | `VMVFNA.exe --verify C:\Temp\vmvfna` | self-test on this computer, report `verify.txt` |
 | `VMVFNA.exe --verify C:\Temp\vmvfna --force-helper` | the same through the separate helper process, including cleanup after a crash |
 | `VMVFNA.exe --ui-check C:\Temp\vmvfna-ui` | open the window, visit the pages, scan the local network, save screenshots and a report |
-| `VMVFNA.exe --check-data C:\Temp\vmvfna-data.txt` | read settings, sites, devices and scans and report what was found; changes nothing |
+| `VMVFNA.exe --check-data C:\Temp\vmvfna-data.txt` | read settings, profiles, devices and scans and report what was found; changes nothing |
 
 `--verify` **temporarily adds** addresses from `172.31.253.0/24` and `192.168.253.0/24`, and captures a few DNS packets
 into a file that it deletes. Run it on your own test network with DHCP, with the normal program closed. `--adapter
@@ -244,9 +242,9 @@ into a file that it deletes. Run it on your own test network with DHCP, with the
 
 ## Data
 
-- `%LOCALAPPDATA%\VMVFNA` - settings (`settings.json`), window position (`window.json`), devices of the default site
-  (`devices.json`), switches (`infrastructure.json`), sites and scans (`sites\`), captures (`captures\`), log
-  (`logs\app.log`). Set `VMVFNA_DATA_DIR` for another location.
+- `%LOCALAPPDATA%\VMVFNA` - program settings (`settings.json`), window position (`window.json`), profiles with their
+  data, notes and files (`Profiles\`), the guest profile and working copy (`Guest\`, `Session\`), log
+  (`logs\app.log`). See [profiles](profiles.md#on-disk). Set `VMVFNA_DATA_DIR` for another location.
 - `%ProgramData%\VMVFNA` - register of added addresses and the helper log.
 - Windows Credential Manager - camera passwords, SNMP communities and passwords, only if you allow saving them
   (entries `VMVFNA:...`).

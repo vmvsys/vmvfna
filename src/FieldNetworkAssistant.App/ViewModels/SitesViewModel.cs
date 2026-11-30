@@ -47,10 +47,29 @@ public sealed partial class SitesViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanDelete))]
-    [NotifyPropertyChangedFor(nameof(CanActivate))]
-    [NotifyCanExecuteChangedFor(nameof(ActivateCommand))]
+    [NotifyPropertyChangedFor(nameof(CanOpen))]
+    [NotifyPropertyChangedFor(nameof(IsSaved))]
+    [NotifyCanExecuteChangedFor(nameof(OpenCommand))]
     [NotifyCanExecuteChangedFor(nameof(DeleteCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveDetailsCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DuplicateCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ExportCommand))]
     private SiteRow? _selectedSite;
+
+    [ObservableProperty]
+    private string _currentName = string.Empty;
+
+    [ObservableProperty]
+    private string _currentState = string.Empty;
+
+    public const int ResultsTab = 1;
+
+    [ObservableProperty]
+    private int _tab;
+
+    /// <summary>The history of the selected profile, newest first.</summary>
+    [ObservableProperty]
+    private IReadOnlyList<string> _history = [];
 
     [ObservableProperty]
     private string _name = string.Empty;
@@ -104,7 +123,15 @@ public sealed partial class SitesViewModel : PageViewModel
         _services = services;
         _ui = ui;
         _main = main;
+        Results = new ProfileResultsViewModel(services);
+        Chat = new ProfileNotesViewModel(services, ui, Report, ContentChanged);
+        Files = new ProfileFilesViewModel(services, ui, Report, ContentChanged);
         services.Sites.Changed += (_, _) => OnUi(Reload);
+        services.Sites.Switched += (_, _) => OnUi(() =>
+        {
+            SelectedSite = null;
+            Reload();
+        });
         Reload();
     }
 
@@ -112,15 +139,81 @@ public sealed partial class SitesViewModel : PageViewModel
 
     public override string Icon => "M12,2A7,7 0 0 0 5,9C5,14 12,22 12,22C12,22 19,14 19,9A7,7 0 0 0 12,2Z M12,7A2,2 0 1 1 11.99,7Z";
 
-    public bool CanActivate => SelectedSite is { IsActive: false };
+    /// <summary>A profile on disk is selected, not the guest profile.</summary>
+    public bool IsSaved => SelectedSite is { } site && site.Id != SiteProfile.GuestId;
 
-    public bool CanDelete => SelectedSite is { IsActive: false } site && site.Id != SiteProfile.DefaultId;
+    public bool CanOpen => SelectedSite is { IsActive: false } && IsSaved;
 
-    public override void Activate() => ShowScans();
+    public bool CanDelete => CanOpen;
+
+    public void Report(string? error)
+    {
+        if (error is not null)
+        {
+            Fail(error);
+        }
+    }
+
+    public void Done(string message) => Info(message);
+
+    public ProfileNotesViewModel Chat { get; }
+
+    public ProfileResultsViewModel Results { get; }
+
+    /// <summary>The results of the open profile, at those of the given tools.</summary>
+    public void ShowResults(IReadOnlyList<string> tools)
+    {
+        SelectedSite = Sites.FirstOrDefault(s => s.Id == _services.Sites.Active.Id);
+        Tab = ResultsTab;
+        Results.Select(tools);
+    }
+
+    public ProfileFilesViewModel Files { get; }
+
+    // Notes and files of the guest profile make it worth keeping.
+    private void ContentChanged()
+    {
+        History = Current is { } site ? ProfileLog.Read(_services.Sites.ContentDirectory(site.Id)) : [];
+        _main.UpdateProfileSummary();
+    }
+
+    private void ShowContent(SiteProfile? site)
+    {
+        Results.Show(site?.Id);
+        Chat.Show(site?.Id);
+        Files.Show(site?.Id);
+        History = site is null ? [] : ProfileLog.Read(_services.Sites.ContentDirectory(site.Id));
+    }
+
+    /// <summary>What is open now and whether it has unsaved changes.</summary>
+    public void ShowCurrent()
+    {
+        var active = _services.Sites.Active;
+        CurrentName = SiteManager.DisplayName(active);
+        var changed = _main.HasUnsavedChanges;
+        CurrentState = active.IsGuest
+            ? changed ? L.T("Nothing is saved yet. Save it as a profile to keep it.") : L.T("Empty. Open a profile of a site, or start working and save it.")
+            : changed ? L.T("Has changes that are not saved.") : L.F("Saved {0}.", ReportBuilder.Time(active.Modified));
+    }
+
+    // Coming back to the page keeps what is being typed and compared; only what other pages may have added is read again.
+    public override void Activate()
+    {
+        ShowCurrent();
+        if (Current is { } site)
+        {
+            ShowFacts(site);
+            ShowScans();
+            ShowContent(site);
+        }
+    }
 
     public override void Relocalize()
     {
         base.Relocalize();
+        Chat.Relocalize();
+        Results.Relocalize();
+        Files.Relocalize();
         Reload();
         if (_comparison is not null)
         {
@@ -128,17 +221,28 @@ public sealed partial class SitesViewModel : PageViewModel
         }
     }
 
-    private void Reload()
+    public void Reload()
     {
-        var active = _services.Sites.Active.Id;
-        var selected = SelectedSite?.Id ?? active;
+        var active = _services.Sites.Active;
+        var selected = SelectedSite?.Id ?? active.Id;
         _reloading = true;
-        Sites = _services.Sites.Sites
-            .Select(s => new SiteRow(s.Id, SiteManager.DisplayName(s), s.Id == active ? L.T("active") : string.Empty, s.Description))
+        var profiles = _services.Sites.Sites.AsEnumerable();
+        if (active.IsGuest)
+        {
+            profiles = profiles.Prepend(active);
+        }
+
+        Sites = profiles
+            .Select(s => s.Id == active.Id ? active : s)
+            .Select(s => new SiteRow(s.Id, SiteManager.DisplayName(s), s.Id == active.Id ? L.T("open") : string.Empty, s.Description))
             .ToList();
-        SelectedSite = Sites.FirstOrDefault(s => s.Id == selected) ?? Sites.FirstOrDefault(s => s.Id == active);
+        SelectedSite = Sites.FirstOrDefault(s => s.Id == selected) ?? Sites.FirstOrDefault(s => s.Id == active.Id);
         _reloading = false;
         ShowSite();
+        if (_main.Sites is not null)
+        {
+            ShowCurrent();
+        }
     }
 
     partial void OnSelectedSiteChanged(SiteRow? value)
@@ -158,13 +262,21 @@ public sealed partial class SitesViewModel : PageViewModel
             (Name, Description, Notes) = (string.Empty, string.Empty, string.Empty);
             Facts = [];
             Scans = [];
+            ShowContent(null);
             return;
         }
 
-        var active = site.Id == _services.Sites.Active.Id;
         (Name, Description, Notes) = (site.Name, site.Description, site.Notes);
+        ShowFacts(site);
+        ForgetComparison();
+        ShowScans();
+        ShowContent(site);
+    }
 
-        // The active site is described by what is in use now.
+    private void ShowFacts(SiteProfile site)
+    {
+        // The open profile is described by what is in use now.
+        var active = site.Id == _services.Sites.Active.Id;
         var subnets = active ? _services.Settings.Current.Profiles : site.Settings.Profiles;
         var devices = _services.Sites.DevicesOf(site.Id);
         Facts =
@@ -174,9 +286,25 @@ public sealed partial class SitesViewModel : PageViewModel
             new(L.T("Preferred interface"), site.Settings.PreferredAdapterName.Length > 0 ? site.Settings.PreferredAdapterName : L.T("Not set")),
             new(L.T("Known devices"), L.F("{0} (favorites: {1})", devices.Count, devices.Count(d => d.IsFavorite))),
             new(L.T("Monitored devices"), (active ? _services.MonitorList?.Invoke().Count ?? 0 : site.Settings.Monitors.Count).ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            new(L.T("Network setup"), DescribeNetwork(site.Settings.Network)),
+            new(L.T("Folder"), site.IsGuest ? L.T("Temporary, until the profile is saved") : _services.Sites.ContentDirectory(site.Id)),
         ];
-        ForgetComparison();
-        ShowScans();
+    }
+
+    private static string DescribeNetwork(SiteNetworkState network)
+    {
+        var parts = new List<string>();
+        if (network.Static is { } manual)
+        {
+            parts.Add(L.F("manual address {0}/{1}", manual.Address, manual.PrefixLength));
+        }
+
+        if (network.AutoConfigure)
+        {
+            parts.Add(L.T("additional addresses for the selected subnets"));
+        }
+
+        return parts.Count == 0 ? L.T("Nothing to apply") : $"{network.AdapterName}: {string.Join(", ", parts)}";
     }
 
     private void ShowScans()
@@ -206,11 +334,24 @@ public sealed partial class SitesViewModel : PageViewModel
         NewName = string.Empty;
         Reload();
         SelectedSite = Sites.FirstOrDefault(s => s.Id == site!.Id);
-        Info(L.F("Site '{0}' created. Press Activate to work with it.", site!.Name));
+        Info(L.F("Profile '{0}' created. Press Open to work with it.", site!.Name));
     }
 
+    [RelayCommand(CanExecute = nameof(CanOpen))]
+    private Task OpenAsync() => SelectedSite is { } row ? _main.OpenProfileAsync(row.Id) : Task.CompletedTask;
+
     [RelayCommand]
-    private void Save()
+    private Task NewGuestAsync() => _main.OpenGuestAsync();
+
+    [RelayCommand]
+    private Task SaveCurrentAsync() => _main.SaveProfileAsync();
+
+    [RelayCommand]
+    private Task SaveAsAsync() => _main.SaveProfileAsAsync();
+
+    /// <summary>Name, description and notes of the selected profile.</summary>
+    [RelayCommand(CanExecute = nameof(IsSaved))]
+    private void SaveDetails()
     {
         if (SelectedSite is not { } row)
         {
@@ -218,60 +359,22 @@ public sealed partial class SitesViewModel : PageViewModel
         }
 
         var error = _services.Sites.Edit(row.Id, Name.Trim(), Description, Notes);
-        if (error is null)
+        _main.UpdateProfileSummary();
+        if (error is not null)
+        {
+            Fail(error);
+        }
+        else if (row.Id == _services.Sites.Active.Id)
+        {
+            Info(L.T("Changed in the open profile. It is written to the profile when you save it."));
+        }
+        else
         {
             Info(L.T("Saved."));
         }
-        else
-        {
-            Fail(error);
-        }
     }
 
-    [RelayCommand(CanExecute = nameof(CanActivate))]
-    private async Task ActivateAsync()
-    {
-        if (SelectedSite is not { } row)
-        {
-            return;
-        }
-
-        // Switching never changes the network by itself: running activities are stopped only with consent.
-        var running = _main.Network.IsRunning || _main.Monitor.IsRunning;
-        if (running && !await _ui.ConfirmAsync(
-                L.T("Switch site"),
-                L.T("Automatic configuration or monitoring is running. Switching stops it and removes the IP addresses the program added. Continue?"),
-                L.T("Activate")))
-        {
-            return;
-        }
-
-        if (!await _main.StopActivitiesAsync())
-        {
-            Fail(L.T("The added addresses could not be removed; the site was not switched."));
-            return;
-        }
-
-        var error = _services.Sites.Activate(row.Id, _main.Monitor.Entries(), _main.Network.SelectedAdapter?.Name);
-        if (error is not null && _services.Sites.Active.Id != row.Id)
-        {
-            Fail(error);
-            return;
-        }
-
-        _main.SiteChanged();
-        Reload();
-        if (error is null)
-        {
-            Info(L.F("Site '{0}' is active. The network configuration was not changed; press Start on the Network page when needed.", SiteManager.DisplayName(_services.Sites.Active)));
-        }
-        else
-        {
-            Fail(error);
-        }
-    }
-
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(IsSaved))]
     private void Duplicate()
     {
         if (SelectedSite is not { } row)
@@ -279,40 +382,19 @@ public sealed partial class SitesViewModel : PageViewModel
             return;
         }
 
-        if (row.Id == _services.Sites.Active.Id && _services.SaveActiveSite() is { } saving)
-        {
-            Fail(saving);
-            return;
-        }
-
         var (copy, error) = _services.Sites.Duplicate(row.Id);
-        if (error is not null)
+        error ??= _services.SnmpProfiles.CopySecrets(row.Id, copy!.Id);
+        if (copy is null)
         {
             Fail(error);
             return;
         }
 
         Reload();
-        SelectedSite = Sites.FirstOrDefault(s => s.Id == copy!.Id);
-        Info(L.F("Copy '{0}' created.", copy!.Name));
-    }
-
-    [RelayCommand(CanExecute = nameof(CanDelete))]
-    private async Task DeleteAsync()
-    {
-        if (SelectedSite is not { } row
-            || !await _ui.ConfirmAsync(L.T("Delete site"), L.F("Delete the site '{0}' with its devices, notes and saved scans? This cannot be undone.", row.Name), L.T("Delete")))
-        {
-            return;
-        }
-
-        // The secrets of the site's SNMP profiles go first: afterwards nobody would know about them.
-        var error = _services.SnmpProfiles.ForgetSite(row.Id) ?? _services.Sites.Delete(row.Id);
-        SelectedSite = null;
-        Reload();
+        SelectedSite = Sites.FirstOrDefault(s => s.Id == copy.Id);
         if (error is null)
         {
-            Info(L.F("Site '{0}' deleted.", row.Name));
+            Info(L.F("Copy '{0}' created.", copy.Name));
         }
         else
         {
@@ -320,11 +402,34 @@ public sealed partial class SitesViewModel : PageViewModel
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanDelete))]
+    private async Task DeleteAsync()
+    {
+        if (SelectedSite is not { } row
+            || !await _ui.ConfirmAsync(L.T("Delete profile"), L.F("Delete the profile '{0}' with its devices, results, notes and files? This cannot be undone.", row.Name), L.T("Delete")))
+        {
+            return;
+        }
+
+        // The secrets of the profile's SNMP access go first: afterwards nobody would know about them.
+        var error = _services.SnmpProfiles.ForgetSite(row.Id) ?? _services.Sites.Delete(row.Id);
+        SelectedSite = null;
+        Reload();
+        if (error is null)
+        {
+            Info(L.F("Profile '{0}' deleted.", row.Name));
+        }
+        else
+        {
+            Fail(error);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsSaved))]
     private async Task ExportAsync()
     {
         if (SelectedSite is not { } row
-            || await _ui.PickSaveFileAsync(L.T("Export site"), SafeFileName(row.Name) + ".vmvsite.json", L.T("Site profile"), "json") is not { } path)
+            || await _ui.PickSaveFileAsync(L.T("Export profile"), SafeFileName(row.Name) + ".vmvsite.json", L.T("Profile file"), "json") is not { } path)
         {
             return;
         }
@@ -338,7 +443,7 @@ public sealed partial class SitesViewModel : PageViewModel
         var error = _services.Sites.Export(row.Id, path);
         if (error is null)
         {
-            Info(L.F("Site exported to {0}. The file contains notes as typed, but no stored passwords.", path));
+            Info(L.F("Profile exported to {0}. The file contains notes as typed, but no stored passwords.", path));
         }
         else
         {
@@ -349,7 +454,7 @@ public sealed partial class SitesViewModel : PageViewModel
     [RelayCommand]
     private async Task ImportAsync()
     {
-        if (await _ui.PickOpenFileAsync(L.T("Import site"), L.T("Site profile"), "json") is not { } path)
+        if (await _ui.PickOpenFileAsync(L.T("Import profile"), L.T("Profile file"), "json") is not { } path)
         {
             return;
         }
@@ -363,7 +468,7 @@ public sealed partial class SitesViewModel : PageViewModel
 
         Reload();
         SelectedSite = Sites.FirstOrDefault(s => s.Id == site!.Id);
-        Info(L.F("Site '{0}' imported. Press Activate to work with it.", site!.Name));
+        Info(L.F("Profile '{0}' imported. Press Open to work with it.", site!.Name));
     }
 
     private bool HasScan => SelectedScan is not null;

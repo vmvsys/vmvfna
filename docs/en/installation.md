@@ -20,8 +20,10 @@ download with the one published next to it.
 ## Upgrade
 
 Run the new installer over the installed version; it offers to close a running program. Settings, devices, favorites,
-notes, sites and saved scans are kept in `%LOCALAPPDATA%\VMVFNA` and are not changed. Data of earlier versions becomes
-the default site.
+notes and saved scans are kept in `%LOCALAPPDATA%\VMVFNA`. Sites of earlier versions are copied into
+[profiles](profiles.md#earlier-versions) at the first start; the old files stay unchanged.
+
+To move to another computer, use **Back up everything** and **Restore from backup** ([profiles](profiles.md#backup-and-moving-to-another-computer)).
 
 Copy that folder before upgrading if you may want to go back. Switch data (`infrastructure.json`) and SNMP profiles are
 added to the existing files; earlier versions do not read them and may drop the SNMP profiles if you return to them.

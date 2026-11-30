@@ -1,6 +1,6 @@
 # Phase 3 test report
 
-[Русский](ru/PHASE3_TEST_REPORT.md)
+[Русский](ru/TEST_REPORT.md)
 
 **Field Network Assistant (VMVFNA), build 3011262236**, commit `1528951`, 30 November 2026.
 No release was published: the files are artifacts of
@@ -70,7 +70,7 @@ capture method not reverting when Npcap disappeared.
 - LLDP/CDP from a real switch, RTSP vendor paths on real cameras, MD5 with AES-256 and with 3DES.
 - Windows 11 on x64, Russian Windows, display scaling on a real screen.
 
-See [known limitations](en/known-limitations.md) and the [hardware checklist](PHASE3_HARDWARE_TEST_CHECKLIST.md).
+See [known limitations](en/known-limitations.md) and the [hardware checklist](HARDWARE_TEST_CHECKLIST.md).
 
 ## Phase 3 results
 

@@ -352,8 +352,8 @@ public class InfrastructureUiTests
         Assert.Null(scans.Save(older));
         Assert.Null(scans.Save(older with { Id = Guid.NewGuid(), Taken = DateTimeOffset.Now, Hosts = [host with { SwitchPort = "Gi1/0/2" }, host with { Address = A("10.0.0.7") }] }));
         var page = h.Vm.Sites;
+        h.Vm.CurrentPage = h.Vm.Dashboard;
         h.Vm.CurrentPage = page;
-        page.SelectedSite = page.Sites.Single(s => s.Id == h.Services.Sites.Active.Id);
         Assert.False(page.ExportComparisonCommand.CanExecute("pdf"));
         page.OlderScan = page.Scans[1];
         page.NewerScan = page.Scans[0];
@@ -384,8 +384,9 @@ public class InfrastructureUiTests
         sites.CreateCommand.Execute(null);
         sites.SelectedSite = sites.Sites.Single(s => s.Name == "Second");
 
-        await sites.ActivateCommand.ExecuteAsync(null);
+        await sites.OpenCommand.ExecuteAsync(null);
 
+        Assert.Equal("Second", h.Services.Sites.Active.Name);
         Assert.Empty(h.Vm.Infrastructure.Switches.Rows);
         Assert.Empty(h.Vm.Infrastructure.Profiles.Rows);
         Assert.Empty(h.Vm.Infrastructure.Poe.Ports);

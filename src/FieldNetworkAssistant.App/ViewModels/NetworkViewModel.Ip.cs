@@ -230,6 +230,7 @@ public sealed partial class NetworkViewModel
             if (await ApplyAsync(adapter, configuration))
             {
                 IsEditingIp = false;
+                RememberNetwork(state => state with { Static = configuration }, adapter);
             }
         }
     }
@@ -256,7 +257,10 @@ public sealed partial class NetworkViewModel
                     adapter.DnsServers.Count > 1 ? adapter.DnsServers[1].ToString() : string.Empty));
             }
 
-            await ApplyAsync(adapter, Ipv4Configuration.Automatic);
+            if (await ApplyAsync(adapter, Ipv4Configuration.Automatic))
+            {
+                RememberNetwork(state => state with { Static = null }, adapter);
+            }
         }
     }
 
@@ -279,7 +283,8 @@ public sealed partial class NetworkViewModel
         {
             if (IsRunning && _services.Configuration.Status.AdapterId == adapter.Id)
             {
-                await StopAsync();
+                await StopCoreAsync();
+                RememberNetwork(state => state with { AutoConfigure = false }, adapter);
                 if (IsRunning || ConfigurationError is not null)
                 {
                     return false;

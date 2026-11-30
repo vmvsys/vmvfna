@@ -1,6 +1,6 @@
 # Отчёт о тестировании этапа 3
 
-[English](../PHASE3_TEST_REPORT.md)
+[English](../TEST_REPORT.md)
 
 **Field Network Assistant (VMVFNA), сборка 3011262236**, коммит `1528951`, 30 ноября 2026.
 Выпуск не публиковался: файлы - артефакты
@@ -70,7 +70,7 @@
 - LLDP/CDP от настоящего коммутатора, пути RTSP на настоящих камерах, MD5 с AES-256 и с 3DES.
 - Windows 11 на x64, русская Windows, масштаб на настоящем экране.
 
-См. [известные ограничения](known-limitations.md) и [проверки на оборудовании](PHASE3_HARDWARE_TEST_CHECKLIST.md).
+См. [известные ограничения](known-limitations.md) и [проверки на оборудовании](HARDWARE_TEST_CHECKLIST.md).
 
 ## Результаты этапа 3
 

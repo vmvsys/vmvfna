@@ -184,7 +184,7 @@ public sealed partial class ReportsViewModel : PageViewModel
     private void BuildSources()
     {
         var site = _services.Sites.Active;
-        SiteText = L.F("Report for the active site: {0}", SiteManager.DisplayName(site));
+        SiteText = L.F("Report for the open profile: {0}", SiteManager.DisplayName(site));
         var selected = SelectedSource?.Scan?.Id;
         var scans = _services.Sites.Scans(site.Id).LoadAll()
             .Take(100)
