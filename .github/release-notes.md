@@ -1,7 +1,6 @@
-<!-- Draft for the next release. Not published; publish only when authorised. -->
 Field Network Assistant (VMVFNA) for Windows 11, x64 and ARM64. Publisher: **VMV Systems**, https://vmvsys.net, max@vmvsys.net
 
-[Русский перевод](https://github.com/mvvlasov/vmvfna/blob/main/docs/ru/release-notes-next.md)
+[Русский перевод](https://github.com/mvvlasov/vmvfna/blob/main/docs/ru/release-notes-0112260037.md)
 
 ## Downloads
 
@@ -27,11 +26,13 @@ No .NET installation or driver is needed. The files are not code-signed.
 
 ## Upgrade
 
-Run the installer over the installed version. Sites become profiles at the first start; the old files are kept.
+Copy the data folder `%LOCALAPPDATA%\VMVFNA` first. Run the installer over the installed version. Sites become profiles at the first start; the old files are kept.
 
 ## Not verified
 
 - The ARM64 files were built but have not been run.
 - Real equipment: switches, cameras, Wi-Fi, USB Ethernet. Npcap on Windows.
+- On Windows: applying a profile's network setup, restoring a backup on another computer, dragging files in,
+  opening stored files, shutting down with unsaved changes.
 
 Details: `docs/en/known-limitations.md` and `docs/TEST_REPORT.md` in the repository.

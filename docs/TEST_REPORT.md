@@ -3,9 +3,9 @@
 [Русский](ru/TEST_REPORT.md)
 
 **Field Network Assistant (VMVFNA), build 0112260037**, commit `e72af73`, 1 December 2026: site profiles as the basis
-of the program. **Not released:** the files are artifacts of
-[packaging run 46543164868](https://github.com/mvvlasov/vmvfna/actions/runs/46543164868) (kept 7 days). The program
-code is that of `17efcc3`; the later commit changes documentation only.
+of the program. Published as [release 0112260037](https://github.com/mvvlasov/vmvfna/releases/tag/0112260037); the
+files are those built by [packaging run 46543164868](https://github.com/mvvlasov/vmvfna/actions/runs/46543164868).
+The program code is that of `17efcc3`; the later commit changes documentation only.
 
 ## Files
 
