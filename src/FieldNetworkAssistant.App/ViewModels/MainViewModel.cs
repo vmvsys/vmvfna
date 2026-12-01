@@ -142,6 +142,7 @@ public sealed partial class MainViewModel : ObservableObject
         Wifi.IsShown = value == Wifi;
         Routes.IsShown = value == Routes;
         Topology.IsShown = value == Topology;
+        Dashboard.IsShown = value == Dashboard;
         value.Activate();
         RefreshPageResults();
     }
@@ -154,7 +155,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void OpenSnmp(Ipv4Address address)
     {
-        Snmp.Prepare(address);
+        Snmp.Prepare(address, _services.Inventory.Find(address, null)?.SnmpAgent is not null);
         CurrentPage = Snmp;
     }
 

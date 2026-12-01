@@ -65,6 +65,28 @@ public sealed class SnmpSession : IDisposable
             throw new ArgumentException(problem, nameof(credential));
         }
 
+        return await BindAsync(options, credential, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The first exchange of SNMPv3 on its own: it needs no credential and reads nothing.</summary>
+    internal static async Task<(SnmpEngine? Engine, SnmpFailure Failure)> ProbeAsync(SnmpRequestOptions options, CancellationToken cancellationToken)
+    {
+        using var session = await BindAsync(options, new SnmpCredential { Version = SnmpVersion.V3 }, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var failure = await session.DiscoverAsync(cancellationToken).ConfigureAwait(false);
+            return session._engineId is { } id
+                ? (new SnmpEngine(Convert.ToHexString(id)), SnmpFailure.None)
+                : (null, failure?.Failure ?? SnmpFailure.NoAnswer);
+        }
+        catch (SocketException ex)
+        {
+            return (null, ex.SocketErrorCode is SocketError.ConnectionRefused or SocketError.ConnectionReset ? SnmpFailure.PortUnreachable : SnmpFailure.NetworkError);
+        }
+    }
+
+    private static async Task<SnmpSession> BindAsync(SnmpRequestOptions options, SnmpCredential credential, CancellationToken cancellationToken)
+    {
         var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         try
         {

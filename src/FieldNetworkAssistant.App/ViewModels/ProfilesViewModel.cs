@@ -209,16 +209,19 @@ public sealed partial class ProfilesViewModel : PanelViewModel
         var keepsKnown = !typed && known is not null && (existing!.Version == SnmpVersion.V3) == (version == SnmpVersion.V3)
             && existing.Auth == profile.Auth && existing.Priv == profile.Priv && _services.SnmpProfiles.IsStored(existing) == Keep;
 
-        // Fields left empty are filled from what is known.
+        // Fields left empty are filled from what is known; a privacy password nobody ever typed is the same as the
+        // authentication password.
+        var authPassword = profile.Auth == SnmpAuthProtocol.None ? string.Empty : AuthPassword.Length > 0 ? AuthPassword : known?.AuthPassword ?? string.Empty;
+        var privPassword = PrivPassword.Length > 0 ? PrivPassword : known?.PrivPassword is { Length: > 0 } kept ? kept : authPassword;
         var secret = keepsKnown ? null : new SnmpCredential
         {
             Version = version,
             Community = Community.Length > 0 ? Community : known?.Community ?? string.Empty,
             UserName = profile.UserName,
             Auth = profile.Auth,
-            AuthPassword = profile.Auth == SnmpAuthProtocol.None ? string.Empty : AuthPassword.Length > 0 ? AuthPassword : known?.AuthPassword ?? string.Empty,
+            AuthPassword = authPassword,
             Priv = profile.Priv,
-            PrivPassword = profile.Priv == SnmpPrivProtocol.None ? string.Empty : PrivPassword.Length > 0 ? PrivPassword : known?.PrivPassword ?? string.Empty,
+            PrivPassword = profile.Priv == SnmpPrivProtocol.None ? string.Empty : privPassword,
             ContextName = profile.ContextName,
         };
 

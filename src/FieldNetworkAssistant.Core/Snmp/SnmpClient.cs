@@ -150,6 +150,22 @@ public sealed class SnmpClient(IAppLog? log = null)
 {
     private readonly IAppLog _log = log ?? NullLog.Instance;
 
+    /// <summary>
+    /// Whether an SNMPv3 agent answers, and why not when it does not. This is the first step of every SNMPv3
+    /// conversation: no user name, password or community is sent and no value of the device is read.
+    /// </summary>
+    public async Task<(SnmpEngine? Engine, SnmpFailure Failure)> DiscoverAsync(SnmpRequestOptions options, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await SnmpSession.ProbeAsync(options, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SocketException)
+        {
+            return (null, SnmpFailure.NetworkError);
+        }
+    }
+
     /// <summary>A conversation for several requests to one device. Nothing is sent until the first request.</summary>
     public Task<SnmpSession> OpenAsync(SnmpRequestOptions options, SnmpCredential credential, CancellationToken cancellationToken = default) =>
         SnmpSession.ConnectAsync(options, credential, cancellationToken);

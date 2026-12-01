@@ -87,6 +87,8 @@ public sealed record AdapterSnapshot
     public bool IsLinkUp => IsUp && MediaConnected;
 }
 
+public readonly record struct TrafficCounters(long Received, long Sent);
+
 public sealed record RouteEntry(int InterfaceIndex, Ipv4Subnet Destination, Ipv4Address NextHop);
 
 public sealed record NetworkSnapshot(IReadOnlyList<AdapterSnapshot> Adapters, IReadOnlyList<RouteEntry> Routes)
@@ -110,4 +112,7 @@ public interface INetworkEnvironment
     /// if unknown. Used to warn that other programs (a web browser) may take a different path.
     /// </summary>
     int? FindRouteInterface(Ipv4Address destination);
+
+    /// <summary>Bytes every adapter has received and sent since it started, by adapter id; empty if unknown.</summary>
+    IReadOnlyDictionary<string, TrafficCounters> ReadTraffic() => new Dictionary<string, TrafficCounters>();
 }

@@ -221,8 +221,8 @@ public class PortSpecTests
 
     [Theory]
     [InlineData(PortProfile.QuickId, new int[0])]
-    [InlineData(PortProfile.NetworkId, new[] { 22, 23, 53, 80, 161, 443, 445, 8080, 8443 })]
-    [InlineData(PortProfile.VideoId, new[] { 80, 443, 554, 3702, 8000, 8080, 37777 })]
+    [InlineData(PortProfile.NetworkId, new[] { 21, 22, 23, 53, 80, 443, 445, 830, 2000, 4786, 7547, 8080, 8291, 8443, 8728, 8729 })]
+    [InlineData(PortProfile.VideoId, new[] { 80, 443, 554, 1935, 4520, 7660, 8000, 8080, 8200, 8554, 9000, 34567, 34599, 37777 })]
     public void Built_in_profiles_match_the_requirement(string id, int[] expected)
     {
         var profile = PortProfile.CreateDefaults().Single(p => p.Id == id);
@@ -271,7 +271,7 @@ public class SettingsTests
         Assert.Equal(100, settings.Scanner.IcmpTimeoutMs);
         Assert.Equal(1, settings.Monitoring.IntervalSeconds);
         Assert.Empty(settings.Profiles);
-        Assert.Equal(4, settings.PortProfiles.Count);
+        Assert.Equal(5, settings.PortProfiles.Count);
     }
 
     [Fact]

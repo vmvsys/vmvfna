@@ -49,7 +49,15 @@ public sealed record MonitorCaptureRequest
 }
 
 /// <param name="File">The finished pcapng file, set once the capture has stopped.</param>
-public sealed record MonitorCaptureState(CaptureStop Stop, double ElapsedSeconds, long Bytes = 0, string? File = null);
+/// <param name="Live">Packets are reported while the capture runs.</param>
+/// <param name="Packets">Those that arrived since the last question.</param>
+public sealed record MonitorCaptureState(
+    CaptureStop Stop,
+    double ElapsedSeconds,
+    long Bytes = 0,
+    string? File = null,
+    bool Live = false,
+    IReadOnlyList<CapturedPacket>? Packets = null);
 
 /// <summary>Runs "pktmon" with these arguments and returns what it printed. Implemented on Windows.</summary>
 public delegate Task<(int ExitCode, string Output)> PacketMonitorCommand(IReadOnlyList<string> arguments, CancellationToken cancellationToken);
@@ -62,6 +70,11 @@ public sealed partial class PacketMonitorController : IAsyncDisposable
 {
     private const string FilterPrefix = "VMVFNA";
 
+    /// <summary>What one answer carries at most; the answer travels as one limited line to the interface.</summary>
+    public const int PacketsPerAnswer = 300;
+
+    public const int BytesPerAnswer = 128 * 1024;
+
     /// <summary>The name of the logging session, which the status of a running capture prints in every language.</summary>
     private const string LoggerName = "PktMon";
 
@@ -69,6 +82,7 @@ public sealed partial class PacketMonitorController : IAsyncDisposable
     private readonly string _folder;
     private readonly Action<string> _prepareFolder;
     private readonly IAppLog _log;
+    private readonly Func<ILivePacketFeed?>? _live;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Session? _session;
 
@@ -80,6 +94,8 @@ public sealed partial class PacketMonitorController : IAsyncDisposable
 
         public required bool AddedFilters { get; init; }
 
+        public ILivePacketFeed? Feed { get; set; }
+
         public Stopwatch Elapsed { get; } = Stopwatch.StartNew();
 
         public CancellationTokenSource Timer { get; } = new();
@@ -89,8 +105,10 @@ public sealed partial class PacketMonitorController : IAsyncDisposable
 
     /// <param name="folder">Where captures are written; only administrators may change its contents.</param>
     /// <param name="prepareFolder">Creates the folder with that protection.</param>
-    public PacketMonitorController(PacketMonitorCommand run, string folder, Action<string>? prepareFolder = null, IAppLog? log = null)
+    /// <param name="live">Opens a view of the packets while they are recorded; null where that is not possible.</param>
+    public PacketMonitorController(PacketMonitorCommand run, string folder, Action<string>? prepareFolder = null, IAppLog? log = null, Func<ILivePacketFeed?>? live = null)
     {
+        _live = live;
         _run = run;
         _folder = folder;
         _prepareFolder = prepareFolder ?? (path => Directory.CreateDirectory(path));
@@ -109,7 +127,13 @@ public sealed partial class PacketMonitorController : IAsyncDisposable
                         ? await StartAsync(wanted).ConfigureAwait(false)
                         : (new(BrokerStatus.Rejected, L.T("Invalid capture settings.")), null);
                 case PacketMonitorAction.Status:
-                    return (BrokerResult.Ok, Current());
+                    var state = Current();
+                    if (state is { Stop: CaptureStop.Running } && _session?.Feed is { } feed)
+                    {
+                        state = state with { Packets = feed.Take(PacketsPerAnswer, BytesPerAnswer) };
+                    }
+
+                    return (BrokerResult.Ok, state);
                 case PacketMonitorAction.Stop:
                     return _session is null
                         ? (new(BrokerStatus.Rejected, L.T("No capture is running.")), null)
@@ -139,7 +163,7 @@ public sealed partial class PacketMonitorController : IAsyncDisposable
             return null;
         }
 
-        return session.Finished ?? new MonitorCaptureState(CaptureStop.Running, session.Elapsed.Elapsed.TotalSeconds, Size(session.Trace));
+        return session.Finished ?? new MonitorCaptureState(CaptureStop.Running, session.Elapsed.Elapsed.TotalSeconds, Size(session.Trace), Live: session.Feed is not null);
     }
 
     // The steps of starting and stopping are not cancelled half way: that could leave a capture running.
@@ -202,17 +226,20 @@ public sealed partial class PacketMonitorController : IAsyncDisposable
         }
 
         var name = Path.Combine(_folder, "capture-" + Guid.NewGuid().ToString("N"));
+        // Opened first, so that the view misses nothing of the beginning.
+        var feed = _live?.Invoke();
         var started = await _run(
             ["start", "--capture", "--comp", component.ToString(CultureInfo.InvariantCulture), "--pkt-size", request.SnapLength.ToString(CultureInfo.InvariantCulture),
              "--file-name", name + ".etl", "--file-size", request.Megabytes.ToString(CultureInfo.InvariantCulture)],
             CancellationToken.None).ConfigureAwait(false);
         if (started.ExitCode != 0)
         {
+            feed?.Dispose();
             await RemoveFiltersAsync(added).ConfigureAwait(false);
             return (Failed(started.Output), null);
         }
 
-        var session = _session = new Session { Trace = name + ".etl", Output = name + ".pcapng", AddedFilters = added };
+        var session = _session = new Session { Trace = name + ".etl", Output = name + ".pcapng", AddedFilters = added, Feed = feed };
         _ = EndAfterAsync(session, TimeSpan.FromSeconds(request.Seconds));
         _log.Info("Packet monitor capture started", ("component", component), ("seconds", request.Seconds));
         return (BrokerResult.Ok, Current());
@@ -258,6 +285,8 @@ public sealed partial class PacketMonitorController : IAsyncDisposable
         await session.Timer.CancelAsync().ConfigureAwait(false);
         var seconds = session.Elapsed.Elapsed.TotalSeconds;
         var stopped = await _run(["stop"], CancellationToken.None).ConfigureAwait(false);
+        session.Feed?.Dispose();
+        session.Feed = null;
         await RemoveFiltersAsync(session.AddedFilters).ConfigureAwait(false);
         var converted = await _run(["etl2pcap", session.Trace, "--out", session.Output], CancellationToken.None).ConfigureAwait(false);
         Delete(session.Trace);

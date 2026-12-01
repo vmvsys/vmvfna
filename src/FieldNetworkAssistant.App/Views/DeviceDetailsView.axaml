@@ -56,7 +56,7 @@
           <Style Selector="Button"><Setter Property="Margin" Value="0,0,6,6" /></Style>
         </WrapPanel.Styles>
         <Button Content="{l:T 'Identify'}" Command="{Binding IdentifyCommand}"
-                ToolTip.Tip="{l:T 'Connects to well-known ports, reads the start web page and asks for RTSP options. No passwords are used.'}" />
+                ToolTip.Tip="{l:T 'Checks the known TCP and UDP ports, reads the start web page and asks for RTSP options. No passwords are used.'}" />
         <Button Content="{l:T 'Test RTSP'}" Command="{Binding TestRtspCommand}" />
         <Button Content="SNMP" Command="{Binding QuerySnmpCommand}" />
         <Button Content="{l:T 'Find switch port'}" Command="{Binding FindSwitchPortCommand}"
@@ -65,13 +65,13 @@
       </WrapPanel>
       <ItemsControl ItemsSource="{Binding FoundFacts}" />
 
-      <TextBlock Classes="heading" Text="{l:T 'TCP ports'}" Margin="0,8,0,0" />
+      <TextBlock Classes="heading" Text="{l:T 'Ports'}" Margin="0,8,0,0" />
       <TextBlock Classes="label" Text="{Binding PortsNote}" TextWrapping="Wrap"
                  IsVisible="{Binding PortsNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       <ItemsControl ItemsSource="{Binding Ports}">
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:PortLine">
-            <Grid ColumnDefinitions="50,76,*" Margin="0,1">
+            <Grid ColumnDefinitions="76,76,*" Margin="0,1">
               <TextBlock Text="{Binding Port}" FontWeight="SemiBold" />
               <TextBlock Grid.Column="1" Text="{Binding Status}" Classes.good="{Binding IsOpen}" />
               <SelectableTextBlock Grid.Column="2" Text="{Binding Detail}" TextWrapping="Wrap" />

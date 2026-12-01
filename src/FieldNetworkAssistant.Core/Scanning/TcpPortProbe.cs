@@ -8,22 +8,6 @@ using FieldNetworkAssistant.Core.Net;
 
 namespace FieldNetworkAssistant.Core.Scanning;
 
-public static class ServiceCatalog
-{
-    private static readonly Dictionary<int, string> Names = new()
-    {
-        [21] = "FTP", [22] = "SSH", [23] = "Telnet", [25] = "SMTP", [53] = "DNS", [80] = "HTTP", [81] = "HTTP (alternate)",
-        [110] = "POP3", [135] = "MS RPC", [139] = "NetBIOS", [143] = "IMAP", [161] = "SNMP (normally UDP)", [443] = "HTTPS",
-        [445] = "SMB", [502] = "Modbus TCP", [515] = "LPD", [554] = "RTSP", [631] = "IPP", [1883] = "MQTT", [3389] = "RDP",
-        [3702] = "WS-Discovery (normally UDP)", [4370] = "Access control terminal", [5000] = "HTTP / SDK", [5060] = "SIP",
-        [8000] = "Camera SDK / HTTP", [8080] = "HTTP proxy / alternate", [8443] = "HTTPS (alternate)", [8554] = "RTSP (alternate)",
-        [9100] = "Raw printing", [34567] = "DVR service", [37777] = "Dahua DVR/NVR service", [47808] = "BACnet (normally UDP)",
-    };
-
-    /// <summary>The service conventionally found on a port. This is a hint, not an identification.</summary>
-    public static string? UsualService(int port) => Names.GetValueOrDefault(port);
-}
-
 /// <summary>TCP connect scan. A port is reported open only after the handshake has completed.</summary>
 public sealed class TcpPortProbe : ITcpPortProbe
 {
@@ -48,11 +32,11 @@ public sealed class TcpPortProbe : ITcpPortProbe
             await socket.ConnectAsync(new IPEndPoint(target.ToIPAddress(), port), timeout.Token).ConfigureAwait(false);
             var connected = elapsed.ElapsedMilliseconds;
             var banner = identify ? await ReadBannerAsync(socket, target, port, cancellationToken).ConfigureAwait(false) : null;
-            return new PortResult(port, PortStatus.Open, connected, ServiceCatalog.UsualService(port), banner);
+            return new PortResult(port, PortStatus.Open, connected, PortCatalog.UsualService(port), banner);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            return new PortResult(port, PortStatus.TimedOut, elapsed.ElapsedMilliseconds, ServiceCatalog.UsualService(port), Error: "No answer within the timeout");
+            return new PortResult(port, PortStatus.TimedOut, elapsed.ElapsedMilliseconds, PortCatalog.UsualService(port), Error: "No answer within the timeout");
         }
         catch (SocketException ex)
         {
@@ -63,7 +47,7 @@ public sealed class TcpPortProbe : ITcpPortProbe
                 SocketError.NetworkUnreachable or SocketError.HostUnreachable or SocketError.NetworkDown or SocketError.HostDown => PortStatus.Unreachable,
                 _ => PortStatus.Error,
             };
-            return new PortResult(port, status, elapsed.ElapsedMilliseconds, ServiceCatalog.UsualService(port), Error: ex.SocketErrorCode.ToString());
+            return new PortResult(port, status, elapsed.ElapsedMilliseconds, PortCatalog.UsualService(port), Error: ex.SocketErrorCode.ToString());
         }
     }
 

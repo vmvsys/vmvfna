@@ -63,7 +63,7 @@
 
         <Border Classes="card">
           <StackPanel>
-            <TextBlock Classes="heading" Text="{l:T 'TCP port profiles'}" />
+            <TextBlock Classes="heading" Text="{l:T 'Port profiles'}" />
             <Grid ColumnDefinitions="*,16,300">
               <ListBox Classes="stretch" Height="190" ItemsSource="{Binding PortProfiles}" SelectedItem="{Binding SelectedPortProfile}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>

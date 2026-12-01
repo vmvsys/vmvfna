@@ -89,7 +89,11 @@ public enum PortStatus
     Error,
 }
 
-public sealed record PortResult(int Port, PortStatus Status, long ElapsedMs, string? Service = null, string? Banner = null, string? Error = null);
+public sealed record PortResult(int Port, PortStatus Status, long ElapsedMs, string? Service = null, string? Banner = null, string? Error = null)
+{
+    /// <summary>The engine of an SNMPv3 agent that answered on UDP 161.</summary>
+    public string? EngineId { get; init; }
+}
 
 public interface ITcpPortProbe
 {
@@ -124,6 +128,15 @@ public sealed record HostResult
     public IReadOnlyList<PortResult> Ports { get; init; } = [];
 
     public bool PortsScanned { get; init; }
+
+    /// <summary>The probes of UDP ports.</summary>
+    public IReadOnlyList<PortResult> UdpPorts { get; init; } = [];
+
+    /// <summary>UDP ports that answered.</summary>
+    public IEnumerable<PortResult> OpenUdpPorts => UdpPorts.Where(p => p.Status == PortStatus.Open);
+
+    /// <summary>An SNMPv3 agent that answered while ports were checked.</summary>
+    public Snmp.SnmpEngine? Snmp { get; init; }
 
     public DateTimeOffset? LastSeen { get; init; }
 

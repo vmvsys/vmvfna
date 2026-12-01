@@ -40,7 +40,8 @@ public sealed partial class ScannerViewModel
                 Arp = host.State == HostState.ArpOnly ? ArpEvidence.Fresh : ArpEvidence.None,
                 IsLocal = host.IsLocal,
                 Ports = host.OpenPorts.Select(p => new PortResult(p, PortStatus.Open, 0)).ToList(),
-                PortsScanned = snapshot.ScannedPorts.Count > 0,
+                UdpPorts = (host.OpenUdpPorts ?? []).Select(p => new PortResult(p, PortStatus.Open, 0)).ToList(),
+                PortsScanned = snapshot.ScannedPorts.Count > 0 || snapshot.ScannedUdpPorts is { Count: > 0 },
                 LastSeen = snapshot.Taken,
             };
         }

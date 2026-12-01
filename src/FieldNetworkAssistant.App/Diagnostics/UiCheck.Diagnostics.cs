@@ -100,7 +100,9 @@ public sealed partial class UiCheck
 
         vm.CurrentPage = vm.Dashboard;
         await Task.Delay(1500);
-        _report.Check("The dashboard summarises the connection", vm.Dashboard.Connection.Count > 3 && vm.Dashboard.LastScan.Count > 1, string.Join("; ", vm.Dashboard.Connection.Select(f => f.Value)));
+        var tiles = vm.Dashboard.Interfaces;
+        _report.Check("The dashboard shows every interface with its settings", tiles.Any(t => t.IsUp && t.Facts.Count > 3 && t.Totals.Length > 0) && vm.Dashboard.LastScan.Count > 1,
+            string.Join("; ", tiles.Select(t => $"{t.Name}: {t.State}, {t.Facts.Count} facts")));
         Capture(window, "0-dashboard");
     }
 

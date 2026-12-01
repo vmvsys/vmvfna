@@ -114,7 +114,9 @@ public sealed class ScanWatch
             Mac = result.Mac ?? previous.Mac,
             Vendor = result.Vendor ?? previous.Vendor,
             Ports = result.PortsScanned || !keepPorts ? result.Ports : previous.Ports,
+            UdpPorts = result.PortsScanned || !keepPorts ? result.UdpPorts : previous.UdpPorts,
             PortsScanned = result.PortsScanned || (keepPorts && previous.PortsScanned),
+            Snmp = result.Snmp ?? previous.Snmp,
             LastSeen = result.LastSeen ?? previous.LastSeen,
         };
         entry.Misses = 0;
@@ -139,7 +141,9 @@ public sealed class ScanWatch
         {
             HostName = result.HostName ?? entry.Result.HostName,
             Ports = result.PortsScanned ? result.Ports : entry.Result.Ports,
+            UdpPorts = result.PortsScanned ? result.UdpPorts : entry.Result.UdpPorts,
             PortsScanned = result.PortsScanned || entry.Result.PortsScanned,
+            Snmp = result.Snmp ?? entry.Result.Snmp,
         };
     }
 }

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using FieldNetworkAssistant.Core.Broker;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
@@ -5,8 +6,9 @@ using FieldNetworkAssistant.Core.Logging;
 namespace FieldNetworkAssistant.Core.Capture;
 
 /// <summary>
-/// Capture with the packet monitor that is part of Windows, through the elevated helper. Nothing to install; no live
-/// view, simple filters only, and the file holds the most recent packets when the size limit is reached.
+/// Capture with the packet monitor that is part of Windows, through the elevated helper. Nothing to install; simple
+/// filters only, and the file holds the most recent packets when the size limit is reached. Packets are shown while
+/// they arrive; the file, complete after the capture has stopped, then replaces that view.
 /// </summary>
 public sealed class PktmonBackend(IAddressBroker broker, Func<bool> available, IAppLog? log = null) : ICaptureBackend
 {
@@ -18,6 +20,7 @@ public sealed class PktmonBackend(IAddressBroker broker, Func<bool> available, I
 
     public string Name => L.T("Built into Windows (pktmon)");
 
+    /// <summary>The view during the capture is not the record: the file is read after the capture.</summary>
     public bool IsLive => false;
 
     public bool SupportsExpressions => false;
@@ -27,7 +30,7 @@ public sealed class PktmonBackend(IAddressBroker broker, Func<bool> available, I
     public string FileExtension => ".pcapng";
 
     public Task<CaptureAvailability> CheckAsync(CancellationToken cancellationToken = default) => Task.FromResult(available()
-        ? new CaptureAvailability(true, L.T("Requires administrator rights. Packets are shown after the capture has stopped."))
+        ? new CaptureAvailability(true, L.T("Requires administrator rights. Packets appear while they arrive; when the capture stops, the complete file is shown."))
         : new CaptureAvailability(false, L.T("This version of Windows has no packet monitor."), L.T("Install Npcap, or update Windows.")));
 
     public string? ValidateFilter(CaptureRequest request) => !request.NeighborsOnly && !string.IsNullOrWhiteSpace(request.Bpf)
@@ -77,6 +80,7 @@ public sealed class PktmonBackend(IAddressBroker broker, Func<bool> available, I
         private readonly CancellationTokenSource _watch = new();
         private readonly SemaphoreSlim _gate = new(1, 1);
         private readonly Task _loop;
+        private readonly ConcurrentQueue<CapturedPacket> _view = new();
         private volatile CaptureStatus _status = new(CaptureStop.Running, TimeSpan.Zero);
 
         public Run(IAddressBroker broker, string output, IAppLog log)
@@ -87,15 +91,27 @@ public sealed class PktmonBackend(IAddressBroker broker, Func<bool> available, I
 
         public CaptureStatus Status => _status;
 
-        public IReadOnlyList<CapturedPacket> TakeNew() => [];
+        public IReadOnlyList<CapturedPacket> TakeNew()
+        {
+            var taken = new List<CapturedPacket>();
+            while (_view.TryDequeue(out var packet))
+            {
+                taken.Add(packet);
+            }
+
+            return taken;
+        }
 
         private async Task WatchAsync()
         {
             try
             {
+                var more = false;
                 while (_status.IsRunning)
                 {
-                    await Task.Delay(500, _watch.Token).ConfigureAwait(false);
+                    // At once again while packets are waiting.
+                    await Task.Delay(more ? 20 : 250, _watch.Token).ConfigureAwait(false);
+                    more = false;
                     var (result, state) = await _broker.PacketMonitorAsync(PacketMonitorAction.Status, null, _watch.Token).ConfigureAwait(false);
                     if (!result.IsSuccess || state is null)
                     {
@@ -104,7 +120,13 @@ public sealed class PktmonBackend(IAddressBroker broker, Func<bool> available, I
                     }
                     else if (state.Stop == CaptureStop.Running)
                     {
-                        _status = new(CaptureStop.Running, TimeSpan.FromSeconds(state.ElapsedSeconds), Bytes: state.Bytes);
+                        foreach (var packet in state.Packets ?? [])
+                        {
+                            _view.Enqueue(packet);
+                        }
+
+                        more = state.Packets is { Count: >= 100 };
+                        _status = new(CaptureStop.Running, TimeSpan.FromSeconds(state.ElapsedSeconds), Bytes: state.Bytes, NoLiveView: !state.Live);
                     }
                     else
                     {

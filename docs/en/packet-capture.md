@@ -13,7 +13,7 @@ only networks you are allowed to examine.
 |---|---|---|
 | Installation | none, part of Windows 11 | installed by you from [npcap.com](https://npcap.com/) |
 | Rights | administrator (elevated helper) | normal user, unless Npcap was installed "administrators only" |
-| Live view | no, packets are shown after the end | yes |
+| Live view | yes, within about a second; after the stop the complete file replaces it | yes |
 | Filter | protocol, address, port, VLAN | the same fields or a libpcap filter expression, checked before the start |
 | File | pcapng | pcap |
 | Limits | duration; file size (oldest packets are overwritten when full) | duration, packet count, file size |
@@ -30,6 +30,11 @@ If another tool is using the packet monitor, or has set packet monitor filters, 
 than disturb it. Filters it adds itself are removed at the end. Capture stops at the time limit even if the program is
 closed, and the helper stops it when it ends.
 
+While it records, the helper also listens to the events of the packet monitor and passes the packets to the window, so
+they appear as they arrive. **Scroll to new packets** keeps the newest in sight; selecting a packet switches it off.
+Under heavy traffic the view may skip packets (the file does not), shows at most 9216 bytes of each and keeps the newest
+20 000 rows. If Windows does not allow the view, the status line says so and packets appear after the stop.
+
 ### Npcap and its licence
 
 Npcap is a separate product of the Nmap Project with its own
@@ -42,7 +47,7 @@ from `System32\Npcap`.
 ## Viewing
 
 Open the captured file or any pcap/pcapng file. Recognised: Ethernet, VLAN tags, ARP, IPv4, IPv6, ICMP, ICMPv6, IGMP,
-TCP, UDP, DHCP, DNS/mDNS/LLMNR, RTSP, ONVIF and WS-Discovery, HTTP and SSDP first lines, SNMP version and request type
+TCP, UDP, 802.11 data frames, DHCP, DNS/mDNS/LLMNR, RTSP, ONVIF and WS-Discovery, HTTP and SSDP first lines, SNMP version and request type
 (never the community), LLDP, CDP. Passwords in addresses and headers are not shown in the decoded fields; the
 hexadecimal view shows the raw bytes as recorded.
 

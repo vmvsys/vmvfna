@@ -53,6 +53,9 @@ public sealed record DeviceRecord
     /// <summary>TCP ports found open in the most recent port scan.</summary>
     public IReadOnlyList<int> OpenPorts { get; init; } = [];
 
+    /// <summary>UDP ports that answered in the most recent port scan.</summary>
+    public IReadOnlyList<int> OpenUdpPorts { get; init; } = [];
+
     /// <summary>The last time a scan looked at the device, whether or not it answered.</summary>
     public DateTimeOffset? LastScan { get; init; }
 
@@ -63,6 +66,8 @@ public sealed record DeviceRecord
     public RtspFacts? Rtsp { get; init; }
 
     public SnmpFacts? Snmp { get; init; }
+
+    public SnmpAgentFacts? SnmpAgent { get; init; }
 
     public SwitchPortFacts? SwitchPort { get; init; }
 
@@ -281,8 +286,11 @@ public sealed class DeviceInventory
             LastSeen = host.LastSeen ?? source.LastSeen,
             Interface = interfaceName ?? source.Interface,
             OpenPorts = host.PortsScanned ? host.OpenPorts.Select(p => p.Port).ToList() : source.OpenPorts,
+            SnmpAgent = host.Snmp is { } engine ? new SnmpAgentFacts { EngineId = engine.Id, Checked = DateTimeOffset.Now } : source.SnmpAgent,
+            OpenUdpPorts = host.PortsScanned ? host.OpenUdpPorts.Select(p => p.Port).ToList() : source.OpenUdpPorts,
             Banners = host.PortsScanned
-                ? host.OpenPorts.Where(p => p.Banner is not null).Select(p => $"{p.Port}: {p.Banner}").ToList()
+                ? [.. host.OpenPorts.Where(p => p.Banner is not null).Select(p => $"{p.Port}: {p.Banner}"),
+                   .. host.OpenUdpPorts.Where(p => p.Banner is not null).Select(p => $"{p.Port}/udp: {p.Banner}")]
                 : source.Banners,
             LastScan = DateTimeOffset.Now,
             Availability = new AvailabilityFacts(host.State, host.PingMs, DateTimeOffset.Now),

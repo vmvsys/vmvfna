@@ -19,6 +19,7 @@ public sealed record CaptureContent(IReadOnlyList<CapturedPacket> Packets, bool 
 public static class CaptureFile
 {
     public const int Ethernet = 1;
+    public const int Wifi = 105;
     public const int MaxPacketBytes = 256 * 1024;
     private const int MaxBlockBytes = 4 * 1024 * 1024;
     private const int MaxInterfaces = 4096;

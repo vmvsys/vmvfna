@@ -9,6 +9,7 @@
     <Style Selector="WrapPanel.bar > StackPanel"><Setter Property="Margin" Value="0,0,12,8" /><Setter Property="Spacing" Value="3" /></Style>
     <Style Selector="WrapPanel.buttons > Button"><Setter Property="Margin" Value="0,0,8,6" /></Style>
     <Style Selector="WrapPanel.buttons > CheckBox"><Setter Property="Margin" Value="0,0,16,6" /></Style>
+    <Style Selector="WrapPanel.filter > :is(Control)"><Setter Property="Margin" Value="0,0,12,6" /></Style>
   </UserControl.Styles>
   <ScrollViewer x:Name="PageScroll">
     <Grid Margin="20,16" RowDefinitions="Auto,*,210">
@@ -91,14 +92,15 @@
         <SelectableTextBlock Classes="label" Text="{Binding File}" TextWrapping="Wrap" IsVisible="{Binding File, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </StackPanel>
 
-      <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,6">
+      <WrapPanel Classes="filter" Margin="0,6,0,0">
         <TextBox Width="320" Text="{Binding DisplayText}" PlaceholderText="{l:T 'Show only, for example: rtsp 10.0.0.20 !arp'}" />
-        <TextBlock Classes="label" Text="{Binding CountText}" />
-      </StackPanel>
+        <CheckBox Content="{l:T 'Scroll to new packets'}" IsChecked="{Binding Follow}" />
+        <TextBlock Classes="label" Text="{Binding CountText}" VerticalAlignment="Center" />
+      </WrapPanel>
       </StackPanel>
 
       <Border Grid.Row="1" Classes="card" Padding="0">
-        <DataGrid ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedPacket}" IsReadOnly="True" AutoGenerateColumns="False"
+        <DataGrid x:Name="Packets" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedPacket}" IsReadOnly="True" AutoGenerateColumns="False"
                   CanUserResizeColumns="True" SelectionMode="Single" GridLinesVisibility="Horizontal">
           <DataGrid.Columns>
             <DataGridTextColumn Header="№" Binding="{Binding Number}" SortMemberPath="Number" Width="70" x:DataType="vm:PacketRow" />

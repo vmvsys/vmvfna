@@ -40,7 +40,7 @@
         </StackPanel>
         <StackPanel IsVisible="{Binding IsCustomProfile}">
           <TextBlock Classes="label" Text="{l:T 'Custom ports'}" />
-          <TextBox Width="210" Text="{Binding CustomPorts}" PlaceholderText="22, 80, 8000-8010" />
+          <TextBox Width="210" Text="{Binding CustomPorts}" PlaceholderText="22, 80, 8000-8010, 161/udp" />
         </StackPanel>
         <StackPanel>
           <TextBlock Classes="label" Text=" " />
@@ -89,7 +89,7 @@
             <TextBlock Text="{Binding NoResponseText}" />
           </StackPanel>
           <StackPanel>
-            <TextBlock Classes="label" Text="{l:T 'Cut corner = open TCP port.  Gray does not mean the address is free.'}" />
+            <TextBlock Classes="label" Text="{l:T 'Cut corner = open port.  Gray does not mean the address is free.'}" />
           </StackPanel>
         </WrapPanel>
       </DockPanel>

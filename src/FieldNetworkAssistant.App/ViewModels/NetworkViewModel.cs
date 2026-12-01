@@ -591,7 +591,7 @@ public sealed partial class NetworkViewModel : PageViewModel
         };
     }
 
-    private static string Describe(AdapterAddress address, bool owned)
+    internal static string Describe(AdapterAddress address, bool owned)
     {
         var origin = owned ? L.T("added by this app")
             : address.Origin switch

@@ -20,7 +20,7 @@ development computers and simulated devices. **Not verified:**
 | **SNMP of real network devices**, including Dahua switches | simulated agent; Net-SNMP and SharpSnmpLib (except MD5 with AES-256 and MD5 with 3DES); Windows Server SNMP service |
 | **Switch tables, port mapping, LLDP/CDP, PoE, topology** on real equipment | simulated switches following published MIBs |
 | **Npcap on Windows** | the calls tested with libpcap on macOS and Linux |
-| Packet monitor capture on Windows 11, physical cards and Wi-Fi | tested on a Windows Server 2025 virtual machine |
+| Packet monitor capture on Windows 11, physical cards and Wi-Fi, including the live view | tested on a Windows Server 2025 virtual machine |
 | LLDP/CDP frames from a real switch | decoding of frames built from the standard and protocol description |
 | Opening reports in Excel, printing PDF; clipboard, file dialogs, start with Windows; dark theme | code present; reports checked programmatically |
 | Display scaling 125 to 200 % on a real screen | layout checked at the matching logical window sizes |
@@ -47,7 +47,8 @@ Run the [hardware checklist](../HARDWARE_TEST_CHECKLIST.md) before relying on th
 - Only directly connected ranges, /20 to /30; unknown subnets are not discovered by listening.
 - A /24 takes about 15 to 40 s; loop mode reports a device gone after two silent passes.
 - ARP answers may come from the cache; proxy ARP makes one MAC answer for many addresses (a warning is shown).
-- TCP ports only; "closed" says nothing about UDP services. Service names by port number are hints.
+- A UDP port is shown open only when something came back; "no answer" cannot tell open from filtered, and many devices
+  limit refusals. The [port list](ports.md) is customary assignments, not verified on hardware. Service names by port number are hints.
 - Traceroute is IPv4 ICMP; silent routers show as `*`; history is not kept between runs.
 - ONVIF and UPnP find devices in the same layer 2 segment only; Wi-Fi access points often drop multicast; HTTPS
   certificates of devices are not verified, and readable passwords are never sent over those connections.
@@ -70,6 +71,7 @@ Run the [hardware checklist](../HARDWARE_TEST_CHECKLIST.md) before relying on th
 ## SNMP
 
 - Reading only: no SET, traps or informs. Vendor MIB files are not loaded; names come from `snmp-mibs.json`.
+- Looking for agents finds those that speak SNMPv3. Detecting algorithms needs the user name and password.
 - SHA-224 is not supported. AES-192/256 and 3DES are not standardised; MD5 with AES-256 and MD5 with 3DES are unconfirmed.
 - MD5, SHA-1 and DES are weak but common; Windows FIPS mode may forbid them.
 - One address at a time. A wrong community simply gets no answer. An empty table does not say whether it is
@@ -86,9 +88,9 @@ Run the [hardware checklist](../HARDWARE_TEST_CHECKLIST.md) before relying on th
 
 ## Packet capture
 
-- Packet monitor of Windows: packets visible only after the end, no libpcap filter or packet count limit, one capture
-  per computer.
-- Ethernet frames only; no 802.11 monitor mode.
+- Packet monitor of Windows: no libpcap filter or packet count limit, one capture per computer. The view during the
+  capture is read from Windows events and may skip packets under load; the file shown afterwards is the record.
+- Ethernet and 802.11 data frames; no 802.11 monitor mode.
 - Network card offloading can make checksums and sizes of sent packets differ from the wire; packets can be lost under
   load.
 - Not every protocol is decoded.

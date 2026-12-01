@@ -66,7 +66,7 @@ public sealed partial class TileViewModel : ObservableObject
 
     public bool IsLocal => Result?.IsLocal == true;
 
-    public bool HasOpenPorts => Result?.OpenPorts.Any() == true;
+    public bool HasOpenPorts => Result is { } r && (r.OpenPorts.Any() || r.OpenUdpPorts.Any());
 
     public string Tooltip
     {
@@ -93,9 +93,15 @@ public sealed partial class TileViewModel : ObservableObject
                 lines.Add(r.HostName);
             }
 
-            if (r.OpenPorts.Any())
+            if (HasOpenPorts)
             {
-                lines.Add(L.F("Open ports: {0}", string.Join(", ", r.OpenPorts.Select(p => p.Port))));
+                lines.Add(L.F("Open ports: {0}", string.Join(", ", r.OpenPorts.Select(p => p.Port.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    .Concat(r.OpenUdpPorts.Select(p => p.Port.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/udp")))));
+            }
+
+            if (r.Snmp is not null)
+            {
+                lines.Add(L.T("An SNMP agent answers on UDP 161."));
             }
 
             return string.Join(Environment.NewLine, lines);
@@ -174,6 +180,8 @@ public sealed partial class ScannerViewModel : PageViewModel
     private (Ipv4Subnet Subnet, string AdapterId)? _watched;
     private IReadOnlyList<int> _matchPorts = [];
     private IReadOnlyList<int> _checkedPorts = [];
+    private IReadOnlyList<int> _matchUdpPorts = [];
+    private IReadOnlyList<int> _checkedUdpPorts = [];
     private string? _scannedPortKey;
     private bool _followSuggestions = true;
     private bool _settingSubnet;
@@ -516,7 +524,7 @@ public sealed partial class ScannerViewModel : PageViewModel
             return;
         }
 
-        if (!TryReadPorts(out _, out var profile, out var portText, out var portError))
+        if (!TryReadPorts(out _, out _, out var profile, out var portText, out var portError))
         {
             Fail(portError);
             return;
@@ -670,9 +678,9 @@ public sealed partial class ScannerViewModel : PageViewModel
         }
 
         // A loop takes up a changed profile or mode with the next pass.
-        if (!TryReadPorts(out var ports, out var profile, out _, out _))
+        if (!TryReadPorts(out var ports, out var udpPorts, out var profile, out _, out _))
         {
-            ports = _checkedPorts;
+            (ports, udpPorts) = (_checkedPorts, _checkedUdpPorts);
         }
 
         var settings = _services.Settings.Current;
@@ -680,14 +688,16 @@ public sealed partial class ScannerViewModel : PageViewModel
         {
             Mode = SelectedMode.Value,
             Ports = ports,
+            UdpPorts = udpPorts,
             Concurrency = settings.Scanner.Concurrency,
             IcmpTimeoutMs = settings.Scanner.IcmpTimeoutMs,
             TcpTimeoutMs = settings.Scanner.TcpTimeoutMs,
             TcpConcurrency = settings.Scanner.TcpConcurrency,
         };
-        _checkedPorts = ports;
+        (_checkedPorts, _checkedUdpPorts) = (ports, udpPorts);
         _matchPorts = ProfileMatch.Ports(profile.Id, ports);
-        _scannedPortKey = PortKey(profile.Id, ports);
+        _matchUdpPorts = ProfileMatch.UdpPorts(profile.Id, udpPorts);
+        _scannedPortKey = PortKey(profile.Id, ports, udpPorts);
         ShowProfileNote();
         _scanId = Guid.NewGuid();
         _observed.Clear();
@@ -722,40 +732,57 @@ public sealed partial class ScannerViewModel : PageViewModel
         return new PassResult(scan, summary.Duration, summary.Total);
     }
 
-    private bool TryReadPorts(out IReadOnlyList<int> ports, out PortProfile profile, out string text, out string error)
+    private bool TryReadPorts(out IReadOnlyList<int> ports, out IReadOnlyList<int> udpPorts, out PortProfile profile, out string text, out string error)
     {
         profile = SelectedPortProfile ?? _services.Settings.Current.PortProfiles[0];
         text = profile.Id == PortProfile.CustomId ? CustomPorts : profile.Ports;
-        var parsed = PortSpec.TryParse(text, out var list, out error);
-        ports = list;
+        var parsed = PortSpec.TryParse(text, out var tcp, out var udp, out error);
+        (ports, udpPorts) = (tcp, udp);
         return parsed;
     }
 
-    private static string PortKey(string profileId, IReadOnlyList<int> ports) => $"{profileId}:{string.Join(',', ports)}";
+    private static string PortKey(string profileId, IReadOnlyList<int> ports, IReadOnlyList<int> udpPorts) =>
+        $"{profileId}:{string.Join(',', ports)}:{string.Join(',', udpPorts)}";
 
     /// <summary>Says what the chosen profile does: it never changes which devices are found.</summary>
     private void ShowProfileNote()
     {
-        if (!TryReadPorts(out var ports, out var profile, out _, out var error))
+        if (!TryReadPorts(out var ports, out var udpPorts, out var profile, out _, out var error))
         {
             ProfileNote = error;
             return;
         }
 
+        static string Some(IReadOnlyList<int> list) => string.Join(", ", list.Take(8)) + (list.Count > 8 ? L.F(", ... ({0} in all)", list.Count) : string.Empty);
         var match = ProfileMatch.Ports(profile.Id, ports);
-        var note = ports.Count == 0
-            ? L.T("Devices are found by ping and ARP. This profile checks no TCP ports.")
-            : L.F("Found by ping and ARP. TCP ports checked: {0}.", string.Join(", ", ports.Take(8)) + (ports.Count > 8 ? ", ..." : string.Empty));
+        string note;
+        if (ports.Count == 0 && udpPorts.Count == 0)
+        {
+            note = L.T("Devices are found by ping and ARP. This profile checks no ports.");
+        }
+        else
+        {
+            note = L.T("Found by ping and ARP.");
+            if (ports.Count > 0)
+            {
+                note += " " + L.F("TCP ports checked: {0}.", Some(ports));
+            }
+
+            note += " " + (udpPorts.Count > 0
+                ? L.F("UDP ports asked: {0}.", Some(udpPorts))
+                : L.T("SNMP (UDP 161) is asked too, without a password."));
+        }
+
         if (match.Count > 0 && match.Count < ports.Count)
         {
-            note += " " + L.F("Dot: port {0} open.", string.Join(", ", match));
+            note += " " + L.F("Dot: port {0} open.", Some(match));
         }
         else if (match.Count > 0)
         {
             note += " " + L.T("Dot: one of them open.");
         }
 
-        if (_scannedPortKey is { } done && !IsLooping && done != PortKey(profile.Id, ports))
+        if (_scannedPortKey is { } done && !IsLooping && done != PortKey(profile.Id, ports, udpPorts))
         {
             note += " " + L.T("Scan again to apply the change.");
         }
@@ -790,6 +817,7 @@ public sealed partial class ScannerViewModel : PageViewModel
             Vendor = host.Vendor ?? known.Vendor,
             HostName = host.HostName ?? known.HostName,
             OpenPorts = host.PortsScanned ? host.OpenPorts.Select(p => p.Port).ToList() : known.OpenPorts,
+            OpenUdpPorts = host.PortsScanned ? host.OpenUdpPorts.Select(p => p.Port).ToList() : known.OpenUdpPorts,
             Banners = host.PortsScanned ? host.OpenPorts.Where(p => p.Banner is not null).Select(p => $"{p.Port}: {p.Banner}").ToList() : known.Banners,
         };
     }
@@ -992,7 +1020,7 @@ public sealed partial class ScannerViewModel : PageViewModel
     private void Show(TileViewModel tile, HostResult? result)
     {
         tile.Apply(result);
-        tile.IsMatch = result is not null && ProfileMatch.Matches(result, _matchPorts.ToList());
+        tile.IsMatch = result is not null && ProfileMatch.Matches(result, _matchPorts.ToList(), _matchUdpPorts.ToList());
         tile.IsVisible = Matches(tile);
     }
 
@@ -1100,7 +1128,7 @@ public sealed partial class ScannerViewModel : PageViewModel
                     // Later passes keep what is shown until they know better.
                     if (_observed.Add(update.Address))
                     {
-                        var (change, show) = _watch.Observe(update, keepPorts: _checkedPorts.Count > 0);
+                        var (change, show) = _watch.Observe(update, keepPorts: _checkedPorts.Count + _checkedUdpPorts.Count > 0);
                         _results[update.Address] = show;
                         changed.Add(update.Address);
                         // This computer's own address is not a change on the site.

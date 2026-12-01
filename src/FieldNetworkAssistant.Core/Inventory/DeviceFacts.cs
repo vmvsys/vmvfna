@@ -143,6 +143,16 @@ public sealed record SnmpFacts
     public DateTimeOffset Checked { get; init; }
 }
 
+/// <summary>An SNMP agent answered the question that needs no user name or password.</summary>
+public sealed record SnmpAgentFacts
+{
+    public int Port { get; init; } = 161;
+
+    public string EngineId { get; init; } = string.Empty;
+
+    public DateTimeOffset Checked { get; init; }
+}
+
 /// <summary>What a device announced over SSDP and in its UPnP description.</summary>
 public sealed record UpnpFacts
 {

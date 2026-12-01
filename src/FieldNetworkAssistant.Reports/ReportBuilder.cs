@@ -34,7 +34,7 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
         Add(ReportSections.Traceroute, "traceroute", L.T("Traceroute"), Trace(data.Traceroute));
         Add(ReportSections.ScanSummary, "scan", L.T("Scan summary"), [Scan(data)]);
         Add(ReportSections.Devices, "devices", L.T("Devices"), [Devices(data.Devices, chosen)]);
-        Add(ReportSections.Ports, "ports", L.T("TCP ports"), [Ports(data.Devices)]);
+        Add(ReportSections.Ports, "ports", L.T("Open ports"), [Ports(data.Devices)]);
         Add(ReportSections.Onvif, "onvif", "ONVIF", [Onvif(data.Devices)]);
         Add(ReportSections.Rtsp, "rtsp", "RTSP", Rtsp(data));
         Add(ReportSections.Snmp, "snmp", "SNMP", [Snmp(data.Devices)]);
@@ -227,7 +227,8 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
             (L.T("Devices detected"), scan.Hosts.Count.ToString(CultureInfo.InvariantCulture)),
             (L.T("Answered ping"), scan.Hosts.Count(h => h.State == HostState.Responded).ToString(CultureInfo.InvariantCulture)),
             (L.T("Seen only by ARP"), scan.Hosts.Count(h => h.State == HostState.ArpOnly).ToString(CultureInfo.InvariantCulture)),
-            (L.T("Ports checked"), string.Join(", ", scan.ScannedPorts))));
+            (L.T("Ports checked"), string.Join(", ", scan.ScannedPorts.Select(p => p.ToString(CultureInfo.InvariantCulture))
+                .Concat((scan.ScannedUdpPorts ?? []).Select(p => p.ToString(CultureInfo.InvariantCulture) + "/udp"))))));
     }
 
     private ReportBlock? Devices(IReadOnlyList<DeviceRecord> devices, ReportSections chosen) => devices.Count == 0 ? null : new ReportTable(
@@ -250,13 +251,19 @@ public sealed class ReportBuilder(FingerprintEngine fingerprint, Func<DeviceCate
     private static ReportBlock? Ports(IReadOnlyList<DeviceRecord> devices)
     {
         var rows = devices.OrderBy(d => d.IpAddress)
-            .SelectMany(d => d.OpenPorts.Select(p => (IReadOnlyList<string>)
-            [
-                d.IpAddress.ToString(),
-                p.ToString(CultureInfo.InvariantCulture),
-                ServiceCatalog.UsualService(p) is { } service ? L.T(service) : string.Empty,
-                d.Banners.FirstOrDefault(b => b.StartsWith(p.ToString(CultureInfo.InvariantCulture) + ":", StringComparison.Ordinal)) is { } banner ? banner[(banner.IndexOf(':') + 1)..].Trim() : string.Empty,
-            ]))
+            .SelectMany(d => d.OpenPorts.Select(p => (Port: p, Protocol: PortProtocol.Tcp))
+                .Concat(d.OpenUdpPorts.Select(p => (Port: p, Protocol: PortProtocol.Udp)))
+                .Select(open =>
+                {
+                    var label = open.Port.ToString(CultureInfo.InvariantCulture) + (open.Protocol == PortProtocol.Udp ? "/udp" : string.Empty);
+                    return (IReadOnlyList<string>)
+                    [
+                        d.IpAddress.ToString(),
+                        label,
+                        PortCatalog.UsualService(open.Port, open.Protocol) is { } service ? L.T(service) : string.Empty,
+                        d.Banners.FirstOrDefault(b => b.StartsWith(label + ":", StringComparison.Ordinal)) is { } banner ? banner[(banner.IndexOf(':') + 1)..].Trim() : string.Empty,
+                    ];
+                }))
             .ToList();
         return rows.Count == 0 ? null : new ReportTable(
             [L.T("IP address"), L.T("Port"), L.T("Usual service"), L.T("Answer of the service")], [2.5, 1.2, 4, 9], rows,

@@ -203,11 +203,12 @@ public class LoopScanUiTests
         var scanner = h.Vm.Scanner;
         h.Vm.OpenScanner(S("192.168.1.0/24"));
         scanner.SelectedPortProfile = scanner.PortProfiles.First(p => p.Id == PortProfile.QuickId);
-        Assert.Equal("Devices are found by ping and ARP. This profile checks no TCP ports.", scanner.ProfileNote);
+        Assert.Equal("Devices are found by ping and ARP. This profile checks no ports.", scanner.ProfileNote);
 
         scanner.SelectedPortProfile = scanner.PortProfiles.First(p => p.Id == PortProfile.VideoId);
         Assert.Contains("554", scanner.ProfileNote);
-        Assert.Contains("Dot: port 554, 8000, 37777 open.", scanner.ProfileNote);
+        Assert.Contains("Dot: port 554, 4520, 7660, 8000, 8200, 8554, 9000, 34567, ... (10 in all) open.", scanner.ProfileNote);
+        Assert.Contains("UDP ports asked: 161, 1900, 3702", scanner.ProfileNote);
         await scanner.StartCommand.ExecuteAsync(null);
         await Harness.SettleAsync();
 

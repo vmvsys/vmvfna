@@ -117,7 +117,8 @@ public enum CaptureStop
 
 /// <param name="Packets">Null when the method cannot count while it records.</param>
 /// <param name="Dropped">Packets the capture method reports as lost.</param>
-public sealed record CaptureStatus(CaptureStop Stop, TimeSpan Elapsed, long? Packets = null, long? Bytes = null, long? Dropped = null, string? Problem = null)
+/// <param name="NoLiveView">The method should show packets while they arrive but cannot on this computer.</param>
+public sealed record CaptureStatus(CaptureStop Stop, TimeSpan Elapsed, long? Packets = null, long? Bytes = null, long? Dropped = null, string? Problem = null, bool NoLiveView = false)
 {
     public bool IsRunning => Stop == CaptureStop.Running;
 
@@ -140,7 +141,7 @@ public interface ICaptureRun : IAsyncDisposable
 {
     CaptureStatus Status { get; }
 
-    /// <summary>The packets that arrived since the last call; empty for methods without a live view.</summary>
+    /// <summary>The packets that arrived since the last call; empty where there is no live view.</summary>
     IReadOnlyList<CapturedPacket> TakeNew();
 
     /// <summary>Stops and completes the capture file.</summary>
@@ -154,7 +155,7 @@ public interface ICaptureBackend
 
     string Name { get; }
 
-    /// <summary>Packets can be shown while they arrive.</summary>
+    /// <summary>The packets given while recording are the complete capture; otherwise the file is read afterwards.</summary>
     bool IsLive { get; }
 
     /// <summary>Free filter expressions are accepted; otherwise only protocol, address, port and VLAN.</summary>

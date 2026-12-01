@@ -133,6 +133,7 @@ internal sealed class Harness : IAsyncDisposable
         var platform = new PlatformServices(Network, broker, Network, Ping, Tcp, new FakeNames(), Startup, Wireless, systemRussian)
         {
             DhcpInfo = Dhcp,
+            Udp = Udp,
             Routes = Routes,
             TtlProbe = Path,
             Credentials = Credentials,
@@ -170,6 +171,8 @@ internal sealed class Harness : IAsyncDisposable
     public FakePing Ping { get; } = new();
 
     public FakeTcp Tcp { get; } = new();
+
+    public FakeUdp Udp { get; } = new();
 
     public FakeStartup Startup { get; } = new();
 
@@ -411,7 +414,7 @@ public class ScannerPageTests
         Assert.Equal("192.168.1.1", details.IpText);
         Assert.Contains("Cisco", details.VendorText);
         Assert.Equal("Reply in 1 ms", details.PingText);
-        Assert.Equal([80, 443], details.Ports.Where(p => p.IsOpen).Select(p => p.Port));
+        Assert.Equal(["80", "443"], details.Ports.Where(p => p.IsOpen).Select(p => p.Port));
         await h.ScreenshotAsync("2-scanner");
         Assert.True(h.Find<Button>(b => b.Classes.Contains("responded")).IsEffectivelyVisible);
 
@@ -572,7 +575,14 @@ public class ScannerPageTests
         h.Services.Settings.Update(s => s.Scanner.PortProfileId = PortProfile.NetworkId);
         await details.RescanCommand.ExecuteAsync(null);
         Assert.Equal("Rescan finished.", details.ActionResult);
-        Assert.Contains(details.Ports, p => p is { Port: 443, IsOpen: true });
+        Assert.Contains(details.Ports, p => p is { Port: "443", IsOpen: true });
+
+        // UDP ports of the profile are asked too and listed with what they said.
+        Assert.Contains(details.Ports, p => p is { Port: "161/udp", IsOpen: false });
+        h.Udp.Open.Add((A("192.168.1.1"), 10001));
+        await details.RescanCommand.ExecuteAsync(null);
+        Assert.Contains(details.Ports, p => p is { Port: "10001/udp", IsOpen: true });
+        Assert.Equal([10001], h.Services.Inventory.Find(A("192.168.1.1"), null)!.OpenUdpPorts);
 
         details.MonitorCommand.Execute(null);
         Assert.Same(h.Vm.Monitor, h.Vm.CurrentPage);

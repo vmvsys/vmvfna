@@ -2,6 +2,7 @@ using System.Diagnostics;
 using FieldNetworkAssistant.Core.Localization;
 using FieldNetworkAssistant.Core.Logging;
 using FieldNetworkAssistant.Core.Net;
+using FieldNetworkAssistant.Core.Snmp;
 
 namespace FieldNetworkAssistant.Core.Scanning;
 
@@ -23,6 +24,8 @@ public sealed record ScanRequest
     public IReadOnlyList<Ipv4Address> Targets { get; init; } = [];
 
     public IReadOnlyList<int> Ports { get; init; } = [];
+
+    public IReadOnlyList<int> UdpPorts { get; init; } = [];
 
     public ScanMode Mode { get; init; } = ScanMode.Fast;
 
@@ -151,7 +154,8 @@ public sealed class SubnetScanner(
     ITcpPortProbe tcp,
     IHostNameResolver names,
     Func<MacAddress, string?>? vendorLookup = null,
-    IAppLog? log = null)
+    IAppLog? log = null,
+    IUdpPortProbe? udp = null)
 {
     /// <summary>Largest range scanned in one run (/20 = 4094 hosts).</summary>
     public const int MinPrefixLength = 20;
@@ -234,7 +238,7 @@ public sealed class SubnetScanner(
         var completed = 0;
         using var tcpSlots = new SemaphoreSlim(Math.Max(1, request.TcpConcurrency));
 
-        _log.Info("Scan started", ("subnet", request.Subnet), ("hosts", targets.Count), ("ports", request.Ports.Count), ("mode", request.Mode));
+        _log.Info("Scan started", ("subnet", request.Subnet), ("hosts", targets.Count), ("ports", request.Ports.Count), ("udpPorts", request.UdpPorts.Count), ("mode", request.Mode));
         await Parallel.ForEachAsync(
             targets,
             new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, request.Concurrency), CancellationToken = cancellationToken },
@@ -273,9 +277,10 @@ public sealed class SubnetScanner(
             }
         }
 
-        if (request.Ports.Count > 0)
+        if (request.Ports.Count > 0 || request.UdpPorts.Count > 0)
         {
             var ports = new List<PortResult>();
+            var udpPorts = ProbeUdpAsync(request, address, result.IsLocal, tcpSlots, cancellationToken);
             await Parallel.ForEachAsync(
                 request.Ports,
                 new ParallelOptions { MaxDegreeOfParallelism = PortsPerHost, CancellationToken = cancellationToken },
@@ -298,11 +303,57 @@ public sealed class SubnetScanner(
                         tcpSlots.Release();
                     }
                 }).ConfigureAwait(false);
-            result = result with { Ports = [.. ports.OrderBy(p => p.Port)], PortsScanned = true };
+            var answers = await udpPorts.ConfigureAwait(false);
+            result = result with
+            {
+                Ports = [.. ports.OrderBy(p => p.Port)],
+                UdpPorts = answers,
+                Snmp = answers.FirstOrDefault(p => p.EngineId is not null) is { } agent ? new SnmpEngine(agent.EngineId!) : null,
+                PortsScanned = true,
+            };
             onHost(result);
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The chosen UDP ports, and always the SNMP port: a check of TCP ports would never show an SNMP agent. This
+    /// computer's own address is not asked.
+    /// </summary>
+    private async Task<IReadOnlyList<PortResult>> ProbeUdpAsync(ScanRequest request, Ipv4Address address, bool local, SemaphoreSlim slots, CancellationToken cancellationToken)
+    {
+        if (udp is null || local)
+        {
+            return [];
+        }
+
+        const int Snmp = 161;
+        var answers = new List<PortResult>();
+        await Parallel.ForEachAsync(
+            request.UdpPorts.Append(Snmp).Distinct(),
+            new ParallelOptions { MaxDegreeOfParallelism = PortsPerHost, CancellationToken = cancellationToken },
+            async (port, token) =>
+            {
+                await slots.WaitAsync(token).ConfigureAwait(false);
+                try
+                {
+                    var probe = await udp.ProbeAsync(address, port, request.Source, request.TcpTimeoutMs, token).ConfigureAwait(false);
+                    var asked = request.UdpPorts.Contains(port);
+                    if (probe.Status == PortStatus.Open || (asked && request.UdpPorts.Count <= KeepAllPortResultsUpTo))
+                    {
+                        lock (answers)
+                        {
+                            answers.Add(probe);
+                        }
+                    }
+                }
+                finally
+                {
+                    slots.Release();
+                }
+            }).ConfigureAwait(false);
+        return [.. answers.OrderBy(p => p.Port)];
     }
 
     private async Task<HostResult> DetectAsync(ScanRequest request, Ipv4Address address, CancellationToken cancellationToken)

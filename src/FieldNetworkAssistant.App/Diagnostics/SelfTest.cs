@@ -277,6 +277,28 @@ public sealed partial class SelfTest(string directory, string? adapterName, bool
         {
             listener.Stop();
         }
+
+        await UdpAsync(services, added.Address);
+    }
+
+    private async Task UdpAsync(AppServices services, Ipv4Address own)
+    {
+        int port;
+        using (var service = new UdpClient(new IPEndPoint(own.ToIPAddress(), 0)))
+        {
+            port = ((IPEndPoint)service.Client.LocalEndPoint!).Port;
+            var answering = Task.Run(async () =>
+            {
+                var question = await service.ReceiveAsync();
+                await service.SendAsync(new byte[] { 1 }, question.RemoteEndPoint);
+            });
+            var open = await services.Platform.Udp.ProbeAsync(own, port, own, 2000);
+            _report.Check("A UDP port that answers is reported open", open.Status == PortStatus.Open, $"{open.Status} {open.Error}");
+            await Task.WhenAny(answering, Task.Delay(1000));
+        }
+
+        var closed = await services.Platform.Udp.ProbeAsync(own, port, own, 2000);
+        _report.Check("A UDP port with nothing behind it is not reported open", closed.Status != PortStatus.Open, $"{closed.Status} {closed.Error}");
     }
 
     private async Task ScanLocalAsync(AppServices services, string adapterId, AdapterAddress primary)

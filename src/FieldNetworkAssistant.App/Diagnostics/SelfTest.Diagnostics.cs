@@ -419,6 +419,17 @@ public sealed partial class SelfTest
                 }
             }
 
+            // The events arrive within about a second.
+            var live = new List<DecodedPacket>();
+            for (var i = 0; i < 20 && !live.Any(p => p.DestinationPort == 53); i++)
+            {
+                await Task.Delay(250);
+                live.AddRange(run.TakeNew().Select(p => PacketDecoder.Decode(p, live.Count + 1)));
+            }
+
+            _report.Check("Packets appear while the capture is running", live.Any(p => p.DestinationPort == 53),
+                $"{live.Count} packet(s){(run.Status.NoLiveView ? ", no live view" : string.Empty)}");
+
             var status = await run.StopAsync();
             var packets = File.Exists(path) ? CaptureFile.Read(path).Packets.Select((p, i) => PacketDecoder.Decode(p, i + 1)).ToList() : [];
             _report.Check(Name, status.Problem is null && packets.Any(p => p.DestinationPort == 53), $"{CaptureStatus.Describe(status.Stop)}, {packets.Count} packet(s) {status.Problem}");

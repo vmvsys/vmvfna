@@ -93,7 +93,7 @@ public sealed class AppSettings
     public AppSettings Normalize()
     {
         Profiles = (Profiles ?? []).Where(p => p is not null && p.Validate() is null).DistinctBy(p => p.Id).ToList();
-        PortProfiles = (PortProfiles ?? []).Where(p => p is not null && PortSpec.TryParse(p.Ports, out _, out _)).DistinctBy(p => p.Id).ToList();
+        PortProfiles = (PortProfiles ?? []).Where(p => p is not null && PortSpec.TryParse(p.Ports, out _, out _)).DistinctBy(p => p.Id).Select(p => p.Updated()).ToList();
         foreach (var builtIn in PortProfile.CreateDefaults())
         {
             if (PortProfiles.All(p => p.Id != builtIn.Id))

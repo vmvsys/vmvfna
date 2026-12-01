@@ -145,7 +145,7 @@ public sealed partial class ReportsViewModel : PageViewModel
         (ReportSections.Traceroute, L.T("Last traceroute")),
         (ReportSections.ScanSummary, L.T("Scan summary")),
         (ReportSections.Devices, L.T("Devices")),
-        (ReportSections.Ports, L.T("TCP ports")),
+        (ReportSections.Ports, L.T("Open ports")),
         (ReportSections.Onvif, "ONVIF"),
         (ReportSections.Rtsp, "RTSP"),
         (ReportSections.Snmp, "SNMP"),
@@ -250,6 +250,7 @@ public sealed partial class ReportsViewModel : PageViewModel
                 Vendor = host.Vendor,
                 HostName = host.HostName,
                 OpenPorts = host.OpenPorts,
+                OpenUdpPorts = host.OpenUdpPorts ?? [],
                 Availability = new AvailabilityFacts(host.State, host.PingMs, scan.Taken),
 
                 // The port as it was recorded with that scan, not as it is known now.

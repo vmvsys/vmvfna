@@ -270,6 +270,138 @@ public sealed class PacketMonitorTests : IDisposable
         await serving;
     }
 
+    private sealed class FakeFeed : ILivePacketFeed
+    {
+        public LivePacketQueue Queue { get; } = new();
+
+        public bool Disposed { get; private set; }
+
+        public IReadOnlyList<CapturedPacket> Take(int maxPackets, int maxBytes) => Queue.Take(maxPackets, maxBytes);
+
+        public void Dispose() => Disposed = true;
+    }
+
+    /// <summary>The data of event 160 as a build of Windows lays it out; the bytes start after <paramref name="header"/>.</summary>
+    private static byte[] Event(ulong group, byte[] frame, int header = 34, int? original = null, int type = 1)
+    {
+        var data = new byte[header + frame.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(data, group);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(14), (ushort)type);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(header - 4), (ushort)(original ?? frame.Length));
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(header - 2), (ushort)frame.Length);
+        frame.CopyTo(data, header);
+        return data;
+    }
+
+    [Theory]
+    [InlineData(34)]
+    [InlineData(26)]
+    [InlineData(40)]
+    public void A_packet_event_is_read_whatever_lies_between_its_number_and_its_bytes(int header)
+    {
+        var frame = Arp(1, "10.0.0.5", "10.0.0.1");
+
+        var read = PacketMonitorEvent.Read(Event(7, frame, header, original: frame.Length + 4), DateTimeOffset.UnixEpoch);
+
+        Assert.NotNull(read);
+        Assert.Equal(7UL, read.Value.Group);
+        Assert.Equal(frame, read.Value.Packet.Data);
+        Assert.Equal((CaptureFile.Ethernet, frame.Length + 4), (read.Value.Packet.LinkType, read.Value.Packet.OriginalLength));
+    }
+
+    [Fact]
+    public void Data_that_is_no_packet_event_is_ignored()
+    {
+        Assert.Null(PacketMonitorEvent.Read([], DateTimeOffset.UnixEpoch));
+        Assert.Null(PacketMonitorEvent.Read(new byte[20], DateTimeOffset.UnixEpoch));
+        Assert.Null(PacketMonitorEvent.Read(new byte[200], DateTimeOffset.UnixEpoch));
+        Assert.Null(PacketMonitorEvent.Read(Event(1, new byte[60])[..80], DateTimeOffset.UnixEpoch));
+    }
+
+    [Fact]
+    public void The_view_shows_each_packet_once_and_stays_bounded()
+    {
+        var queue = new LivePacketQueue();
+        var frame = Arp(1, "10.0.0.5", "10.0.0.1");
+        queue.AddEvent(Event(1, frame), DateTimeOffset.UnixEpoch);
+        queue.AddEvent(Event(1, frame), DateTimeOffset.UnixEpoch);
+        queue.AddEvent(Event(2, frame), DateTimeOffset.UnixEpoch);
+
+        Assert.Equal(2, queue.Take(10, 10_000).Count);
+
+        for (var i = 0; i < 5000; i++)
+        {
+            queue.Add(Packet(frame, i));
+        }
+
+        Assert.Equal(3, queue.Take(3, 10_000).Count);
+        Assert.Single(queue.Take(10, 1));
+        Assert.Equal(4000 - 4, queue.Take(10_000, int.MaxValue).Count);
+        queue.Add(Packet(new byte[40_000]));
+        Assert.Equal(LivePacketQueue.MaxPacketBytes, Assert.Single(queue.Take(1, 100)).Data.Length);
+    }
+
+    [Fact]
+    public void A_wifi_data_frame_is_read_like_an_Ethernet_frame()
+    {
+        // To the access point, with a quality field: receiver, sender, destination.
+        byte[] header = [0x88, 0x01, 0, 0, .. Switch, .. Pc, .. Broadcast, 0, 0, 0, 0];
+        var inner = Arp(1, "10.0.0.5", "10.0.0.1");
+        byte[] wireless = [.. header, 0xAA, 0xAA, 0x03, 0, 0, 0, .. inner[12..]];
+
+        var decoded = PacketDecoder.Decode(new CapturedPacket(DateTimeOffset.UnixEpoch, CaptureFile.Wifi, wireless.Length, wireless), 1);
+        var beacon = PacketDecoder.Decode(new CapturedPacket(DateTimeOffset.UnixEpoch, CaptureFile.Wifi, 30, [0x80, .. new byte[29]]), 2);
+
+        Assert.Equal("ARP", decoded.Protocol);
+        Assert.Equal("FF:FF:FF:FF:FF:FF", decoded.DestinationMac.ToString());
+        Assert.Equal("00:11:22:33:44:55", decoded.SourceMac.ToString());
+        Assert.Equal("802.11", beacon.Protocol);
+    }
+
+    [Fact]
+    public async Task Packets_reach_the_interface_while_the_capture_runs()
+    {
+        var feed = new FakeFeed();
+        await using var controller = new PacketMonitorController(Run, Folder, live: () => feed);
+        var (client, server) = Pipes();
+        var serving = new BrokerServer(Broker(controller)).RunAsync(server, Ct);
+        await using var remote = new RemoteAddressBroker(client);
+        var backend = new PktmonBackend(remote, () => true);
+
+        // Full answers of the largest packets, with bytes that grow when written as text, must fit the protocol.
+        var large = Enumerable.Repeat((byte)0xFB, LivePacketQueue.MaxPacketBytes).ToArray();
+        for (var i = 0; i < 100; i++)
+        {
+            feed.Queue.Add(Packet(large, i));
+        }
+
+        for (var i = 0; i < 600; i++)
+        {
+            feed.Queue.Add(Packet(Arp(1, "10.0.0.5", "10.0.0.1"), 100 + i));
+        }
+
+        await using (var run = await backend.StartAsync(new CaptureRequest { AdapterId = Adapter, OutputPath = _dir.File("live.pcapng") }, Ct))
+        {
+            var seen = new List<CapturedPacket>();
+            for (var i = 0; i < 200 && seen.Count < 700; i++)
+            {
+                await Task.Delay(50, Ct);
+                seen.AddRange(run.TakeNew());
+            }
+
+            Assert.Equal(700, seen.Count);
+            Assert.Equal(large, seen[0].Data);
+            Assert.True(run.Status.IsRunning);
+            Assert.False(run.Status.NoLiveView);
+            Assert.False(feed.Disposed);
+            await run.StopAsync();
+        }
+
+        Assert.True(feed.Disposed);
+        await remote.ShutdownAsync(false, Ct);
+        await serving;
+    }
+
     private static (Stream Client, Stream Server) Pipes()
     {
         var up = new Pipe();

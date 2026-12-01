@@ -6,7 +6,8 @@ public readonly record struct NodePosition(double X, double Y);
 public sealed record LayoutResult(IReadOnlyDictionary<string, NodePosition> Positions, double Width, double Height);
 
 /// <summary>
-/// Places the graph as trees: the best connected piece of infrastructure on top, what hangs off it below. End devices
+/// Places the graph as trees: the default gateway, or else the best connected piece of infrastructure, on top and
+/// what hangs off it below. End devices
 /// of one parent are arranged in a block, so that a switch with forty cameras stays readable.
 /// </summary>
 public static class TopologyLayout
@@ -44,7 +45,8 @@ public static class TopologyLayout
 
         var nodes = graph.Nodes.ToDictionary(n => n.Id);
         var order = graph.Nodes
-            .OrderByDescending(n => n.IsInfrastructure)
+            .OrderByDescending(n => n.IsGateway)
+            .ThenByDescending(n => n.IsInfrastructure)
             .ThenByDescending(n => neighbors[n.Id].Distinct().Count(o => nodes[o].IsInfrastructure))
             .ThenByDescending(n => neighbors[n.Id].Count)
             .ThenBy(n => n.Label, StringComparer.OrdinalIgnoreCase)

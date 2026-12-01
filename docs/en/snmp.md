@@ -3,7 +3,7 @@
 [Русский](../ru/snmp.md)
 
 The program only reads. It sends GET, GETNEXT and GETBULK requests, never SET, and only when you start an operation.
-It has no default community strings or passwords and tries none on its own.
+It has no default community strings or passwords and never guesses one.
 
 ## Support
 
@@ -33,6 +33,24 @@ The combinations are compared by the tests with a second, independent implementa
 only) and, where available, with Net-SNMP. Two pairs are **not confirmed** this way: **MD5 with AES-256** and **MD5
 with 3DES** - for both, the other library's key differs after 24 bytes from the draft's formula, which this program
 follows. If a switch refuses one of them, use SHA authentication.
+
+## Finding an agent and the algorithms
+
+**Which devices have SNMP.** A scan with ports and **Identify** send the first message of SNMPv3 to UDP 161: an agent
+answers with its engine identifier. Nothing secret is sent and nothing is read. Agents limited to versions 1 and 2c may
+stay silent; those can only be checked on the SNMP page with their community.
+
+**Which algorithms a user has.** A device does not tell. It only says whether a signed request was right. **Detect
+algorithms** on the SNMP page therefore tries the variants with the name and passwords you typed, on that one device:
+first the authentication (SHA-1, SHA-256, MD5, SHA-512, SHA-384), then the encryption (AES-128, DES, AES-256, AES-192
+and their Cisco forms, 3DES), then reads the device. It does not guess or alter passwords. Usually a few requests are
+enough; at most about forty. A device that counts failed logins sees the wrong variants as such.
+
+You still need the **user name and the password(s)**. Leave the privacy password empty if the device has only one.
+
+**UniFi** offers a user name and one password; according to Ubiquiti's help article
+[SNMP Monitoring in UniFi Network](https://help.ui.com/hc/en-us/articles/33502980942615-SNMP-Monitoring-in-UniFi-Network)
+it uses SHA authentication and AES-128, with that password for both. **Not verified on hardware by this project.**
 
 ## Credential profiles
 

@@ -36,6 +36,9 @@ public sealed record PlatformServices(
 {
     public IDhcpInfoProvider DhcpInfo { get; init; } = NoDiagnostics.Instance;
 
+    /// <summary>Asks UDP ports; tests replace it so that nothing is sent.</summary>
+    public IUdpPortProbe Udp { get; init; } = new UdpPortProbe();
+
     public IWirelessScanner WifiScanner { get; init; } = NoWirelessScanner.Instance;
 
     public IRouteTableProvider Routes { get; init; } = NoDiagnostics.Instance;
@@ -140,13 +143,13 @@ public sealed class AppServices : IAsyncDisposable
         Sites.Attach(Inventory);
         Fingerprint = new FingerprintEngine(FingerprintRuleSet.Load(Path.Combine(dataDirectory, FingerprintRuleSet.FileName), log));
         Inventory.Classify = record => Fingerprint.Evaluate(record, Gateways());
-        Identifier = new DeviceIdentifier(platform.Tcp, log);
+        Snmp = new SnmpClient(log);
+        Identifier = new DeviceIdentifier(platform.Tcp, log, platform.Udp);
         Traceroute = new TracerouteRunner(platform.TtlProbe, platform.Names);
         PathMonitor = new PathMonitor(platform.TtlProbe, platform.Names);
         Discovery = new OnvifDiscovery(log);
         Onvif = new OnvifClient(log);
         Rtsp = new RtspTester(log);
-        Snmp = new SnmpClient(log);
         Infrastructure = new InfrastructureStore(() => Sites.InfrastructurePath(Sites.Active.Id), log);
         Sites.Switched += (_, _) => Infrastructure.Reload();
         SnmpProfiles = new SnmpProfiles(Sites, platform.Credentials);
@@ -159,7 +162,7 @@ public sealed class AppServices : IAsyncDisposable
         Ssdp = new SsdpDiscovery(log);
         UpnpDescriptions = new UpnpDescriptionClient(log);
         Configuration = new AutoConfigurationService(platform.Environment, platform.Broker, platform.Arp, Settings, log, configurationOptions, platform.Wireless);
-        Scanner = new SubnetScanner(platform.Ping, platform.Arp, platform.Tcp, platform.Names, VendorName, log);
+        Scanner = new SubnetScanner(platform.Ping, platform.Arp, platform.Tcp, platform.Names, VendorName, log, platform.Udp);
         Monitor = new DeviceMonitor(platform.Ping, platform.Tcp, log, SelectMonitorSource);
         Settings.Changed += (_, _) =>
         {

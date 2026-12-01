@@ -88,7 +88,12 @@ assigned again with a new duplicate check.
 
 ### Dashboard
 
-Link and DHCP lease of the chosen interface, open profile, number of devices by estimated type, last scan.
+The open profile and automatic configuration, then **a tile for every interface**: wired and Wi-Fi adapters whether
+connected or not, VPN and virtual adapters while they carry an address. A tile shows the state, addresses and their
+origin, gateway, DNS, DHCP and lease, link speed, Wi-Fi network and signal, MAC, the **current traffic** (measured every
+two seconds while the page is open) and the totals since the adapter started. **Use for the tools** makes it the
+interface the other pages work through; nothing on the computer changes. Below: devices by estimated type and the last
+scan. Settings are changed on the **Network interfaces** page.
 
 ### Network interfaces
 
@@ -120,8 +125,12 @@ asks Windows to renew this interface's lease after a warning and a UAC prompt.
 - **Scan / rescan** makes one pass. **Loop scan** repeats passes and logs devices that appear, disappear or change MAC,
   and the tile that changed flashes. A device is reported gone after two silent passes.
 - **Fast**: one ping. **Detailed**: three attempts, host names, service banners.
-- **Ports to check (profile)** chooses TCP ports; it never limits which devices are listed. Devices with ports typical
-  of the profile are marked and can be filtered with **Matches the port profile**.
+- When ports are checked, each device found is also asked on **UDP 161** whether an SNMP agent answers. No password or
+  community is sent. Such a device shows port 161/udp in its details; this finds agents that speak SNMPv3 only.
+- **Ports to check (profile)** chooses TCP and UDP ports; it never limits which devices are listed. Profiles: quick (no
+  ports), network equipment, video surveillance, **all known ports** ([list](ports.md)) and your own
+  (`22, 80, 8000-8010, 161/udp`). For UDP, "no answer" means open or filtered. Checking all known ports takes noticeably
+  longer. Devices with ports typical of the profile are marked and can be filtered with **Matches the port profile**.
 - Colours: **green** answers ping (the time is on the tile); **yellow** does not, but is visible by ARP (`arp` fresh,
   `cache` possibly stale); **grey** nothing detected, which **does not mean** the address is free.
 - A finished scan is saved in the open profile for comparison.
@@ -166,7 +175,8 @@ decoded, shown or stored.
 ### SNMP
 
 Address, access profile (or values typed here), timeout and retries, then an operation: **System information**,
-**GET**, **GETNEXT**, **GETBULK** or **Walk**. Objects are given as numbers or names (`sysName.0`,
+**GET**, **GETNEXT**, **GETBULK** or **Walk**. For SNMPv3, **Detect algorithms** finds the authentication and encryption
+for the user name and password you typed. Objects are given as numbers or names (`sysName.0`,
 `1.3.6.1.2.1.2.2.1.2`) or as a ready set. Results can be copied and exported to CSV and JSON. Nothing can be changed on
 a device. Details: [SNMP](snmp.md).
 
@@ -177,7 +187,7 @@ the cable and SNMP profiles: [separate page](infrastructure.md).
 
 ### Packet capture
 
-Recording packets of the chosen interface on request, with limits and protocol decoding:
+Recording packets of the chosen interface on request, shown while they arrive, with limits and protocol decoding:
 [separate page](packet-capture.md).
 
 ### Device inventory
@@ -186,7 +196,8 @@ All tools write into one list. Search, category filter, favorites, sorting. Deta
 **type estimate with its reasons and confidence**, ONVIF, UPnP, RTSP, SNMP and web information, the switch port with
 the time it was read, and your notes. Your description, category, notes and favorites are never changed automatically.
 **Find switch port** opens the port search. **Identify** (or **Identify all**) connects to known ports, reads the start
-page and sends RTSP OPTIONS; it uses no passwords and no SNMP. Do not keep passwords in notes: they are plain text.
+page and sends RTSP OPTIONS. It checks all [known TCP and UDP ports](ports.md), uses no passwords and reads nothing
+over SNMP. Do not keep passwords in notes: they are plain text.
 
 ### Topology
 

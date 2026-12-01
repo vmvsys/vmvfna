@@ -86,6 +86,25 @@ public sealed class WindowsNetworkEnvironment : INetworkEnvironment, IDisposable
         return new NetworkSnapshot(adapters, routes);
     }
 
+    public IReadOnlyDictionary<string, TrafficCounters> ReadTraffic()
+    {
+        var counters = new Dictionary<string, TrafficCounters>(StringComparer.OrdinalIgnoreCase);
+        foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            try
+            {
+                var statistics = nic.GetIPStatistics();
+                counters[nic.Id] = new TrafficCounters(statistics.BytesReceived, statistics.BytesSent);
+            }
+            catch (Exception ex) when (ex is NetworkInformationException or PlatformNotSupportedException)
+            {
+                // An adapter that is going away, or one without counters.
+            }
+        }
+
+        return counters;
+    }
+
     public int? FindRouteInterface(Ipv4Address destination)
     {
         var target = new Native.SocketAddress { Family = Native.AfInet, Address = Native.ToNative(destination) };

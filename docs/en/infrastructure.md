@@ -52,8 +52,12 @@ A drawing built from the read switches, the device list and this computer. Each 
 | Confirmed physical | both switches report each other, or Windows reports the Wi-Fi association of this computer |
 | LLDP/CDP | one side reports the neighbour |
 | Forwarding table (SNMP) | the only device on a switch port |
-| Inferred | tables that allow other explanations |
-| Physical path unknown | a logical relation, for example the default gateway |
+| Inferred | tables that allow other explanations; the way to the default gateway through the access point or switch port of this computer |
+| Physical path unknown | a logical relation, for example the default gateway when nothing is known in between |
+
+The default gateway is on the same local network as this computer, so whatever the computer is attached to lies between
+them: gateway - access point - computer. It is drawn at the top. If the access point is the gateway itself and Windows
+reports the same address for both, they are one node.
 
 Drag to move, wheel or `+`/`-` to zoom, click for details and sources, search by name, IP or MAC, filter by class,
 hide end devices. Export to SVG, JSON or CSV writes what is shown. Devices without any known link are listed only on

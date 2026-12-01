@@ -40,7 +40,8 @@ public sealed class DeviceRow(DeviceRecord record) : ObservableObject
 
     public void Relocalize() => OnPropertyChanged(string.Empty);
 
-    public string OpenPorts => string.Join(", ", Record.OpenPorts);
+    public string OpenPorts => string.Join(", ", Record.OpenPorts.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        .Concat(Record.OpenUdpPorts.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/udp")));
 
     public string LastSeen => Record.LastSeen?.LocalDateTime.ToString("yyyy-MM-dd HH:mm") ?? string.Empty;
 

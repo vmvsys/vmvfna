@@ -150,7 +150,52 @@ public class TopologyTests
         var graph = TopologyBuilder.Build(new TopologyInput { Switches = [await AccessSnapshot()], Computer = computer });
 
         Assert.Equal(LinkClass.Confirmed, Between(graph, "Office", "LAPTOP").Class);
-        Assert.Equal(LinkClass.Unknown, Between(graph, "10.0.0.254", "LAPTOP").Class);
+        Assert.Equal(LinkClass.Inferred, Between(graph, "10.0.0.254", "Office").Class);
+        var laptop = Named(graph, "LAPTOP").Id;
+        Assert.Single(graph.Edges, e => e.Touches(laptop));
+    }
+
+    private static LocalComputer Laptop(string? accessPoint = "00:AB:CD:00:00:99") => new("LAPTOP")
+    {
+        Address = "192.168.1.77",
+        Mac = Mac("00:AB:CD:00:00:01"),
+        Gateway = "192.168.1.1",
+        AccessPoint = accessPoint is null ? null : Mac(accessPoint),
+        Network = accessPoint is null ? null : "Home",
+    };
+
+    [Fact]
+    public void On_wifi_the_gateway_lies_behind_the_access_point()
+    {
+        var graph = TopologyBuilder.Build(new TopologyInput { Computer = Laptop() });
+
+        Assert.Equal(2, graph.Edges.Count);
+        Assert.Equal(LinkClass.Inferred, Between(graph, "192.168.1.1", "Home").Class);
+        Assert.Equal(LinkClass.Confirmed, Between(graph, "Home", "LAPTOP").Class);
+        var layout = TopologyLayout.Arrange(graph);
+        double Top(string label) => layout.Positions[Named(graph, label).Id].Y;
+        Assert.True(Top("192.168.1.1") < Top("Home"));
+        Assert.True(Top("Home") < Top("LAPTOP"));
+    }
+
+    [Fact]
+    public void An_access_point_that_is_the_gateway_is_one_node()
+    {
+        var router = new DeviceRecord { IpAddress = Ipv4Address.Parse("192.168.1.1"), Mac = Mac("00:AB:CD:00:00:99") };
+
+        var graph = TopologyBuilder.Build(new TopologyInput { Computer = Laptop(), Devices = [router] });
+
+        var link = Assert.Single(graph.Edges);
+        Assert.Equal(LinkClass.Confirmed, link.Class);
+        Assert.Equal(2, graph.Nodes.Count);
+    }
+
+    [Fact]
+    public void Without_anything_between_them_the_path_to_the_gateway_stays_unknown()
+    {
+        var graph = TopologyBuilder.Build(new TopologyInput { Computer = Laptop(accessPoint: null) });
+
+        Assert.Equal(LinkClass.Unknown, Assert.Single(graph.Edges).Class);
     }
 
     [Fact]

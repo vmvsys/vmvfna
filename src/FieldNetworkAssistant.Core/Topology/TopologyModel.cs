@@ -61,6 +61,9 @@ public sealed record TopologyNode
     /// <summary>The record in the device inventory.</summary>
     public Guid? DeviceId { get; init; }
 
+    /// <summary>The default gateway of this computer.</summary>
+    public bool IsGateway { get; init; }
+
     public bool IsInfrastructure => Kind is NodeKind.Switch or NodeKind.Router or NodeKind.AccessPoint || SnapshotAddress is not null;
 
     /// <summary>Whether a text typed into the search box fits this node.</summary>

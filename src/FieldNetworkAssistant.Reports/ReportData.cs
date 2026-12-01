@@ -90,6 +90,7 @@ public sealed record ReportData
                 .Select(d => d with
                 {
                     OpenPorts = Has(ReportSections.Ports) || Has(ReportSections.Devices) ? d.OpenPorts : [],
+                    OpenUdpPorts = Has(ReportSections.Ports) || Has(ReportSections.Devices) ? d.OpenUdpPorts : [],
                     Banners = Has(ReportSections.Ports) ? d.Banners : [],
                     Onvif = Has(ReportSections.Onvif) ? d.Onvif : null,
                     Rtsp = Has(ReportSections.Rtsp) ? d.Rtsp : null,

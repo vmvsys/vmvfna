@@ -20,7 +20,7 @@ public static class WindowsPacketMonitor
 
     /// <param name="userSid">The user who asked for the capture and may read the result.</param>
     public static PacketMonitorController Create(string userSid, IAppLog? log = null) =>
-        new(RunAsync, CaptureFolder, folder => Prepare(folder, userSid), log);
+        new(RunAsync, CaptureFolder, folder => Prepare(folder, userSid), log, () => WindowsLivePackets.TryStart(log ?? NullLog.Instance));
 
     public static async Task<(int ExitCode, string Output)> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken)
     {

@@ -8,33 +8,49 @@ using FieldNetworkAssistant.Core.Net;
 using FieldNetworkAssistant.Core.Rtsp;
 using FieldNetworkAssistant.Core.Scanning;
 using FieldNetworkAssistant.Core.Security;
+using FieldNetworkAssistant.Core.Snmp;
 
 namespace FieldNetworkAssistant.Core.Fingerprinting;
 
-public sealed record IdentificationResult(IReadOnlyList<int> OpenPorts, IReadOnlyList<HttpFacts> Http, IReadOnlyList<string> Banners, RtspFacts? Rtsp);
+public sealed record IdentificationResult(IReadOnlyList<int> OpenPorts, IReadOnlyList<HttpFacts> Http, IReadOnlyList<string> Banners, RtspFacts? Rtsp)
+{
+    /// <summary>UDP ports that answered.</summary>
+    public IReadOnlyList<int> OpenUdpPorts { get; init; } = [];
+
+    /// <summary>The SNMPv3 agent that answered, if one did.</summary>
+    public SnmpEngine? Snmp { get; init; }
+}
 
 /// <summary>
-/// Gentle active identification of one device, on request: a TCP connection to a few well-known ports, the start page
+/// Gentle active identification of one device, on request: the ports of the catalog over TCP and UDP, the start page
 /// of its web server and an RTSP OPTIONS. No credentials, no guessing, no probing for weaknesses.
 /// </summary>
-public sealed partial class DeviceIdentifier(ITcpPortProbe tcp, IAppLog? log = null)
+public sealed partial class DeviceIdentifier(ITcpPortProbe tcp, IAppLog? log = null, IUdpPortProbe? udp = null)
 {
-    public static readonly IReadOnlyList<int> Ports = [22, 23, 80, 443, 445, 554, 4370, 8000, 8080, 8443, 9100, 37777, 34567];
+    private const int MostPorts = 512;
+    private const int AtOnce = 16;
 
-    private static readonly int[] PlainWeb = [80, 81, 8000, 8008, 8080, 8081, 8888];
-    private static readonly int[] SecureWeb = [443, 8443];
+    private static readonly int[] PlainWeb = [80, 81, 8000, 8008, 8080, 8081, 8880, 8888];
+    private static readonly int[] SecureWeb = [443, 8443, 5001, 9443];
 
     private const int MaxPageBytes = 64 * 1024;
 
     private readonly IAppLog _log = log ?? NullLog.Instance;
 
-    public async Task<IdentificationResult> IdentifyAsync(Ipv4Address target, Ipv4Address? source, IEnumerable<int>? knownOpenPorts, int timeoutMs, CancellationToken cancellationToken = default)
+    public async Task<IdentificationResult> IdentifyAsync(
+        Ipv4Address target,
+        Ipv4Address? source,
+        IEnumerable<int>? knownOpenPorts,
+        int timeoutMs,
+        CancellationToken cancellationToken = default,
+        IEnumerable<int>? knownOpenUdpPorts = null)
     {
-        var wanted = Ports.Union(knownOpenPorts ?? []).Take(48).ToList();
+        var wanted = PortCatalog.Ports(PortProtocol.Tcp).Union(knownOpenPorts ?? []).Take(MostPorts).ToList();
         var results = new List<PortResult>();
+        var datagrams = AskUdpAsync(target, source, knownOpenUdpPorts, timeoutMs, cancellationToken);
         await Parallel.ForEachAsync(
             wanted,
-            new ParallelOptions { MaxDegreeOfParallelism = 8, CancellationToken = cancellationToken },
+            new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = cancellationToken },
             async (port, token) =>
             {
                 var result = await tcp.ProbeAsync(target, port, source, timeoutMs, identify: true, token).ConfigureAwait(false);
@@ -65,18 +81,51 @@ public sealed partial class DeviceIdentifier(ITcpPortProbe tcp, IAppLog? log = n
             AuthenticationRequired = rtspBanner.Banner.Contains(" 401 ", StringComparison.Ordinal),
             Checked = DateTimeOffset.Now,
         };
-        return new IdentificationResult(open.Select(r => r.Port).ToList(), http, banners, rtsp);
+        var answered = await datagrams.ConfigureAwait(false);
+        banners.AddRange(answered.Where(r => r.Banner is not null).Select(r => $"{r.Port}/udp: {r.Banner}"));
+        return new IdentificationResult(open.Select(r => r.Port).ToList(), http, banners, rtsp)
+        {
+            OpenUdpPorts = answered.Select(r => r.Port).ToList(),
+            Snmp = answered.FirstOrDefault(r => r.EngineId is not null) is { } agent ? new SnmpEngine(agent.EngineId!) : null,
+        };
+    }
+
+    /// <summary>The UDP ports that answer.</summary>
+    private async Task<IReadOnlyList<PortResult>> AskUdpAsync(Ipv4Address target, Ipv4Address? source, IEnumerable<int>? known, int timeoutMs, CancellationToken cancellationToken)
+    {
+        var answered = new List<PortResult>();
+        if (udp is not null)
+        {
+            await Parallel.ForEachAsync(
+                PortCatalog.Ports(PortProtocol.Udp).Union(known ?? []).Take(MostPorts),
+                new ParallelOptions { MaxDegreeOfParallelism = AtOnce, CancellationToken = cancellationToken },
+                async (port, token) =>
+                {
+                    var result = await udp.ProbeAsync(target, port, source, timeoutMs, token).ConfigureAwait(false);
+                    if (result.Status == PortStatus.Open)
+                    {
+                        lock (answered)
+                        {
+                            answered.Add(result);
+                        }
+                    }
+                }).ConfigureAwait(false);
+        }
+
+        return [.. answered.OrderBy(r => r.Port)];
     }
 
     /// <summary>The record with the new observations added; earlier ports are kept.</summary>
     public static DeviceRecord Apply(DeviceRecord record, IdentificationResult result) => record with
     {
         OpenPorts = record.OpenPorts.Union(result.OpenPorts).Order().ToList(),
+        OpenUdpPorts = record.OpenUdpPorts.Union(result.OpenUdpPorts).Order().ToList(),
         Http = result.Http.Count > 0 ? result.Http : record.Http,
         Banners = result.Banners.Count > 0 ? result.Banners : record.Banners,
 
         // A full RTSP test says more than the single OPTIONS made here.
         Rtsp = record.Rtsp?.DescribeSucceeded == true ? record.Rtsp : result.Rtsp ?? record.Rtsp,
+        SnmpAgent = result.Snmp is { } engine ? new SnmpAgentFacts { EngineId = engine.Id, Checked = DateTimeOffset.Now } : record.SnmpAgent,
         LastScan = DateTimeOffset.Now,
     };
 

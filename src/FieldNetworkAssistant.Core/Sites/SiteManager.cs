@@ -825,6 +825,7 @@ public sealed class SiteManager
         Description = record.Description ?? string.Empty,
         Notes = record.Notes ?? string.Empty,
         OpenPorts = record.OpenPorts ?? [],
+        OpenUdpPorts = record.OpenUdpPorts ?? [],
         SwitchPort = record.SwitchPort is { } port ? port with { SwitchName = port.SwitchName ?? string.Empty, SwitchAddress = port.SwitchAddress ?? string.Empty, Port = port.Port ?? string.Empty, Vlans = port.Vlans ?? [] } : null,
         Http = record.Http ?? [],
         Banners = record.Banners ?? [],

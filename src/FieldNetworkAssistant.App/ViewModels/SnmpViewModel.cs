@@ -91,6 +91,7 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
             priv = SnmpPrivProtocol.None;
         }
 
+        // Many devices use one password for both, so an empty privacy password stands for the same one.
         return new SnmpCredential
         {
             Version = SnmpVersion.V3,
@@ -98,7 +99,7 @@ public sealed partial class SnmpInput(ICredentialStore store) : ObservableObject
             Auth = auth,
             AuthPassword = auth == SnmpAuthProtocol.None ? string.Empty : AuthPassword,
             Priv = priv,
-            PrivPassword = priv == SnmpPrivProtocol.None ? string.Empty : PrivPassword,
+            PrivPassword = priv == SnmpPrivProtocol.None ? string.Empty : PrivPassword.Length > 0 ? PrivPassword : AuthPassword,
         };
     }
 
@@ -202,6 +203,7 @@ public sealed partial class SnmpViewModel : PageViewModel
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(QueryCommand))]
+    [NotifyCanExecuteChangedFor(nameof(DetectCommand))]
     [NotifyCanExecuteChangedFor(nameof(CancelCommand))]
     private bool _isRunning;
 
@@ -291,7 +293,8 @@ public sealed partial class SnmpViewModel : PageViewModel
     }
 
     /// <summary>Prepares a query of a device chosen elsewhere in the program.</summary>
-    public void Prepare(Ipv4Address address)
+    /// <param name="version3">An SNMPv3 agent is known to answer there.</param>
+    public void Prepare(Ipv4Address address, bool version3 = false)
     {
         if (IsRunning)
         {
@@ -299,6 +302,13 @@ public sealed partial class SnmpViewModel : PageViewModel
         }
 
         Host = address.ToString();
+
+        // Unless secrets for this device say otherwise.
+        if (version3 && IsTyped && Input.Community.Length == 0)
+        {
+            Input.Version = Input.Versions.First(c => c.Value == SnmpVersion.V3);
+        }
+
         _result = null;
         Facts = [];
         SetSummary(Prompt);
@@ -320,13 +330,125 @@ public sealed partial class SnmpViewModel : PageViewModel
         }
     }
 
+    private bool TryTarget(out Ipv4Address target)
+    {
+        if (Ipv4Address.TryParse(Host.Trim(), out target) && (target.IsAssignableUnicast || target.IsLoopback))
+        {
+            return true;
+        }
+
+        Fail(L.T("Enter a valid IPv4 host address."));
+        return false;
+    }
+
+    private SnmpRequestOptions Request(Ipv4Address target, Ipv4Address? source) => new()
+    {
+        Target = target,
+        Port = (int)(Port ?? SnmpRequestOptions.DefaultPort),
+        Source = source,
+        Timeout = TimeSpan.FromMilliseconds((double)Math.Clamp(TimeoutMilliseconds ?? 2000, 200, 30_000)),
+        Retries = (int)Math.Clamp(Retries ?? 1, 0, 5),
+    };
+
+    /// <summary>
+    /// Finds the authentication and encryption of an SNMPv3 user: the variants are tried against this device with the
+    /// user name and passwords typed here. Then the device is read as usual.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanQuery))]
+    private async Task DetectAsync()
+    {
+        Fail(null);
+        if (!TryTarget(out var target))
+        {
+            return;
+        }
+
+        var (user, authPassword, privPassword) = (Input.UserName.Trim(), Input.AuthPassword, Input.PrivPassword);
+        var open = authPassword.Length == 0;
+        var typed = new SnmpCredential
+        {
+            Version = SnmpVersion.V3,
+            UserName = user,
+            Auth = open ? SnmpAuthProtocol.None : SnmpAuthProtocol.Sha1,
+            AuthPassword = authPassword,
+            Priv = open ? SnmpPrivProtocol.None : SnmpPrivProtocol.Aes128,
+            PrivPassword = privPassword.Length > 0 ? privPassword : authPassword,
+        };
+        if (typed.Problem() is { } problem)
+        {
+            Fail(problem);
+            return;
+        }
+
+        var (choice, refusal) = Interfaces.SourceFor(_services, _network, target);
+        if (refusal is not null)
+        {
+            Fail(refusal);
+            return;
+        }
+
+        var request = Request(target, choice.Source);
+        var key = Key()!;
+        Input.Use(key);
+        IsRunning = true;
+        Browser.Clear();
+        _result = null;
+        Facts = [];
+        SnmpDetection? found = null;
+        using var stop = new CancellationTokenSource();
+        _stop = stop;
+        try
+        {
+            SetSummary(() => L.T("Asking whether an SNMPv3 agent answers..."));
+            var progress = new Progress<(SnmpAuthProtocol Auth, SnmpPrivProtocol Priv)>(tried =>
+            {
+                if (IsRunning)
+                {
+                    SetSummary(() => L.F("Trying authentication {0}, encryption {1}...", SnmpText.Auth(tried.Auth), SnmpText.Priv(tried.Priv)));
+                }
+            });
+            found = await Task.Run(() => _services.Snmp.DetectAsync(request, user, authPassword, privPassword, progress, stop.Token), stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            SetSummary(() => L.T("Query cancelled."));
+        }
+        finally
+        {
+            _stop = null;
+            IsRunning = false;
+        }
+
+        // The device may have been changed, or the page cleared, in the meantime.
+        if (found is null || key != Key() || Input.UserName.Trim() != user)
+        {
+            return;
+        }
+
+        if (found.Credential is not { } works)
+        {
+            var result = found;
+            SetSummary(() => SnmpText.Explain(result));
+            return;
+        }
+
+        Input.Auth = Input.AuthChoices.First(c => c.Value == works.Auth);
+        Input.Priv = Input.PrivChoices.First(c => c.Value == works.Priv);
+        await QueryAsync();
+        if (!IsError)
+        {
+            Info(found.Unencrypted
+                ? L.F("Found: authentication {0}. The device answers this user without encryption and no encryption variant worked; if it should encrypt, check the privacy password.", SnmpText.Auth(works.Auth))
+                : L.F("Found and filled in: authentication {0}, encryption {1}.", SnmpText.Auth(works.Auth), SnmpText.Priv(works.Priv)));
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanQuery))]
     private async Task QueryAsync()
     {
         Fail(null);
-        if (!Ipv4Address.TryParse(Host.Trim(), out var target) || !(target.IsAssignableUnicast || target.IsLoopback))
+        if (!TryTarget(out var target))
         {
-            Fail(L.T("Enter a valid IPv4 host address."));
             return;
         }
 
@@ -376,14 +498,7 @@ public sealed partial class SnmpViewModel : PageViewModel
             Input.Use(key);
         }
 
-        var request = new SnmpRequestOptions
-        {
-            Target = target,
-            Port = port,
-            Source = choice.Source,
-            Timeout = TimeSpan.FromMilliseconds((double)Math.Clamp(TimeoutMilliseconds ?? 2000, 200, 30_000)),
-            Retries = (int)Math.Clamp(Retries ?? 1, 0, 5),
-        };
+        var request = Request(target, choice.Source);
         IsRunning = true;
         Browser.Clear();
         _result = null;

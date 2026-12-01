@@ -109,6 +109,10 @@ public sealed class FakeNetwork : INetworkEnvironment, IUnicastAddressApi, IArpS
         return network;
     }
 
+    public System.Collections.Concurrent.ConcurrentDictionary<string, TrafficCounters> Traffic { get; } = new();
+
+    public IReadOnlyDictionary<string, TrafficCounters> ReadTraffic() => new Dictionary<string, TrafficCounters>(Traffic);
+
     public int? FindRouteInterface(Ipv4Address destination) =>
         RouteInterface ?? Capture().Adapters.Where(a => a.IsLinkUp).OrderBy(a => a.Index)
             .FirstOrDefault(a => a.Addresses.Any(x => x.Subnet.Contains(destination)) || a.Gateways.Count > 0)?.Index;
@@ -386,6 +390,20 @@ public sealed class FakeTcp : ITcpPortProbe
     {
         Calls.Enqueue((target, port, source));
         return Task.FromResult(new PortResult(port, Open.Contains((target, port)) ? PortStatus.Open : PortStatus.Closed, 3));
+    }
+}
+
+/// <summary>UDP ports of a simulated network: the listed ones answer. Nothing is sent.</summary>
+public sealed class FakeUdp : IUdpPortProbe
+{
+    public HashSet<(Ipv4Address, int)> Open { get; } = [];
+
+    public ConcurrentQueue<(Ipv4Address Target, int Port)> Calls { get; } = new();
+
+    public Task<PortResult> ProbeAsync(Ipv4Address target, int port, Ipv4Address? source, int timeoutMs, CancellationToken cancellationToken = default)
+    {
+        Calls.Enqueue((target, port));
+        return Task.FromResult(new PortResult(port, Open.Contains((target, port)) ? PortStatus.Open : PortStatus.TimedOut, 2, PortCatalog.UsualService(port, PortProtocol.Udp)));
     }
 }
 

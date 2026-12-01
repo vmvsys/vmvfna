@@ -127,7 +127,10 @@ public class ScanWatchTests
         Assert.Equal([554, 8000, 37777], video);
         Assert.True(ProfileMatch.Matches(camera, video.ToList()));
         Assert.False(ProfileMatch.Matches(web, video.ToList()));
-        Assert.Equal([22, 161], ProfileMatch.Ports(PortProfile.NetworkId, [22, 80, 161]));
+        Assert.Equal([22, 8291], ProfileMatch.Ports(PortProfile.NetworkId, [22, 80, 8291]));
+        Assert.Equal([161, 10001], ProfileMatch.UdpPorts(PortProfile.NetworkId, [53, 161, 10001]));
+        var recorder = Ping() with { UdpPorts = [new PortResult(37810, PortStatus.Open, 1)], PortsScanned = true };
+        Assert.True(ProfileMatch.Matches(recorder, video.ToList(), ProfileMatch.UdpPorts(PortProfile.VideoId, [37810]).ToList()));
         Assert.Equal(checkedPorts, ProfileMatch.Ports(PortProfile.CustomId, checkedPorts));
         Assert.Empty(ProfileMatch.Ports(PortProfile.QuickId, []));
     }

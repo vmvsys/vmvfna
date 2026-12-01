@@ -73,9 +73,12 @@
           </StackPanel>
           <StackPanel>
             <TextBlock Classes="label" Text="{l:T 'Privacy password'}" />
-            <TextBox Width="220" HorizontalAlignment="Left" Text="{Binding Input.PrivPassword}" PasswordChar="●" />
+            <TextBox Width="220" HorizontalAlignment="Left" Text="{Binding Input.PrivPassword}" PasswordChar="●"
+                     PlaceholderText="{l:T 'empty: the same'}" />
           </StackPanel>
         </WrapPanel>
+        <TextBlock Classes="label" TextWrapping="Wrap"
+                   Text="{l:T 'The device does not tell which algorithms a user was set up with. Detect tries the variants with the name and password typed here, on this device only; passwords are never guessed.'}" />
       </StackPanel>
       </StackPanel>
       <WrapPanel DataContext="{Binding Browser}" x:DataType="vm:SnmpBrowserViewModel">
@@ -102,6 +105,9 @@
         </WrapPanel.Styles>
         <CheckBox Content="{l:T 'Remember in Windows'}" IsChecked="{Binding Input.Remember}" IsVisible="{Binding Input.CanRemember}" />
         <Button Classes="accent" Content="{l:T 'Query'}" Command="{Binding QueryCommand}" MinWidth="90" HorizontalContentAlignment="Center" />
+        <Panel IsVisible="{Binding IsTyped}">
+          <Button Content="{l:T 'Detect algorithms'}" Command="{Binding DetectCommand}" IsVisible="{Binding Input.IsUser}" Margin="0,0,8,6" />
+        </Panel>
         <Button Content="{l:T 'Cancel'}" Command="{Binding CancelCommand}" />
         <Button Content="{l:T 'Save to device list'}" Command="{Binding AddToInventoryCommand}" />
       </WrapPanel>

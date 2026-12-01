@@ -66,6 +66,8 @@ public static partial class TopologyBuilder
 
         public Guid? DeviceId { get; set; }
 
+        public bool IsGateway { get; set; }
+
         public TopologyNode Result() => new()
         {
             Id = Id,
@@ -77,6 +79,7 @@ public static partial class TopologyBuilder
             Model = Model,
             SnapshotAddress = Snapshot?.Address,
             DeviceId = DeviceId,
+            IsGateway = IsGateway,
         };
     }
 
@@ -517,31 +520,99 @@ public static partial class TopologyBuilder
         node.Description = computer.Name;
 
         // On Wi-Fi the switches see this computer behind the access point; the association is the better statement.
+        Node? point = null;
         if (computer.AccessPoint is { } bssid)
         {
-            var point = registry.Find(bssid) ?? registry.Add(bssid, null);
-            if (point != node)
+            var found = registry.Find(bssid) ?? registry.Add(bssid, null);
+            if (found != node)
             {
+                point = found;
                 point.Kind = point.Kind == NodeKind.Unknown ? NodeKind.AccessPoint : point.Kind;
                 point.SystemName ??= computer.Network;
-                links.RemoveAll(l => l.To == node && l.Class is LinkClass.Snmp or LinkClass.Inferred);
-                var link = new Link { From = point, To = node, Class = LinkClass.Confirmed };
-                link.Sources.Add(L.T("Wi-Fi association reported by Windows"));
-                links.Add(link);
+                links.RemoveAll(l => ((l.From == node && l.To != point) || (l.To == node && l.From != point)) && l.Class is LinkClass.Snmp or LinkClass.Inferred);
+                if (!links.Any(l => (l.From == point && l.To == node) || (l.From == node && l.To == point)))
+                {
+                    var link = new Link { From = point, To = node, Class = LinkClass.Confirmed };
+                    link.Sources.Add(L.T("Wi-Fi association reported by Windows"));
+                    links.Add(link);
+                }
             }
         }
 
         if (computer.Gateway is { Length: > 0 } gateway && gateway != "0.0.0.0")
         {
-            var router = registry.Find(null, [gateway]) ?? registry.Add(null, gateway);
-            if (router != node && !links.Any(l => (l.From == router && l.To == node) || (l.From == node && l.To == router)))
+            AddGateway(registry, links, node, point, gateway);
+        }
+    }
+
+    /// <summary>
+    /// The default gateway is on the same local network as this computer. So whatever the computer is attached to (an
+    /// access point, a switch port) lies between the two: the gateway is drawn behind it, not beside it.
+    /// </summary>
+    private static void AddGateway(Registry registry, List<Link> links, Node computer, Node? point, string gateway)
+    {
+        var router = registry.Find(null, [gateway]) ?? registry.Add(null, gateway);
+        if (router == computer)
+        {
+            return;
+        }
+
+        router.Kind = router.Kind == NodeKind.Unknown ? NodeKind.Router : router.Kind;
+        router.IsGateway = true;
+
+        // The access point may be the gateway itself, as in a router with built-in Wi-Fi.
+        if (router == point || links.Any(l => (l.From == router && l.To == computer) || (l.From == computer && l.To == router)))
+        {
+            return;
+        }
+
+        var attached = point ?? links.Where(l => l.From == computer || l.To == computer)
+            .Select(l => l.From == computer ? l.To : l.From)
+            .FirstOrDefault();
+        if (attached is null)
+        {
+            var direct = new Link { From = router, To = computer, Class = LinkClass.Unknown };
+            direct.Sources.Add(L.T("Default gateway of this computer"));
+            links.Add(direct);
+            return;
+        }
+
+        // Cabling that is already known leads there; nothing has to be assumed.
+        if (Connected(links, attached, router, computer))
+        {
+            return;
+        }
+
+        var path = new Link { From = router, To = attached, Class = LinkClass.Inferred };
+        path.Sources.Add(point is null
+            ? L.T("The default gateway of this computer is reached through this device; switches may be in between")
+            : L.T("The default gateway of this computer is reached through the access point; switches may be in between, or both are one device"));
+        links.Add(path);
+    }
+
+    /// <summary>Whether known links lead from one node to another without passing through <paramref name="avoid"/>.</summary>
+    private static bool Connected(List<Link> links, Node from, Node to, Node avoid)
+    {
+        var seen = new HashSet<Node> { avoid, from };
+        var next = new Queue<Node>([from]);
+        while (next.TryDequeue(out var node))
+        {
+            if (node == to)
             {
-                router.Kind = router.Kind == NodeKind.Unknown ? NodeKind.Router : router.Kind;
-                var link = new Link { From = router, To = node, Class = LinkClass.Unknown };
-                link.Sources.Add(L.T("Default gateway of this computer"));
-                links.Add(link);
+                return true;
+            }
+
+            foreach (var link in links.Where(l => l.From == node || l.To == node))
+            {
+                var other = link.From == node ? link.To : link.From;
+                if (seen.Add(other))
+                {
+                    next.Enqueue(other);
+                }
             }
         }
+
+        return false;
     }
 
     /// <summary>The spellings under which one port is reported.</summary>

@@ -23,6 +23,9 @@ public sealed record SnapshotHost
 
     public List<int> OpenPorts { get; init; } = [];
 
+    /// <summary>UDP ports that answered; absent in scans saved by earlier versions.</summary>
+    public List<int>? OpenUdpPorts { get; init; }
+
     /// <summary>The guess about the device type at the time of the scan.</summary>
     public string? TypeId { get; init; }
 
@@ -84,6 +87,9 @@ public sealed record ScanSnapshot
     /// <summary>The ports that were probed on detected devices.</summary>
     public List<int> ScannedPorts { get; init; } = [];
 
+    /// <summary>The UDP ports that were asked on detected devices.</summary>
+    public List<int>? ScannedUdpPorts { get; init; }
+
     public int Addresses { get; init; }
 
     /// <summary>Detected devices only; silence is not recorded.</summary>
@@ -106,6 +112,7 @@ public sealed record ScanSnapshot
             Source = request.Source,
             Mode = request.Mode,
             ScannedPorts = [.. request.Ports],
+            ScannedUdpPorts = request.UdpPorts.Count == 0 ? null : [.. request.UdpPorts],
             Addresses = all.Count,
             Hosts = all.Where(r => r.IsPresent)
                 .OrderBy(r => r.Address)
@@ -121,6 +128,7 @@ public sealed record ScanSnapshot
                         State = r.State,
                         PingMs = r.PingMs,
                         OpenPorts = r.OpenPorts.Select(p => p.Port).ToList(),
+                        OpenUdpPorts = request.UdpPorts.Count == 0 ? null : r.OpenUdpPorts.Select(p => p.Port).Where(request.UdpPorts.Contains).ToList(),
                         TypeId = guess?.TypeId,
                         Confidence = guess?.Confidence ?? 0,
                         IsLocal = r.IsLocal,
@@ -230,6 +238,8 @@ public static class ScanComparer
                 ? L.T("Ports are not compared: the scans did not probe the same ports.")
                 : L.T("Different port lists were used; only ports probed in both scans are compared."));
         }
+
+        var commonUdp = (older.ScannedUdpPorts ?? []).Intersect(newer.ScannedUdpPorts ?? []).ToHashSet();
 
         List<SnapshotHost> Common(ScanSnapshot scan) =>
             scan.Hosts.Where(h => !h.IsLocal && older.Subnet.Contains(h.Address) && newer.Subnet.Contains(h.Address)).ToList();
@@ -354,8 +364,13 @@ public static class ScanComparer
                 changes.Add(new(ChangeKind.HostNameChanged, now.Address, now.Mac, old.HostName, now.HostName));
             }
 
-            var portsBefore = old.OpenPorts.Where(commonPorts.Contains).Order().ToList();
-            var portsAfter = now.OpenPorts.Where(commonPorts.Contains).Order().ToList();
+            List<string> Compared(SnapshotHost host) =>
+            [
+                .. host.OpenPorts.Where(commonPorts.Contains).Order().Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                .. (host.OpenUdpPorts ?? []).Where(commonUdp.Contains).Order().Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/udp"),
+            ];
+            var portsBefore = Compared(old);
+            var portsAfter = Compared(now);
             if (!portsBefore.SequenceEqual(portsAfter))
             {
                 changes.Add(new(ChangeKind.PortsChanged, now.Address, now.Mac, string.Join(", ", portsBefore), string.Join(", ", portsAfter)));

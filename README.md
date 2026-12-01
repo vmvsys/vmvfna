@@ -13,7 +13,7 @@ Publisher: **VMV Systems** - <https://vmvsys.net> - <max@vmvsys.net>
 | Area | Functions |
 |---|---|
 | Interfaces | additional IPv4 addresses with duplicate detection; DHCP or manual settings; DHCP inspector; route table; Wi-Fi scanner with channel advice, joining networks and managing saved profiles |
-| Discovery | network scanner (ICMP, ARP, TCP) with loop mode; traceroute with delay graphs; ONVIF and UPnP discovery; device type estimate with its reasons |
+| Discovery | network scanner (ICMP, ARP, TCP and UDP ports) with loop mode; traceroute with delay graphs; ONVIF and UPnP discovery; device type estimate with its reasons |
 | Cameras | RTSP check step by step, video arrival, documented paths of common manufacturers with their sources |
 | Infrastructure | SNMP v1, v2c and v3 (GET, GETNEXT, GETBULK, walk); switch tables; switch port of a device with confidence and evidence; LLDP and CDP; PoE diagnostics; network topology |
 | Packet capture | with the packet monitor built into Windows or with an installed Npcap; protocol view, filters, pcap and pcapng files |
@@ -44,6 +44,7 @@ The files are not code-signed, so SmartScreen may warn ("More info" -> "Run anyw
 - [User guide](docs/en/user-guide.md)
 - [Site profiles: guest, notes, files, changes, backup](docs/en/profiles.md)
 - [Switches, port mapping, LLDP/CDP, topology, PoE](docs/en/infrastructure.md)
+- [Ports the program knows, TCP and UDP](docs/en/ports.md)
 - [SNMP](docs/en/snmp.md)
 - [Packet capture](docs/en/packet-capture.md)
 - [RTSP paths by manufacturer](docs/RTSP_VENDOR_PATHS.md)

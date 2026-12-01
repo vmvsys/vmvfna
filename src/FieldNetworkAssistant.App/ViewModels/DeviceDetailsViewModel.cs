@@ -68,9 +68,9 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
 
         var known = services.Inventory.Find(address, null);
         var result = await Task.Run(
-            () => services.Identifier.IdentifyAsync(address, choice.Source, known?.OpenPorts, services.Settings.Current.Scanner.TcpTimeoutMs, cancellationToken),
+            () => services.Identifier.IdentifyAsync(address, choice.Source, known?.OpenPorts, services.Settings.Current.Scanner.TcpTimeoutMs, cancellationToken, known?.OpenUdpPorts),
             cancellationToken);
-        if (known is null && result.OpenPorts.Count == 0)
+        if (known is null && result.OpenPorts.Count == 0 && result.OpenUdpPorts.Count == 0)
         {
             return L.T("Nothing answered, so there is nothing to identify the device by.");
         }
@@ -82,7 +82,8 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
             var station = found.Mac ?? (mac is { IsZero: false } m ? m : null);
             return found with { Mac = station, Vendor = found.Vendor ?? (station is { } s ? services.VendorName(s) : null) };
         });
-        return services.Inventory.Save() ?? L.F("Identification finished: {0} open port(s) among those checked.", result.OpenPorts.Count);
+        var finished = L.F("Identification finished: {0} open port(s) among those checked.", result.OpenPorts.Count + result.OpenUdpPorts.Count);
+        return services.Inventory.Save() ?? (result.Snmp is null ? finished : finished + " " + L.T("An SNMP agent answers on UDP 161."));
     }
 
     public async Task<string> PingAsync(Ipv4Address address, CancellationToken cancellationToken = default)
@@ -140,7 +141,7 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
             }
 
             var profile = settings.PortProfiles.FirstOrDefault(p => p.Id == settings.Scanner.PortProfileId);
-            PortSpec.TryParse(profile?.Ports, out var ports, out _);
+            PortSpec.TryParse(profile?.Ports, out var ports, out var udpPorts, out _);
             HostResult? result = null;
             await services.Scanner.ScanAsync(
                 request! with
@@ -148,6 +149,7 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
                     Targets = [address],
                     Mode = ScanMode.Detailed,
                     Ports = ports,
+                    UdpPorts = udpPorts,
                     IcmpTimeoutMs = settings.Scanner.IcmpTimeoutMs,
                     TcpTimeoutMs = settings.Scanner.TcpTimeoutMs,
                     TcpConcurrency = settings.Scanner.TcpConcurrency,
@@ -181,7 +183,39 @@ public sealed class DeviceActions(AppServices services, IUserInterface ui, MainV
     }
 }
 
-public sealed record PortLine(int Port, string Status, string Detail, bool IsOpen);
+/// <param name="Port">The number; "/udp" follows it for UDP.</param>
+public sealed record PortLine(string Port, string Status, string Detail, bool IsOpen)
+{
+    public static PortLine Of(PortResult result, bool udp)
+    {
+        var service = result.Service is { } usual ? L.T(usual) : null;
+        var status = result.Status switch
+        {
+            PortStatus.Open => L.T("Open"),
+            PortStatus.Closed => L.T("Closed"),
+            PortStatus.TimedOut => L.T("No answer"),
+            PortStatus.Unreachable => L.T("Unreachable"),
+            _ => L.T("Error"),
+        };
+        var detail = result.Status switch
+        {
+            PortStatus.Open => L.F("{0} ms", result.ElapsedMs) + (result.Banner is not null ? $"  {result.Banner}" : service is not null ? "  " + L.F("usually {0}", service) : string.Empty),
+            PortStatus.Error => L.T(result.Error ?? string.Empty),
+            PortStatus.TimedOut when udp => (service is null ? string.Empty : service + ". ") + L.T("Open or filtered: UDP does not tell."),
+            _ => service ?? string.Empty,
+        };
+        return new(Label(result.Port, udp), status, detail, result.Status == PortStatus.Open);
+    }
+
+    /// <summary>A port found open earlier, of which only the number was kept.</summary>
+    public static PortLine Saved(int port, bool udp) => new(
+        Label(port, udp),
+        L.T("Open"),
+        PortCatalog.UsualService(port, udp ? PortProtocol.Udp : PortProtocol.Tcp) is { } usual ? L.F("last scan; usually {0}", L.T(usual)) : L.T("last scan"),
+        true);
+
+    private static string Label(int port, bool udp) => port.ToString(System.Globalization.CultureInfo.InvariantCulture) + (udp ? "/udp" : string.Empty);
+}
 
 public sealed partial class DeviceDetailsViewModel : ObservableObject
 {
@@ -357,25 +391,15 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
 
         if (host.PortsScanned)
         {
-            Ports = host.Ports
-                .OrderByDescending(p => p.Status == PortStatus.Open)
-                .ThenBy(p => p.Port)
-                .Select(p => new PortLine(
-                    p.Port,
-                    p.Status switch
-                    {
-                        PortStatus.Open => L.T("Open"),
-                        PortStatus.Closed => L.T("Closed"),
-                        PortStatus.TimedOut => L.T("No answer"),
-                        PortStatus.Unreachable => L.T("Unreachable"),
-                        _ => L.T("Error"),
-                    },
-                    p.Status == PortStatus.Open
-                        ? L.F("{0} ms", p.ElapsedMs) + (p.Banner is not null ? $"  {p.Banner}" : p.Service is not null ? "  " + L.F("usually {0}", L.T(p.Service)) : string.Empty)
-                        : p.Status == PortStatus.Error ? L.T(p.Error ?? string.Empty) : L.T(p.Service ?? string.Empty),
-                    p.Status == PortStatus.Open))
+            // Open ones first, TCP before UDP.
+            Ports = host.Ports.Select(r => (Result: r, Udp: false))
+                .Concat(host.UdpPorts.Select(r => (Result: r, Udp: true)))
+                .OrderByDescending(x => x.Result.Status == PortStatus.Open)
+                .ThenBy(x => x.Udp)
+                .ThenBy(x => x.Result.Port)
+                .Select(x => PortLine.Of(x.Result, x.Udp))
                 .ToList();
-            PortsNote = host.Ports.Any(p => p.Status == PortStatus.Open) ? string.Empty : L.T("No open TCP ports among those scanned.");
+            PortsNote = Ports.Any(p => p.IsOpen) ? string.Empty : L.T("No open ports among those checked.");
         }
     }
 
@@ -535,6 +559,11 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
             Add(L.T("Video check"), string.Join(Environment.NewLine, rtsp.Reception.Select(r => $"{r.Transport}: {ReportBuilder.Reception(r)}, {ReportBuilder.Time(r.Checked)}")));
         }
 
+        if (record?.SnmpAgent is { } agent)
+        {
+            Add(L.T("SNMP agent"), L.F("Answers on UDP {0} (version 3), {1}. Press SNMP to read the device.", agent.Port, ReportBuilder.Time(agent.Checked)));
+        }
+
         if (record?.Snmp is { } snmp)
         {
             Add(L.T("SNMP name"), snmp.Name);
@@ -584,7 +613,7 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
             var record = _actions.Services.Inventory.Find(Address, null);
             _recordId ??= record?.Id;
             ShowFacts(record);
-            if (record is { OpenPorts.Count: > 0 } && Ports.Count == 0)
+            if (record is not null && Ports.Count == 0)
             {
                 Load(record);
             }
@@ -631,9 +660,9 @@ public sealed partial class DeviceDetailsViewModel : ObservableObject
         Category = record.Category;
         Notes = record.Notes;
         InterfaceText = record.Interface ?? "-";
-        if (record.OpenPorts.Count > 0)
+        if (record.OpenPorts.Count > 0 || record.OpenUdpPorts.Count > 0)
         {
-            Ports = record.OpenPorts.Select(p => new PortLine(p, L.T("Open"), ServiceCatalog.UsualService(p) is { } s ? L.F("last scan; usually {0}", L.T(s)) : L.T("last scan"), true)).ToList();
+            Ports = [.. record.OpenPorts.Select(p => PortLine.Saved(p, udp: false)), .. record.OpenUdpPorts.Select(p => PortLine.Saved(p, udp: true))];
             PortsNote = string.Empty;
         }
     }

@@ -25,9 +25,16 @@ public sealed record ScanChoice(ScanSnapshot Scan)
 
     public int Devices => Scan.Hosts.Count;
 
-    public string Ports => Scan.ScannedPorts.Count <= 6
-        ? string.Join(", ", Scan.ScannedPorts)
-        : $"{string.Join(", ", Scan.ScannedPorts.Take(6))}... ({Scan.ScannedPorts.Count})";
+    public string Ports
+    {
+        get
+        {
+            var all = Scan.ScannedPorts.Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Concat((Scan.ScannedUdpPorts ?? []).Select(p => p.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/udp"))
+                .ToList();
+            return all.Count <= 6 ? string.Join(", ", all) : $"{string.Join(", ", all.Take(6))}... ({all.Count})";
+        }
+    }
 
     public override string ToString() => $"{When}  {Subnet}  ({Devices})";
 }

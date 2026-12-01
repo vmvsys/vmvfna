@@ -99,6 +99,10 @@ public sealed partial class CaptureViewModel : PageViewModel
     [ObservableProperty]
     private PacketRow? _selectedPacket;
 
+    /// <summary>The table moves to each new packet while capturing.</summary>
+    [ObservableProperty]
+    private bool _follow = true;
+
     [ObservableProperty]
     private IReadOnlyList<PacketSection> _details = [];
 
@@ -125,6 +129,9 @@ public sealed partial class CaptureViewModel : PageViewModel
     public CaptureMethodChoice Method { get; }
 
     public ObservableCollection<PacketRow> Rows { get; } = [];
+
+    /// <summary>Rows were added during a capture and the newest should be in sight.</summary>
+    public event Action<PacketRow>? Follows;
 
     private bool Idle => !IsRunning;
 
@@ -309,6 +316,11 @@ public sealed partial class CaptureViewModel : PageViewModel
             parts.Add(L.F("{0} KB", bytes / 1024));
         }
 
+        if (status.NoLiveView)
+        {
+            parts.Add(L.T("no live view on this computer: packets appear after stop"));
+        }
+
         if (status.Dropped is > 0)
         {
             parts.Add(L.F("lost: {0}", status.Dropped));
@@ -408,13 +420,23 @@ public sealed partial class CaptureViewModel : PageViewModel
             var packet = PacketDecoder.Decode(captured, _packets.Count + 1);
             _packets.Add(packet);
             _first ??= packet.Time;
-            if (Rows.Count < ShownPackets && _filter.Matches(packet))
+            if (_filter.Matches(packet))
             {
+                // While capturing, the newest stay in the table.
+                if (Rows.Count >= ShownPackets)
+                {
+                    Rows.RemoveAt(0);
+                }
+
                 Rows.Add(Row(packet));
             }
         }
 
         Count();
+        if (Follow && Rows.Count > 0)
+        {
+            Follows?.Invoke(Rows[^1]);
+        }
     }
 
     private PacketRow Row(DecodedPacket packet) =>
@@ -452,6 +474,12 @@ public sealed partial class CaptureViewModel : PageViewModel
         // A table that is rebuilt reports "nothing selected"; the details of the opened packet stay.
         if (value is not null)
         {
+            // Somebody looking at a packet does not want the table to move away from it.
+            if (IsRunning)
+            {
+                Follow = false;
+            }
+
             Details = [.. value.Packet.Layers.Select(l => new PacketSection(l.Name, [.. l.Fields.Select(f => new Field(f.Name, f.Value))]))];
             Hex = value.Packet.HexDump();
         }

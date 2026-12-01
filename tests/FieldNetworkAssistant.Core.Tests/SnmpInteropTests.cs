@@ -235,7 +235,7 @@ public class SnmpInteropTests
         Assert.Contains(wrongPrivacy.Failure, new[] { SnmpFailure.DecryptionFailed, SnmpFailure.NoAnswer });
     }
 
-    private sealed class NetSnmpAgent : IAsyncDisposable
+    internal sealed class NetSnmpAgent : IAsyncDisposable
     {
         private readonly Process _process;
         private readonly string _folder;
@@ -271,12 +271,14 @@ public class SnmpInteropTests
                 $"createUser md5aes MD5 {AuthPassword} AES {PrivPassword}",
                 $"createUser shades SHA {AuthPassword} DES {PrivPassword}",
                 $"createUser shaaes SHA {AuthPassword} AES {PrivPassword}",
+                $"createUser onepassword SHA {AuthPassword} AES {AuthPassword}",
                 "rouser plain noauth",
                 "rouser md5only auth",
                 "rouser md5des priv",
                 "rouser md5aes priv",
                 "rouser shades priv",
                 "rouser shaaes priv",
+                "rouser onepassword priv",
             };
             var configuration = Path.Combine(folder, "snmpd.conf");
             await File.WriteAllLinesAsync(configuration, lines, Ct);

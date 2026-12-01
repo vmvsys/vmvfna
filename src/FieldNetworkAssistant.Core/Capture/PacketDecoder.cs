@@ -50,6 +50,18 @@ public sealed partial class PacketDecoder
             {
                 Ethernet(result, packet.Data, packet.Time);
             }
+            else if (packet.LinkType == CaptureFile.Wifi)
+            {
+                if (WifiFrame.ToEthernet(packet.Data) is { } frame)
+                {
+                    Ethernet(result, frame, packet.Time);
+                }
+                else
+                {
+                    result.Protocol = "802.11";
+                    result.Info = "802.11 frame without readable data";
+                }
+            }
             else if (packet.LinkType is 101 or 228 or 229)
             {
                 Network(result, packet.Data);

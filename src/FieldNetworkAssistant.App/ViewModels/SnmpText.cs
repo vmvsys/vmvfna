@@ -22,6 +22,21 @@ public static class SnmpText
         _ => L.F("The request could not be sent: {0}", detail),
     };
 
+    /// <summary>Why no combination could be found.</summary>
+    public static string Explain(SnmpDetection found) => found switch
+    {
+        { Failure: SnmpFailure.NoAnswer, Requests: 1 } => L.T("No SNMPv3 agent answered. Check that SNMP version 3 is switched on for this device, that UDP port 161 is not filtered, and that the address is the device's own, not a controller's."),
+        { Failure: SnmpFailure.NoAnswer } => L.T("The agent answers, but accepted none of the variants and gave no reason. Take the settings from the device's web page or manual."),
+        { Failure: SnmpFailure.WrongAuthentication } => L.T("No authentication variant was accepted: check the password. If it is right, the device uses an algorithm this program does not have; see its manual."),
+        { Failure: SnmpFailure.DecryptionFailed, Matched: { } auth } => L.F("Authentication {0} matches, but no encryption variant worked: check the privacy password.", Auth(auth)),
+        { Matched: { } auth } => L.F("Authentication {0} matches, but the device does not let this user read the system information.", Auth(auth)),
+        _ => Explain(found.Failure, false, string.Empty),
+    };
+
+    public static string Auth(SnmpAuthProtocol protocol) => AuthChoices().First(c => c.Value == protocol).Name;
+
+    public static string Priv(SnmpPrivProtocol protocol) => PrivChoices().First(c => c.Value == protocol).Name;
+
     public static string Version(SnmpVersion version) => version switch
     {
         SnmpVersion.V1 => "v1",

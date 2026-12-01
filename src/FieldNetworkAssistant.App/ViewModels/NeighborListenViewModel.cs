@@ -132,7 +132,13 @@ public sealed partial class NeighborListenViewModel : PanelViewModel
             Take(run.TakeNew());
             if (!backend.IsLive && File.Exists(path))
             {
-                Take(await Task.Run(() => CaptureFile.Read(path, 1000).Packets));
+                // The file holds everything that was seen while listening, so it replaces that.
+                var recorded = await Task.Run(() => CaptureFile.Read(path, 1000).Packets);
+                if (recorded.Count > 0)
+                {
+                    frames.Clear();
+                    Take(recorded);
+                }
             }
 
             if (final.Problem is not null)

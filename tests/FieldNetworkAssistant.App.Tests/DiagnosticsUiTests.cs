@@ -597,18 +597,50 @@ public class SiteAndReportUiTests
     }
 
     [AvaloniaFact]
-    public async Task The_dashboard_summarises_connection_site_and_devices()
+    public async Task The_dashboard_shows_every_interface_the_site_and_the_devices()
     {
         await using var h = await new Harness().ShowAsync();
         await ScanAsync(h);
+        h.Network.Put(FakeNetwork.Wifi() with { MediaConnected = false });
+        h.Network.Put(FakeNetwork.Vpn(FakeNetwork.Address("10.8.0.2/24")));
+        h.Network.Traffic[FakeNetwork.EthId] = new TrafficCounters(1_000_000, 500_000);
+        h.Network.Traffic[FakeNetwork.WifiId] = new TrafficCounters(0, 0);
         h.Vm.CurrentPage = h.Vm.Dashboard;
         var page = h.Vm.Dashboard;
-        await Harness.Until(() => page.LastScan.Any(f => f.Label == "Subnet"));
+        await Harness.Until(() => page.Interfaces.Count == 3 && page.LastScan.Any(f => f.Label == "Subnet"));
 
-        Assert.Contains(page.Connection, f => f.Label == "Lease expires");
+        var cable = page.Interfaces[0];
+        Assert.Equal(("Ethernet", true, true), (cable.Name, cable.IsUp, cable.IsSelected));
+        Assert.Contains(cable.Facts, f => f.Label == "IPv4 addresses" && f.Value.Contains("192.168.1.50/24"));
+        Assert.Contains(cable.Facts, f => f.Label == "Lease expires");
+        var wireless = page.Interfaces.Single(t => t.Name == "Wi-Fi");
+        Assert.Equal("Not connected", wireless.State);
         Assert.Contains(page.Site, f => f.Value == "Guest profile");
         Assert.Contains(page.Inventory, f => f.Label == "Devices" && f.Value != "0");
+
+        await page.SampleTrafficAsync();
+        await Task.Delay(100);
+        h.Network.Traffic[FakeNetwork.EthId] = new TrafficCounters(1_900_000, 600_000);
+        await page.SampleTrafficAsync();
+        Assert.True(cable.IsBusy);
+        Assert.StartsWith("Now: receiving", cable.Traffic);
+        Assert.Equal(string.Empty, wireless.Traffic);
+        await Task.Delay(100);
+        await page.SampleTrafficAsync();
+        Assert.Equal("No traffic right now", cable.Traffic);
         await h.ScreenshotAsync("dashboard");
+
+        // Choosing an interface for the tools changes nothing on the computer.
+        h.Network.Put(FakeNetwork.Wifi(FakeNetwork.Dhcp("192.168.1.60/24")));
+        await Harness.Until(() => page.Interfaces.Single(t => t.Name == "Wi-Fi").CanSelect);
+        page.UseCommand.Execute(page.Interfaces.Single(t => t.Name == "Wi-Fi"));
+        Assert.Equal(FakeNetwork.WifiId, h.Vm.Network.SelectedAdapter!.Id);
+        Assert.True(page.Interfaces.Single(t => t.Name == "Wi-Fi").IsSelected);
+        Assert.False(page.Interfaces.Single(t => t.Name == "Ethernet").IsSelected);
+        Assert.Empty(h.Network.Created);
+
+        h.Network.RemoveAdapter(FakeNetwork.VpnId);
+        await Harness.Until(() => page.Interfaces.Count == 2);
     }
 }
 
@@ -697,6 +729,41 @@ public class DiscoveryAndSnmpUiTests
         // Switching the site forgets what was typed.
         h.Vm.SiteChanged();
         Assert.Equal((string.Empty, string.Empty, string.Empty), (page.Host, page.Input.AuthPassword, page.Input.PrivPassword));
+    }
+
+    [AvaloniaFact]
+    public async Task The_SNMP_page_finds_the_algorithms_of_a_user_and_reads_the_device()
+    {
+        await using var agent = new FakeSnmpAgent();
+        await using var h = await Loopback.StartAsync(new Harness());
+        h.Vm.CurrentPage = h.Vm.Snmp;
+        var page = h.Vm.Snmp;
+        page.Host = "127.0.0.1";
+        page.Port = agent.Port;
+        page.TimeoutMilliseconds = 500;
+        page.Retries = 0;
+        page.Input.Version = page.Input.Versions.Single(v => v.Value == Core.Snmp.SnmpVersion.V3);
+        page.Input.UserName = FakeSnmpAgent.UserName;
+        page.Input.AuthPassword = "not-the-password";
+        page.Input.PrivPassword = FakeSnmpAgent.PrivPassword;
+
+        await page.DetectCommand.ExecuteAsync(null);
+
+        Assert.StartsWith("No authentication variant was accepted", page.Summary);
+
+        page.Input.AuthPassword = FakeSnmpAgent.AuthPassword;
+        await page.DetectCommand.ExecuteAsync(null);
+        await Harness.SettleAsync();
+
+        Assert.False(page.IsError, page.Message);
+        Assert.Equal((agent.Auth, agent.Priv), (page.Input.Auth!.Value, page.Input.Priv!.Value));
+        Assert.Equal("The device answered.", page.Summary);
+        Assert.Contains("SHA-256", page.Message);
+        Assert.Contains(page.Facts, f => f.Value == "sw-lab-1");
+        Assert.Empty(h.Credentials.Stored);
+        var files = AllText(h.Directory.Path);
+        Assert.DoesNotContain(FakeSnmpAgent.AuthPassword, files);
+        Assert.DoesNotContain(FakeSnmpAgent.PrivPassword, files);
     }
 
     [AvaloniaFact]
