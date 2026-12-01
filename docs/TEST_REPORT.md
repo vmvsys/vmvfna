@@ -4,8 +4,8 @@
 
 **Field Network Assistant (VMVFNA), build 0112262121**, commit `73484e3`, 1 December 2026: interface tiles on the
 dashboard, packets shown during capture, finding SNMP agents and algorithms, the topology through the access point,
-TCP and UDP ports. **Not released:** the files are artifacts of [packaging run 46713844129](https://github.com/mvvlasov/vmvfna/actions/runs/46713844129) (kept 7 days).
-Release 0112260037 remains the published one.
+TCP and UDP ports. Published as [release 0112262121](https://github.com/mvvlasov/vmvfna/releases/tag/0112262121); the files are those built by
+[packaging run 46713844129](https://github.com/mvvlasov/vmvfna/actions/runs/46713844129).
 
 ## Files
 
