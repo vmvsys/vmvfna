@@ -7,10 +7,10 @@ Field Network Assistant (VMVFNA) for Windows 11, x64 and ARM64. Publisher: **VMV
 
 | File | For |
 |---|---|
-| `VMVFNA-Setup-{VERSION}.exe` | installer, x64 (most computers) |
-| `VMVFNA-Portable-{VERSION}.zip` | portable, x64 |
-| `VMVFNA-Setup-{VERSION}-arm64.exe` | installer, ARM64 |
-| `VMVFNA-Portable-{VERSION}-arm64.zip` | portable, ARM64 |
+| `VMVFNA-Setup-0112260037.exe` | installer, x64 (most computers) |
+| `VMVFNA-Portable-0112260037.zip` | portable, x64 |
+| `VMVFNA-Setup-0112260037-arm64.exe` | installer, ARM64 |
+| `VMVFNA-Portable-0112260037-arm64.zip` | portable, ARM64 |
 
 No .NET installation or driver is needed. The files are not code-signed.
 
