@@ -53,15 +53,8 @@ jobs:
       - name: Installer - install, run, uninstall
         if: ${{ !cancelled() }}
         run: ./scripts/test-installer.ps1 -Folder "$pwd/out" -Reports "$pwd/reports/installer"
-      - name: Upgrade from the previous release
-        if: ${{ !cancelled() }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download $env:PREVIOUS_RELEASE --pattern "VMVFNA-Setup-$env:PREVIOUS_RELEASE.exe" --dir "$pwd\previous"
-          if ($LASTEXITCODE -ne 0) { throw "the previous release could not be downloaded" }
-          ./scripts/test-upgrade.ps1 -Previous "$pwd\previous\VMVFNA-Setup-$env:PREVIOUS_RELEASE.exe" -Folder "$pwd\out" -Reports "$pwd\reports\upgrade"
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: VMVFNA-x64
           path: |
@@ -72,7 +65,7 @@ jobs:
           compression-level: 0
           retention-days: 7
       - uses: actions/upload-artifact@v7
-        if: ${{ inputs.arm64 }}
+        if: ${{ !cancelled() && inputs.arm64 }}
         with:
           name: VMVFNA-arm64
           path: |
@@ -82,6 +75,14 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+      - name: Upgrade from the previous release
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:PREVIOUS_RELEASE --pattern "VMVFNA-Setup-$env:PREVIOUS_RELEASE.exe" --dir "$pwd\previous"
+          if ($LASTEXITCODE -ne 0) { throw "the previous release could not be downloaded" }
+          ./scripts/test-upgrade.ps1 -Previous "$pwd\previous\VMVFNA-Setup-$env:PREVIOUS_RELEASE.exe" -Folder "$pwd\out" -Reports "$pwd\reports\upgrade"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
