@@ -18,7 +18,9 @@ if ($LASTEXITCODE -ne 0) { throw "third-party notices failed" }
 # The portable package carries the same program with the notices its components require.
 $portable = Join-Path $Output "VMVFNA-Portable-$BuildNumber$suffix.zip"
 $files = "VMVFNA.exe", "THIRD-PARTY-NOTICES.txt" | ForEach-Object { Join-Path $Output $_ }
-$files += "README.md", "README.ru.md" | ForEach-Object { Join-Path $root $_ }
+$russian = Join-Path $Output "README.ru.md"
+Copy-Item (Join-Path $root "docs\ru.md") $russian
+$files += (Join-Path $root "README.md"), $russian
 Compress-Archive -Path $files -DestinationPath $portable -Force
 
 $lines = foreach ($name in "VMVFNA-Setup-$BuildNumber$suffix.exe", "VMVFNA-Portable-$BuildNumber$suffix.zip") {

@@ -1,6 +1,6 @@
 # Ports the program knows
 
-[Русский](../ru/ports.md)
+[Russian](../ru/ports.md)
 
 145 entries. **All known ports (TCP and UDP)** in the scanner checks all of them; **Identify** does so for one device. Assignments are those of IANA and the customary ones of manufacturers. A name is a hint, not an identification, and a manufacturer or an administrator may move a service to another port. **Not verified on hardware by this project.**
 

@@ -1,6 +1,6 @@
 # Security
 
-[Документация на русском](README.ru.md)
+Russian translation: [docs/ru.md](docs/ru.md).
 
 ## Reporting a vulnerability
 
@@ -20,5 +20,3 @@ Only the latest release is maintained.
 - Data from the network is size-limited and treated as untrusted.
 - There is no telemetry and no automatic update check. The program connects only to the devices and networks you work
   with; the manufacturer database is downloaded from the IEEE only when you ask.
-
-Русский: об уязвимостях сообщайте на <max@vmvsys.net> с темой «VMVFNA security», не создавая открытый issue.

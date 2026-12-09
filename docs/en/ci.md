@@ -1,6 +1,6 @@
 # Builds and CI
 
-[Русский](../ru/ci.md)
+[Russian](../ru/ci.md)
 
 ## What "verified" means
 

@@ -1,12 +1,12 @@
 # Contributing
 
-[Документация на русском](README.ru.md)
+Russian translation of the README: [docs/ru.md](docs/ru.md).
 
 Field Network Assistant (VMVFNA) is developed by VMV Systems. Reports of problems and results of tests on real
 equipment are especially welcome.
 
-No licence for reuse is granted yet ([licensing](docs/en/licensing.md)). Before preparing a code change, write to
-<max@vmvsys.net> or open an issue.
+The project is under the MIT License ([LICENSE](LICENSE)). Contributions are accepted on those terms. Before preparing
+a code change, write to <max@vmvsys.net> or open an issue.
 
 ## Reporting a problem
 

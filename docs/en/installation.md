@@ -1,6 +1,6 @@
 # Installation and upgrade
 
-[Русский](../ru/installation.md)
+[Russian](../ru/installation.md)
 
 No separate .NET installation and no driver is needed. Npcap is needed only for packet capture with a live view and
 libpcap filters; without it capture uses the tools built into Windows.

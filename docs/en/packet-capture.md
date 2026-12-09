@@ -1,6 +1,6 @@
 # Packet capture
 
-[Русский](../ru/packet-capture.md)
+[Russian](../ru/packet-capture.md)
 
 Packets are recorded only after you press **Start capture** (or **Listen** for cable neighbours), only on the chosen
 interface, within the limits you set, into a file on this computer. Nothing is uploaded, nothing runs in the

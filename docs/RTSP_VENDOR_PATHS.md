@@ -1,6 +1,6 @@
 # RTSP paths by manufacturer
 
-[Русский](ru/RTSP_VENDOR_PATHS.md)
+[Russian](ru/RTSP_VENDOR_PATHS.md)
 
 Generated from [data/rtsp-paths.json](../data/rtsp-paths.json); edit that file and run `python3 scripts/build-rtsp-doc.py`. Sources were read on 2026-11-30.
 

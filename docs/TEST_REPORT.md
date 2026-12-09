@@ -1,6 +1,6 @@
 # Test report
 
-[Русский](ru/TEST_REPORT.md)
+[Russian](ru/TEST_REPORT.md)
 
 **Field Network Assistant (VMVFNA), build 0112262121**, commit `73484e3`, 1 December 2026: interface tiles on the
 dashboard, packets shown during capture, finding SNMP agents and algorithms, the topology through the access point,

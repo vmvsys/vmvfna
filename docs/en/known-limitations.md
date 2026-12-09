@@ -1,6 +1,6 @@
 # Known limitations
 
-[Русский](../ru/known-limitations.md)
+[Russian](../ru/known-limitations.md)
 
 ## Not verified on real hardware
 
