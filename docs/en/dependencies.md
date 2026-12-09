@@ -54,9 +54,9 @@ contains no telemetry.
 | `data/rtsp-paths.json` | RTSP paths of manufacturers | written by the project; each entry names its source |
 | `data/fingerprint-rules.json` | device type rules | written by the project |
 
-**IEEE list:** the lists are published for download, but no explicit licence to redistribute a copy was found. Linux
-distributions ship the same files (Debian `ieee-data`). Before commercial or public distribution confirm the terms with
-the IEEE, or remove the built-in copy and let users download it in the settings; the program works without it.
+**IEEE list:** IEEE does not assert copyright in the OUI public listing and does not restrict its distribution. It
+asks that the list be taken from IEEE and refreshed. Debian ships the same files as `ieee-data`. Organisation names
+belong to their owners. The program still runs if the file is removed; manufacturer names are then absent.
 
 Manufacturer names and trademarks belong to their owners and are used only to identify equipment.
 

@@ -50,7 +50,7 @@ dotnet test tests/FieldNetworkAssistant.App.Tests -c Release
 
 ## Лицензия
 
-© 2026 VMV Systems. Лицензия на повторное использование пока не предоставляется. См. [лицензирование](ru/licensing.md). Сторонние компоненты сохраняют свои лицензии ([список](ru/dependencies.md)). Их тексты поставляются в `THIRD-PARTY-NOTICES.txt`.
+MIT. © 2026 VMV Systems. Текст: [LICENSE](../LICENSE). Сторонние компоненты сохраняют свои лицензии ([список](ru/dependencies.md)). Noto Sans остаётся под SIL Open Font License. Список производителей IEEE - публичный список; IEEE не заявляет на него авторских прав. Тексты лицензий поставляются в `THIRD-PARTY-NOTICES.txt`.
 
 ## Безопасность
 

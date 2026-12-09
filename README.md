@@ -50,4 +50,4 @@ The portable archive contains `VMVFNA.exe`, `THIRD-PARTY-NOTICES.txt`, this READ
 
 ## Licence
 
-© 2026 VMV Systems. No licence for reuse is granted yet. See [licensing](docs/en/licensing.md). Third-party components keep their own licences ([list](docs/en/dependencies.md)). Their texts are delivered in `THIRD-PARTY-NOTICES.txt`.
+MIT. Copyright 2026 VMV Systems. See [LICENSE](LICENSE). Third-party components keep their own licences ([list](docs/en/dependencies.md)). Noto Sans stays under the SIL Open Font License. The IEEE manufacturer list is the public listing; IEEE does not assert copyright in it. Their texts are delivered in `THIRD-PARTY-NOTICES.txt`.
