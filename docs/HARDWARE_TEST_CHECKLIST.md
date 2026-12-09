@@ -1,6 +1,6 @@
 # Hardware test checklist
 
-[Русский](ru/HARDWARE_TEST_CHECKLIST.md)
+[Russian](ru/HARDWARE_TEST_CHECKLIST.md)
 
 These checks were **not performed** during development: there are no physical network cards, Wi-Fi, cameras or switches available to it. Test only equipment and networks you are allowed to.
 

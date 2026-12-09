@@ -1,6 +1,6 @@
 # Dependencies and licences
 
-[Русский](../ru/dependencies.md)
+[Russian](../ru/dependencies.md)
 
 Versions checked on 29 November 2026; `dotnet list package --vulnerable --include-transitive` reported no known
 vulnerabilities at that date. Phase 3 added no dependency to the program. x64 and ARM64 builds use the same components.

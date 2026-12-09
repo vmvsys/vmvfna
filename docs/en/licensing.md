@@ -1,6 +1,6 @@
 # Licensing
 
-[Русский](../ru/licensing.md)
+[Russian](../ru/licensing.md)
 
 ## Current state
 

@@ -1,6 +1,6 @@
 # User guide
 
-[Русский](../ru/user-guide.md) | [Installation and upgrade](installation.md) | [Known limitations](known-limitations.md)
+[Russian](../ru/user-guide.md) | [Installation and upgrade](installation.md) | [Known limitations](known-limitations.md)
 
 ## Language
 

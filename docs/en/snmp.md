@@ -1,6 +1,6 @@
 # SNMP
 
-[Русский](../ru/snmp.md)
+[Russian](../ru/snmp.md)
 
 The program only reads. It sends GET, GETNEXT and GETBULK requests, never SET, and only when you start an operation.
 It has no default community strings or passwords and never guesses one.

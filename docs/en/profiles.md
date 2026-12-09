@@ -1,6 +1,6 @@
 # Site profiles
 
-[Русский](../ru/profiles.md)
+[Russian](../ru/profiles.md)
 
 A profile is everything the program knows about one site. The program works on one profile at a time, and every page
 shows the data of that profile.

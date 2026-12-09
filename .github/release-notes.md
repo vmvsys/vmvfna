@@ -1,6 +1,6 @@
 Field Network Assistant (VMVFNA) 0112262121 for Windows 11, x64 and ARM64. Publisher: **VMV Systems**, https://vmvsys.net, max@vmvsys.net
 
-[Русский перевод](https://github.com/mvvlasov/vmvfna/blob/main/docs/ru/release-notes-0112262121.md)
+Russian translation: [docs/ru.md](../docs/ru.md).
 
 ## Downloads
 
@@ -29,7 +29,7 @@ Self-contained: no .NET runtime or driver required. Not code-signed.
 - 802.11 data frames are decoded.
 
 ### TCP and UDP ports
-- Catalog of 145 customary service and vendor ports: [list](https://github.com/mvvlasov/vmvfna/blob/main/docs/en/ports.md). New scanner profile
+- Catalog of 145 customary service and vendor ports: [list](../docs/en/ports.md). New scanner profile
   **All known ports (TCP and UDP)**; **Identify** checks the whole catalog.
 - Port list syntax: `22, 80, 8000-8010, 161/udp`, up to 4096 ports per profile.
 - UDP results: *Open* - a reply was received; *Closed* - ICMP port unreachable; *No answer* - open or filtered.
@@ -58,7 +58,7 @@ Self-contained: no .NET runtime or driver required. Not code-signed.
 ## Verification
 Windows Server 2025 x64, virtual machine: interface check 31/31, self-test of the installed program 59/59, installer
 14/14, upgrade from 3011262236 9/9, interface check after the upgrade 32/32.
-[Test report](https://github.com/mvvlasov/vmvfna/blob/main/docs/TEST_REPORT.md).
+[Test report](../docs/TEST_REPORT.md).
 
 ## Not verified
 - ARM64 files: built, never run.
@@ -69,4 +69,4 @@ Windows Server 2025 x64, virtual machine: interface check 31/31, self-test of th
 - On real Windows: applying the network setup of a profile, restoring a backup on another computer, drag and drop,
   opening stored files, shutdown with unsaved changes.
 
-[Known limitations](https://github.com/mvvlasov/vmvfna/blob/main/docs/en/known-limitations.md)
+[Known limitations](../docs/en/known-limitations.md)

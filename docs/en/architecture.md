@@ -1,6 +1,6 @@
 # Architecture
 
-[Русский](../ru/architecture.md)
+[Russian](../ru/architecture.md)
 
 ## Projects
 

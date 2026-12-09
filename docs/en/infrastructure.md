@@ -1,6 +1,6 @@
 # Switches, port mapping, LLDP/CDP, topology, PoE
 
-[Русский](../ru/infrastructure.md)
+[Russian](../ru/infrastructure.md)
 
 Everything on this page is built from tables read over SNMP (see [SNMP](snmp.md)). Nothing on a switch is changed.
 **None of these functions has been verified on a physical switch by this project**; they are tested against a

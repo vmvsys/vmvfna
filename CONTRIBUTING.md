@@ -1,6 +1,6 @@
 # Contributing
 
-[Документация на русском](README.ru.md)
+Russian translation of the README: [docs/ru.md](docs/ru.md).
 
 Field Network Assistant (VMVFNA) is developed by VMV Systems. Reports of problems and results of tests on real
 equipment are especially welcome.
